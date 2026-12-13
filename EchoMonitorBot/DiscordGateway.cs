@@ -322,6 +322,7 @@ public sealed class DiscordGateway : IDisposable
             MakeCommand("missions", "Show the last 10 entries from the EchoMonitor mission log."),
             MakeCommand("empire", "Show outpost storage, refining output, depot backlog, and refined products."),
             MakeDepotCommand(),
+            MakeRuleCommand(),
             MakeCommand("recover", "Open an ephemeral recovery control panel."),
             MakeCommand("reset_session", "Reset the EchoMonitor session baseline (allowed users only).")
         };
@@ -339,6 +340,37 @@ public sealed class DiscordGateway : IDisposable
         ["name"] = name,
         ["type"] = 1,
         ["description"] = description
+    };
+
+    private static JsonObject MakeRuleCommand() => new()
+    {
+        ["name"] = "rule",
+        ["type"] = 1,
+        ["description"] = "Generate an ECHO Enhanced Auto-Favorite, Auto-Sell, or Auto-Buy rule from plain English.",
+        ["options"] = new JsonArray
+        {
+            new JsonObject
+            {
+                ["name"] = "instruction",
+                ["description"] = "Plain-English rule (e.g. Favorite Exotic+ turrets iLvl 90+ with 2+ crit stats)",
+                ["type"] = 3,
+                ["required"] = true
+            },
+            new JsonObject
+            {
+                ["name"] = "target",
+                ["description"] = "Target rule engine (default: auto-detect)",
+                ["type"] = 3,
+                ["required"] = false,
+                ["choices"] = new JsonArray
+                {
+                    new JsonObject { ["name"] = "Auto-Detect", ["value"] = "auto" },
+                    new JsonObject { ["name"] = "Auto-Favorite", ["value"] = "autofav" },
+                    new JsonObject { ["name"] = "Auto-Sell", ["value"] = "autosell" },
+                    new JsonObject { ["name"] = "Auto-Buy", ["value"] = "autobuy" }
+                }
+            }
+        }
     };
 
     private static JsonObject MakeDepotCommand() => new()
@@ -471,10 +503,12 @@ public sealed class DiscordGateway : IDisposable
         await _http.PostAsync($"{ApiBase}/interactions/{interaction.Id}/{interaction.Token}/callback", content, ct);
     }
 
-    public async Task EditDeferredReplyAsync(DiscordInteraction interaction, string text, CancellationToken ct = default)
+    public async Task EditDeferredReplyAsync(DiscordInteraction interaction, string text, JsonObject? embed = null, JsonArray? components = null, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(_applicationId)) return;
         var payload = new JsonObject { ["content"] = text };
+        if (embed != null) payload["embeds"] = new JsonArray { embed };
+        if (components != null) payload["components"] = components;
         using var content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
         using var req = new HttpRequestMessage(HttpMethod.Patch, $"{ApiBase}/webhooks/{_applicationId}/{interaction.Token}/messages/@original")
         {

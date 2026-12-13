@@ -56,6 +56,43 @@ public sealed class EchoMonitorClient : IDisposable
         }
     }
 
+    public async Task<ActionResult> PostJsonAsync(string path, string jsonBody, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        try
+        {
+            using var cts = timeout.HasValue ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
+            if (cts != null && timeout.HasValue) cts.CancelAfter(timeout.Value);
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{_config.EchoMonitorUrl}{path}")
+            {
+                Content = new StringContent(jsonBody, System.Text.Encoding.UTF8, "application/json")
+            };
+            using var resp = await _sseClient.SendAsync(req, cts?.Token ?? ct);
+            string body = await resp.Content.ReadAsStringAsync(cts?.Token ?? ct);
+            JsonElement? root = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(body))
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    root = doc.RootElement.Clone();
+                }
+            }
+            catch { }
+            if (!resp.IsSuccessStatusCode)
+            {
+                string err = GetString(root, "error") ?? GetString(root, "message") ?? $"HTTP {(int)resp.StatusCode}";
+                return new ActionResult(false, err, root);
+            }
+            bool ok = !(root.HasValue && root.Value.TryGetProperty("ok", out var okProp) && okProp.ValueKind == JsonValueKind.False);
+            string msg = GetString(root, "message") ?? GetString(root, "error") ?? (ok ? "OK" : "Action failed.");
+            return new ActionResult(ok, msg, root);
+        }
+        catch (Exception ex)
+        {
+            return new ActionResult(false, $"Request failed: {ex.Message}", null);
+        }
+    }
+
     public async Task<ActionResult> PostActionAsync(string path, CancellationToken ct = default)
     {
         try

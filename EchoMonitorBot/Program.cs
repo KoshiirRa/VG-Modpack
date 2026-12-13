@@ -550,7 +550,7 @@ public static class Program
 
         if (hasMods)
         {
-            var newDrops = new List<(string Name, string Rarity, int ItemLevel, int Diff, List<string> Lines)>();
+            var newDrops = new List<(string Name, string Size, string Rarity, int ItemLevel, int Diff, List<string> Lines)>();
             foreach (var mod in newMods.EnumerateArray())
             {
                 string name = GetStr(mod, "name", "Unknown Module");
@@ -572,7 +572,9 @@ public static class Program
                     if (_config.RarityMeetsThreshold(rarity, liveMinRarity) && sourceAllowed)
                     {
                         int diff = gained - prev;
-                        var lines = new List<string> { $"**{name}** (iLvl {ilvl}) x{diff}" };
+                        string size = GetStr(mod, "size");
+                        string sizeTag = !string.IsNullOrEmpty(size) ? $" [{size}]" : string.Empty;
+                        var lines = new List<string> { $"**{name}**{sizeTag} (iLvl {ilvl}) x{diff}" };
                         if (TryGetArr(mod, "substats", out var subs))
                         {
                             int count = 0;
@@ -601,7 +603,7 @@ public static class Program
                                     lines.Add($"• **{aName}**");
                             }
                         }
-                        newDrops.Add((name, rarity, ilvl, diff, lines));
+                        newDrops.Add((name, size, rarity, ilvl, diff, lines));
                     }
                 }
             }
@@ -614,7 +616,8 @@ public static class Program
                 };
                 foreach (var d in newDrops.Take(10))
                 {
-                    summaryLines.Add($"- **[{d.Rarity}] {d.Name}** (iLvl {d.ItemLevel}) x{d.Diff}");
+                    string sz = !string.IsNullOrEmpty(d.Size) ? $" [{d.Size}]" : string.Empty;
+                    summaryLines.Add($"- **[{d.Rarity}] {d.Name}**{sz} (iLvl {d.ItemLevel}) x{d.Diff}");
                 }
                 if (newDrops.Count > 10)
                     summaryLines.Add($"*...and {newDrops.Count - 10} more*");
@@ -863,6 +866,54 @@ public static class Program
                 }
                 break;
             }
+            case "rule":
+            {
+                if (!_config.IsAllowed(interaction.UserId))
+                {
+                    await _discord.ReplyInteractionAsync(interaction, text: "You are not authorized to create ECHO Enhanced rules.", ephemeral: true);
+                    break;
+                }
+                interaction.Options.TryGetValue("instruction", out var instruction);
+                interaction.Options.TryGetValue("target", out var target);
+                if (string.IsNullOrWhiteSpace(instruction))
+                {
+                    await _discord.ReplyInteractionAsync(interaction, text: "Please provide a rule instruction.", ephemeral: true);
+                    break;
+                }
+                await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+                var reqPayload = new JsonObject
+                {
+                    ["instruction"] = instruction.Trim(),
+                    ["target"] = string.IsNullOrWhiteSpace(target) ? "auto" : target.Trim().ToLowerInvariant()
+                };
+                var parseRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/parse", reqPayload.ToJsonString(), TimeSpan.FromSeconds(50));
+                if (!parseRes.Ok || !parseRes.RawData.HasValue)
+                {
+                    await _discord.EditDeferredReplyAsync(interaction, $"**[FAILED] Rule Parse**: {parseRes.Message}");
+                    break;
+                }
+                var rd = parseRes.RawData.Value;
+                string draftId = GetStr(rd, "draftId", "");
+                string resolvedTarget = GetStr(rd, "target", "autofav");
+                string summary = GetStr(rd, "summary", "Generated rule");
+                string rulePretty = rd.TryGetProperty("rule", out var ruleEl)
+                    ? JsonSerializer.Serialize(ruleEl, new JsonSerializerOptions { WriteIndented = true })
+                    : "{}";
+                if (rulePretty.Length > 950) rulePretty = rulePretty[..950] + "\n...";
+                string targetLabel = resolvedTarget == "autobuy" ? "Auto-Buy" : (resolvedTarget == "autosell" ? "Auto-Sell" : "Auto-Favorite");
+                var embed = MakeEmbed($"Rule Draft — {targetLabel}", summary, 0x38BDF8, new JsonArray
+                {
+                    MakeField("Generated Rule JSON", $"```json\n{rulePretty}\n```", false)
+                });
+                var comps = new JsonArray
+                {
+                    DiscordGateway.MakeActionRow(
+                        DiscordGateway.MakeButton("Confirm & Save", $"em:nl_confirm:{draftId}", 3),
+                        DiscordGateway.MakeButton("Discard", $"em:nl_cancel:{draftId}", 2))
+                };
+                await _discord.EditDeferredReplyAsync(interaction, "", embed: embed, components: comps);
+                break;
+            }
             case "recover":
             {
                 if (!_config.IsAllowed(interaction.UserId))
@@ -918,6 +969,25 @@ public static class Program
         if (!_config.IsAllowed(interaction.UserId))
         {
             await _discord.ReplyInteractionAsync(interaction, text: "You are not authorized to run EchoMonitor recovery actions.", ephemeral: true);
+            return;
+        }
+
+        if (interaction.CustomId.StartsWith("em:nl_confirm:", StringComparison.OrdinalIgnoreCase))
+        {
+            string draftId = interaction.CustomId["em:nl_confirm:".Length..];
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var cRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/confirm", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
+            string cTag = cRes.Ok ? "OK" : "FAILED";
+            await _discord.EditDeferredReplyAsync(interaction, $"**[{cTag}] Rule Confirm**: {cRes.Message}");
+            return;
+        }
+
+        if (interaction.CustomId.StartsWith("em:nl_cancel:", StringComparison.OrdinalIgnoreCase))
+        {
+            string draftId = interaction.CustomId["em:nl_cancel:".Length..];
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var xRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/cancel", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
+            await _discord.EditDeferredReplyAsync(interaction, $"**[Discarded]**: {xRes.Message}");
             return;
         }
 
@@ -1079,7 +1149,11 @@ public static class Program
                 int g = Math.Max(1, GetInt(m, "gained"));
                 byRarity[r] = byRarity.GetValueOrDefault(r, 0) + g;
                 if (r.Equals("Exotic", StringComparison.OrdinalIgnoreCase) || r.Equals("Legendary", StringComparison.OrdinalIgnoreCase))
-                    highlights.Add($"- **[{r}]** {GetStr(m, "name", "Unknown")} (iLvl {GetInt(m, "itemLevel")}) x{g}");
+                {
+                    string sz = GetStr(m, "size");
+                    string szTag = !string.IsNullOrEmpty(sz) ? $" [{sz}]" : string.Empty;
+                    highlights.Add($"- **[{r}]** {GetStr(m, "name", "Unknown")}{szTag} (iLvl {GetInt(m, "itemLevel")}) x{g}");
+                }
             }
         }
 
