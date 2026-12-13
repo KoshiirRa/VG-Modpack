@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Behaviour.Item;
 using HarmonyLib;
 using Source.Galaxy.POI;
@@ -28,6 +29,7 @@ namespace EchoMonitor.Patches
         public static Action<WaveRecord> OnWaveSpawned { get; set; }
 
         private static readonly ConcurrentDictionary<Mission, string> PendingFailReasons = new ConcurrentDictionary<Mission, string>();
+        private static readonly Regex HighlightMarkupRegex = new Regex("#([^<>#]*)#", RegexOptions.Compiled);
 
         public static void Apply(Harmony harmony)
         {
@@ -334,7 +336,8 @@ namespace EchoMonitor.Patches
         private static string TranslateIfNeeded(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return string.Empty;
-            return raw.StartsWith("@", StringComparison.Ordinal) ? (Translation.Translate(raw) ?? raw) : raw;
+            string resolved = raw.StartsWith("@", StringComparison.Ordinal) ? (Translation.Translate(raw) ?? raw) : raw;
+            return resolved.IndexOf('#') >= 0 ? HighlightMarkupRegex.Replace(resolved, "$1") : resolved;
         }
 
         private static string ResolveItemName(InventoryItemType item)

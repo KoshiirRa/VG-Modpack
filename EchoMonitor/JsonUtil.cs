@@ -609,6 +609,12 @@ namespace EchoMonitor
                     sb.Append(",\"state\":"); AppendString(sb, op.State);
                     sb.Append(",\"hasStalledJob\":"); AppendBool(sb, op.HasStalledJob);
                     sb.Append(",\"activeJobCount\":"); sb.Append(op.ActiveJobCount.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(",\"leased\":"); AppendBool(sb, op.Leased);
+                    sb.Append(",\"leaseTurnkey\":"); AppendBool(sb, op.LeaseTurnkey);
+                    sb.Append(",\"leaseHostFaction\":"); AppendString(sb, op.LeaseHostFaction);
+                    sb.Append(",\"leaseUpkeepPerHour\":"); AppendDouble(sb, op.LeaseUpkeepPerHour);
+                    sb.Append(",\"leaseSuspended\":"); AppendBool(sb, op.LeaseSuspended);
+                    sb.Append(",\"leaseSuspendReason\":"); AppendString(sb, op.LeaseSuspendReason);
                     sb.Append(",\"jobs\":[");
                     if (op.Jobs != null)
                     {
@@ -832,6 +838,7 @@ namespace EchoMonitor
                 sb.Append("{\"name\":"); AppendString(sb, m.Name);
                 sb.Append(",\"rarity\":"); AppendString(sb, m.Rarity);
                 sb.Append(",\"itemLevel\":"); sb.Append(m.ItemLevel.ToString(CultureInfo.InvariantCulture));
+                sb.Append(",\"size\":"); AppendString(sb, m.Size);
                 sb.Append(",\"equipmentType\":"); AppendString(sb, m.EquipmentType);
                 sb.Append(",\"triggerSource\":"); AppendString(sb, m.TriggerSource ?? "loot");
                 sb.Append(",\"gained\":"); sb.Append(m.Gained.ToString(CultureInfo.InvariantCulture));

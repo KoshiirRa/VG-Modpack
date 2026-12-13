@@ -1612,6 +1612,51 @@
         Install <code>EchoEnhanced.dll</code> alongside <code>EchoMonitor.dll</code> in <code>BepInEx/plugins/</code> to enable Auto-Favorite Modules and future ECHO Enhanced automation.
       </div>
       <div id="enhanced-content" class="hidden">
+        <!-- Natural Language Rule Assistant -->
+        <div class="card" style="margin-bottom:14px;padding:12px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+            <div style="font-weight:600;font-size:12px">AI Rule Assistant <span id="nl-provider-badge" class="mono muted" style="font-weight:400;margin-left:6px">Checking LLM...</span></div>
+            <button id="btn-nl-settings-toggle" class="btn" type="button" style="font-size:11px;padding:3px 9px">LLM Settings</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="sel-nl-target" class="filter-select" style="width:140px">
+              <option value="auto">Auto-Detect</option>
+              <option value="autofav">Auto-Favorite</option>
+              <option value="autosell">Auto-Sell</option>
+              <option value="autobuy">Auto-Buy</option>
+            </select>
+            <input id="inp-nl-instruction" class="filter-input" type="text" style="flex:1;min-width:240px" placeholder="e.g. Favorite Exotic+ turrets iLvl 90+ with Punch Through or 2+ of Critical Damage, Fire Rate">
+            <button id="btn-nl-parse" class="btn" type="button" style="font-weight:600">Generate Rule</button>
+          </div>
+          <div id="nl-settings-panel" class="hidden" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:11px">
+              <span class="muted">Quick Presets:</span>
+              <button type="button" class="btn nl-preset-btn" data-endpoint="http://localhost:11434/v1/chat/completions" data-model="llama3.2" data-clear-key="1" style="font-size:11px;padding:2px 8px">Ollama (Local)</button>
+              <button type="button" class="btn nl-preset-btn" data-endpoint="https://api.openai.com/v1/chat/completions" data-model="gpt-4o-mini" style="font-size:11px;padding:2px 8px">OpenAI</button>
+              <button type="button" class="btn nl-preset-btn" data-endpoint="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" data-model="gemini-2.5-flash" style="font-size:11px;padding:2px 8px">Gemini</button>
+              <button type="button" class="btn nl-preset-btn" data-endpoint="https://api.groq.com/openai/v1/chat/completions" data-model="llama-3.3-70b-versatile" style="font-size:11px;padding:2px 8px">Groq</button>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <label style="font-size:12px;flex:2;min-width:220px">Endpoint: <input id="inp-nl-endpoint" class="filter-input" type="text" style="width:100%" placeholder="https://api.openai.com/v1/chat/completions"></label>
+              <label style="font-size:12px;flex:1;min-width:150px">Model: <input id="inp-nl-model" class="filter-input" type="text" style="width:100%" placeholder="gpt-4o-mini"></label>
+              <label style="font-size:12px;flex:1;min-width:160px">API Key <span id="nl-key-hint" class="muted"></span>: <input id="inp-nl-apikey" class="filter-input" type="password" style="width:100%" placeholder="Leave blank to keep existing"></label>
+              <button id="btn-nl-save-config" class="btn" type="button" style="font-weight:600;margin-top:16px">Save LLM</button>
+            </div>
+          </div>
+          <div id="nl-draft-panel" class="hidden" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(56,189,248,0.06)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <div><span id="nl-draft-target" class="pill pill-state" style="margin-right:6px">autofav</span><strong id="nl-draft-summary"></strong></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button id="btn-nl-test" class="btn" type="button" style="font-size:11px">Test Matches</button>
+                <button id="btn-nl-confirm" class="btn" type="button" style="font-weight:600;background:rgba(34,197,94,0.18);border-color:rgba(34,197,94,0.45);color:#4ade80">Confirm &amp; Save Rule</button>
+                <button id="btn-nl-cancel" class="btn" type="button">Discard</button>
+              </div>
+            </div>
+            <div id="nl-draft-test-result" class="muted mono hidden" style="font-size:11px;margin-bottom:6px"></div>
+            <pre id="nl-draft-json" class="mono" style="font-size:11px;margin:0;white-space:pre-wrap;max-height:220px;overflow:auto;padding:8px;background:rgba(0,0,0,0.25);border-radius:6px"></pre>
+          </div>
+        </div>
+
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px">
           <button type="button" class="btn enhanced-subtab active" data-subtab="autofav" style="font-weight:600">Auto-Favorite <span id="subcount-autofav" class="mono muted" style="margin-left:4px">0/0</span></button>
           <button type="button" class="btn enhanced-subtab" data-subtab="autosell" style="font-weight:600">Auto-Sell <span id="subcount-autosell" class="mono muted" style="margin-left:4px">0/0</span></button>
@@ -1620,6 +1665,7 @@
           <button type="button" class="btn enhanced-subtab" data-subtab="crosssystem" style="font-weight:600">Cross-System <span id="subcount-crosssystem" class="mono muted" style="margin-left:4px">--</span></button>
           <button type="button" class="btn enhanced-subtab" data-subtab="aspects" style="font-weight:600">Aspects <span id="subcount-aspects" class="mono muted" style="margin-left:4px">0</span></button>
           <button type="button" class="btn enhanced-subtab" data-subtab="globaldepots" style="font-weight:600">Global Depots <span id="subcount-globaldepots" class="mono muted" style="margin-left:4px">0/0</span></button>
+          <button type="button" class="btn enhanced-subtab" data-subtab="explore" style="font-weight:600">Explore <span id="subcount-explore" class="mono muted" style="margin-left:4px">--</span></button>
         </div>
 
         <!-- Sub-tab: Auto-Favorite -->
@@ -1647,6 +1693,9 @@
           </label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
             <input id="chk-autofav-verbose" type="checkbox"> <span>Verbose Log</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Strict sync: unfavorites existing favorited items that do not match any enabled Auto-Favorite rule (requires at least 1 enabled rule).">
+            <input id="chk-autofav-onlymatching" type="checkbox"> <span>Fav Only Matching (Unfav Existing)</span>
           </label>
         </div>
 
@@ -1936,6 +1985,58 @@
           <div id="drones-presets-container"></div>
         </div>
 
+        <!-- Sub-tab: Automated Exploration -->
+        <div id="enhanced-sub-explore" class="hidden">
+          <div class="section-heading">
+            <span>Automated Exploration <span id="explore-status-badge" class="mono muted" style="font-size:11px;margin-left:8px"></span></span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="btn-explore-toggle" class="btn" type="button" style="font-weight:600">Start Exploration Run</button>
+              <button id="btn-explore-refresh" class="btn" type="button">Refresh</button>
+              <button id="btn-explore-save" class="btn" type="button" style="font-weight:600">Save Settings</button>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:14px">
+            <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:12px">
+              <div><span class="muted">In Scope:</span> <strong id="explore-stat-scope" class="mono">--</strong></div>
+              <div><span class="muted">Remaining Unvisited:</span> <strong id="explore-stat-unvisited" class="mono">--</strong></div>
+              <div><span class="muted">Pass-Locked Gates:</span> <strong id="explore-stat-passgates" class="mono">0</strong></div>
+              <div><span class="muted">Session Discovered:</span> <strong id="explore-stat-session" class="mono">0</strong></div>
+              <div><span class="muted">Cargo Warp Fuel:</span> <strong id="explore-stat-fuel" class="mono">0</strong></div>
+            </div>
+            <div style="font-size:12px;margin-bottom:4px"><span class="muted">Status:</span> <span id="explore-stat-action" class="mono">Idle</span></div>
+            <div id="explore-stat-refuel-wrap" style="font-size:11px" class="muted hidden">Last Refuel: <span id="explore-stat-refuel" class="mono"></span></div>
+          </div>
+          <div class="card" style="margin-bottom:14px">
+            <div style="font-weight:600;margin-bottom:8px;font-size:12px">Modes &amp; Station Behavior</div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-passive" type="checkbox"> <span>Passive Fallback (explore when ECHO is idle)</span></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-dock" type="checkbox"> <span>Dock at Safe Stations</span></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-refuel" type="checkbox"> <span>Top Off Warp Fuel on Dock</span></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-returnhome" type="checkbox"> <span>Return Home When Complete</span></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-unlockpasses" type="checkbox"> <span>Unlock Gates Using Data Passes</span></label>
+            </div>
+            <div style="font-weight:600;margin-bottom:8px;font-size:12px">Warp Fuel Top-Off</div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+              <label style="font-size:12px">Target Fuel Cells: <input id="inp-exp-fueltarget" type="number" min="1" max="100" class="filter-select" style="width:72px"></label>
+              <label style="font-size:12px">Min Credit Reserve: <input id="inp-exp-fuelreserve" type="number" min="0" step="10000" class="filter-select" style="width:120px"></label>
+            </div>
+            <div style="font-weight:600;margin-bottom:8px;font-size:12px">Range &amp; Safety Filters</div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+              <label style="font-size:12px">Max Jumps <span class="muted">(0 = unlimited)</span>: <input id="inp-exp-maxjumps" type="number" min="0" max="100" class="filter-select" style="width:72px"></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-samesector" type="checkbox"> <span>Same Sector Only</span></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-exp-skiphostile" type="checkbox"> <span>Skip Hostile Systems (and transit)</span></label>
+            </div>
+            <div style="font-weight:600;margin-bottom:8px;font-size:12px">System Level Filters <span class="muted" style="font-weight:400">(0 = no limit)</span></div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+              <label style="font-size:12px">Min Level: <input id="inp-exp-minlevel" type="number" min="0" max="999" class="filter-select" style="width:80px"></label>
+              <label style="font-size:12px">Max Level: <input id="inp-exp-maxlevel" type="number" min="0" max="999" class="filter-select" style="width:80px"></label>
+              <label style="font-size:12px">Max Above Current: <input id="inp-exp-maxabove" type="number" min="0" max="999" class="filter-select" style="width:80px"></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:auto"><input id="chk-exp-verbose" type="checkbox"> <span class="muted">Verbose Log</span></label>
+            </div>
+            <div class="muted" style="font-size:11px">Dedicated Exploration Runs (or <code>Alt+E</code> in-game) hop through unvisited systems nearest-first, docking at friendly stations to trigger Auto-Buy/Auto-Sell and top off warp fuel (Armory first, then station store). Passive Fallback only runs when ECHO has nothing else to do.</div>
+          </div>
+        </div>
+
         <!-- Sub-tab: Cross-System Autopilot -->
         <div id="enhanced-sub-crosssystem" class="hidden">
           <div class="section-heading">
@@ -2210,6 +2311,14 @@
                 <option value="false">No Aspect</option>
               </select>
             </div>
+            <div class="rule-field">
+              <label for="rf-min-aspects">Min Aspects</label>
+              <input id="rf-min-aspects" class="filter-input" type="number" min="0" max="10" style="width:100%" placeholder="Any">
+            </div>
+            <div class="rule-field">
+              <label for="rf-max-aspects">Max Aspects</label>
+              <input id="rf-max-aspects" class="filter-input" type="number" min="0" max="10" style="width:100%" placeholder="Any">
+            </div>
           </div>
 
           <div id="rf-autobuy-fields" class="rule-form-grid hidden" style="margin-bottom:10px">
@@ -2233,18 +2342,55 @@
               <button type="button" class="pill-toggle" data-cat="Turret">Turret</button>
               <button type="button" class="pill-toggle" data-cat="Module">Module</button>
               <button type="button" class="pill-toggle" data-cat="Booster">Booster</button>
-              <button type="button" class="pill-toggle" data-cat="Drone">Drone</button>
-              <button type="button" class="pill-toggle" data-cat="DefensiveTurret">DefensiveTurret</button>
-              <button type="button" class="pill-toggle" data-cat="Ore">Ore</button>
-              <button type="button" class="pill-toggle" data-cat="Crystal">Crystal</button>
+              <button type="button" class="pill-toggle" data-cat="Mining">Mining</button>
               <button type="button" class="pill-toggle" data-cat="Salvage">Salvage</button>
               <button type="button" class="pill-toggle" data-cat="RefinedProduct">RefinedProduct</button>
               <button type="button" class="pill-toggle" data-cat="TradeGoods">TradeGoods</button>
-              <button type="button" class="pill-toggle" data-cat="BossSignal">BossSignal</button>
               <button type="button" class="pill-toggle" data-cat="SignalFragment">SignalFragment</button>
               <button type="button" class="pill-toggle" data-cat="Blueprint">Blueprint</button>
               <button type="button" class="pill-toggle" data-cat="Usable">Usable</button>
               <button type="button" class="pill-toggle" data-cat="Data">Data</button>
+            </div>
+          </div>
+
+          <div class="rule-field" style="margin-bottom:10px">
+            <label>Sizes (leave all unselected to match any size)</label>
+            <div id="rf-sizes" class="pill-toggle-group">
+              <button type="button" class="pill-toggle" data-size="Small">Small</button>
+              <button type="button" class="pill-toggle" data-size="Medium">Medium</button>
+              <button type="button" class="pill-toggle" data-size="Large">Large</button>
+            </div>
+          </div>
+
+          <div id="rf-module-types-wrap" class="rule-field hidden" style="margin-bottom:10px">
+            <label>Module Types (click to toggle in Name Contains; leave unselected for all modules)</label>
+            <div id="rf-module-types" class="pill-toggle-group"></div>
+          </div>
+
+          <div id="rf-turret-types-wrap" class="rule-field hidden" style="margin-bottom:10px">
+            <label>Turret Types (click to toggle in Name Contains; leave unselected for all turrets)</label>
+            <div id="rf-turret-types" class="pill-toggle-group"></div>
+          </div>
+
+          <div id="rf-booster-types-wrap" class="rule-field hidden" style="margin-bottom:10px">
+            <label>Booster Types (click to toggle in Name Contains; leave unselected for all boosters)</label>
+            <div id="rf-booster-types" class="pill-toggle-group"></div>
+          </div>
+
+          <div id="rf-mining-types-wrap" class="rule-field hidden" style="margin-bottom:10px">
+            <label>Mining Types (leave unselected to match both Ore and Crystal)</label>
+            <div id="rf-mining-types" class="pill-toggle-group">
+              <button type="button" class="pill-toggle" data-mining-cat="Ore">Ore</button>
+              <button type="button" class="pill-toggle" data-mining-cat="Crystal">Crystal</button>
+            </div>
+          </div>
+
+          <div id="rf-usable-types-wrap" class="rule-field hidden" style="margin-bottom:10px">
+            <label>Usable Types (leave unselected to match all: Usable, BossSignal, and DefensiveTurret)</label>
+            <div id="rf-usable-types" class="pill-toggle-group">
+              <button type="button" class="pill-toggle" data-usable-cat="Usable">Usable</button>
+              <button type="button" class="pill-toggle" data-usable-cat="BossSignal">BossSignal</button>
+              <button type="button" class="pill-toggle" data-usable-cat="DefensiveTurret">DefensiveTurret</button>
             </div>
           </div>
 
@@ -2436,7 +2582,9 @@
 
   function formatRichText(str) {
     if (str === null || str === undefined) return "";
-    let out = esc(str);
+    // Strip Vanguard Galaxy's #...# highlight delimiters (used by Translation.TranslateOnly)
+    let raw = String(str).replace(/#([^<>#]*)#/g, "$1");
+    let out = esc(raw);
     // Convert Unity <color=#RRGGBB>...</color> tags (handling nested/repeated safely)
     out = out.replace(/&lt;color=(#[0-9a-fA-F]{3,8})&gt;([\s\S]*?)&lt;\/color&gt;/gi, '<span style="color:$1">$2</span>');
     // Strip any other Unity rich-text tags like <b>, <i>, <size=...>, </size>, <color=name>
@@ -3194,7 +3342,7 @@
           : (o.hasStalledJob ? ' style="background:rgba(245,158,11,0.08)"' : '');
 
         return '<tr' + rowBg + '>' +
-          '<td><strong>' + esc(o.name) + '</strong><div class="neu" style="font-size:11px">' + esc(o.sectorName) + ' / ' + esc(o.systemName) + ' (T' + (o.tier || 1) + ' ' + esc(o.stationType) + ')</div></td>' +
+          '<td><strong>' + esc(o.name) + '</strong>' + (o.leased ? (o.leaseSuspended ? ' <span class="pill btn-danger" style="font-size:10px;padding:1px 6px;margin-left:4px">Lease Suspended' + (o.leaseSuspendReason ? (': ' + esc(o.leaseSuspendReason)) : '') + '</span>' : ' <span class="pill pill-docked" style="font-size:10px;padding:1px 6px;margin-left:4px">' + (o.leaseTurnkey ? 'Turnkey Lease' : 'Leased') + (o.leaseHostFaction ? (' · ' + esc(o.leaseHostFaction)) : '') + (o.leaseUpkeepPerHour > 0 ? (' · ' + fmtNum(o.leaseUpkeepPerHour) + '/hr') : '') + '</span>') : '') + '<div class="neu" style="font-size:11px">' + esc(o.sectorName) + ' / ' + esc(o.systemName) + ' (T' + (o.tier || 1) + ' ' + esc(o.stationType) + ')</div></td>' +
           '<td style="min-width:210px">' + pillHtml + jobsHtml + '</td>' +
           '<td class="mono" style="min-width:150px"><div style="display:flex;justify-content:space-between"><span>' + pct.toFixed(1) + '%</span><span class="neu">' + fmtNum(o.spaceUsed) + '/' + fmtNum(o.capacity) + ' m³</span></div>' +
             '<div style="height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:100%;width:' + Math.min(100, pct).toFixed(1) + '%;background:' + barColor + '"></div></div></td>' +
@@ -4288,14 +4436,23 @@
       enhancedCatalog = {
         substats: Array.isArray(data.substats) ? data.substats : [],
         aspects: Array.isArray(data.aspects) ? data.aspects : [],
-        gatherables: Array.isArray(data.gatherables) ? data.gatherables : []
+        gatherables: Array.isArray(data.gatherables) ? data.gatherables : [],
+        modules: Array.isArray(data.modules) ? data.modules : [],
+        turrets: Array.isArray(data.turrets) ? data.turrets : [],
+        boosters: Array.isArray(data.boosters) ? data.boosters : []
       };
       const dl = $("rf-aspect-datalist");
       dl.innerHTML = enhancedCatalog.aspects.map((a) => '<option value="' + esc(a) + '"></option>').join("");
       const nameDl = $("rf-name-datalist");
       if (nameDl) {
-        nameDl.innerHTML = enhancedCatalog.gatherables.map((g) => '<option value="' + esc(g.name) + '"></option>').join("");
+        const allNames = []
+          .concat(enhancedCatalog.modules)
+          .concat(enhancedCatalog.turrets)
+          .concat(enhancedCatalog.boosters)
+          .concat(enhancedCatalog.gatherables.map((g) => g.name));
+        nameDl.innerHTML = allNames.map((n) => '<option value="' + esc(n) + '"></option>').join("");
       }
+      renderEquipmentTypePills();
       const gSel = $("rf-gatherable-quickadd");
       if (gSel) {
         gSel.innerHTML = '<option value="">+ Quick-add gatherable (e.g. Strange Dust)...</option>' +
@@ -4326,6 +4483,7 @@
       }
       $("enhanced-missing").classList.add("hidden");
       $("enhanced-content").classList.remove("hidden");
+      loadNlLlmConfig(data.aiSearch);
 
       const af = data.autoFavorite || {};
       const asell = data.autoSell || {};
@@ -4345,6 +4503,7 @@
       $("chk-autofav-dryrun").checked = !!af.dryRun;
       $("chk-autofav-scanload").checked = !!af.scanOnLoad;
       $("chk-autofav-verbose").checked = !!af.verboseLog;
+      $("chk-autofav-onlymatching").checked = !!af.onlyMatching;
       $("enhanced-rules-path").textContent = af.rulesPath || "";
       renderEnhancedEvents(af.recentEvents || []);
 
@@ -4457,6 +4616,9 @@
       } else {
         pills.push("All Equipment");
       }
+      if (Array.isArray(r.sizes) && r.sizes.length) {
+        pills.push("Size: " + r.sizes.join(", "));
+      }
       if (Array.isArray(r.nameContains) && r.nameContains.length) {
         pills.push("Name: " + r.nameContains.join(" | "));
       }
@@ -4561,14 +4723,39 @@
     $("rf-min-ilvl").value = rule.minItemLevel != null ? String(rule.minItemLevel) : "";
     $("rf-max-ilvl").value = rule.maxItemLevel != null ? String(rule.maxItemLevel) : "";
     $("rf-has-aspect").value = rule.hasAspect === true ? "true" : (rule.hasAspect === false ? "false" : "");
+    $("rf-min-aspects").value = rule.minAspects != null ? String(rule.minAspects) : "";
+    $("rf-max-aspects").value = rule.maxAspects != null ? String(rule.maxAspects) : "";
     $("rf-name-contains").value = Array.isArray(rule.nameContains) ? rule.nameContains.join(", ") : "";
     $("rf-name-excludes").value = Array.isArray(rule.nameExcludes) ? rule.nameExcludes.join(", ") : "";
     $("rf-aspect-contains").value = Array.isArray(rule.aspectContains) ? rule.aspectContains.join(", ") : "";
 
     const cats = new Set(Array.isArray(rule.categories) ? rule.categories : []);
     $("rf-categories").querySelectorAll(".pill-toggle").forEach((btn) => {
-      btn.classList.toggle("active", cats.has(btn.getAttribute("data-cat")));
+      const multi = btn.getAttribute("data-cats");
+      const single = btn.getAttribute("data-cat");
+      if (multi) {
+        const parts = multi.split(",");
+        btn.classList.toggle("active", parts.some((c) => cats.has(c)));
+      } else if (single === "Mining") {
+        btn.classList.toggle("active", cats.has("Ore") || cats.has("Crystal"));
+      } else if (single === "Usable") {
+        btn.classList.toggle("active", cats.has("Usable") || cats.has("BossSignal") || cats.has("DefensiveTurret"));
+      } else {
+        btn.classList.toggle("active", cats.has(single));
+      }
     });
+    $("rf-mining-types").querySelectorAll(".pill-toggle").forEach((btn) => {
+      btn.classList.toggle("active", cats.has(btn.getAttribute("data-mining-cat")));
+    });
+    $("rf-usable-types").querySelectorAll(".pill-toggle").forEach((btn) => {
+      btn.classList.toggle("active", cats.has(btn.getAttribute("data-usable-cat")));
+    });
+
+    const sizes = new Set(Array.isArray(rule.sizes) ? rule.sizes : []);
+    $("rf-sizes").querySelectorAll(".pill-toggle").forEach((btn) => {
+      btn.classList.toggle("active", sizes.has(btn.getAttribute("data-size")));
+    });
+    syncEquipmentTypeRows();
 
     editorSelectedSubstats = (rule.substats && Array.isArray(rule.substats.anyOf)) ? rule.substats.anyOf.slice() : [];
     $("rf-substat-min").value = (rule.substats && rule.substats.minMatches) ? String(rule.substats.minMatches) : "2";
@@ -4602,9 +4789,45 @@
       const mp = $("rf-max-price").value.trim();
       if (mp !== "") rule.maxPrice = Math.max(0, Number(mp));
     }
-    const cats = [];
-    $("rf-categories").querySelectorAll(".pill-toggle.active").forEach((b) => cats.push(b.getAttribute("data-cat")));
+    const catSet = new Set();
+    $("rf-categories").querySelectorAll(".pill-toggle.active").forEach((b) => {
+      const multi = b.getAttribute("data-cats");
+      const single = b.getAttribute("data-cat");
+      if (multi) {
+        multi.split(",").forEach((c) => catSet.add(c));
+      } else if (single === "Mining") {
+        const subMining = [];
+        $("rf-mining-types").querySelectorAll(".pill-toggle.active").forEach((sb) => {
+          subMining.push(sb.getAttribute("data-mining-cat"));
+        });
+        if (subMining.length) {
+          subMining.forEach((c) => catSet.add(c));
+        } else {
+          catSet.add("Ore");
+          catSet.add("Crystal");
+        }
+      } else if (single === "Usable") {
+        const subUsable = [];
+        $("rf-usable-types").querySelectorAll(".pill-toggle.active").forEach((sb) => {
+          subUsable.push(sb.getAttribute("data-usable-cat"));
+        });
+        if (subUsable.length) {
+          subUsable.forEach((c) => catSet.add(c));
+        } else {
+          catSet.add("Usable");
+          catSet.add("BossSignal");
+          catSet.add("DefensiveTurret");
+        }
+      } else if (single) {
+        catSet.add(single);
+      }
+    });
+    const cats = Array.from(catSet);
     if (cats.length) rule.categories = cats;
+
+    const sizes = [];
+    $("rf-sizes").querySelectorAll(".pill-toggle.active").forEach((b) => sizes.push(b.getAttribute("data-size")));
+    if (sizes.length) rule.sizes = sizes;
 
     const minR = $("rf-min-rarity").value;
     const maxR = $("rf-max-rarity").value;
@@ -4619,6 +4842,10 @@
     const hasAsp = $("rf-has-aspect").value;
     if (hasAsp === "true") rule.hasAspect = true;
     else if (hasAsp === "false") rule.hasAspect = false;
+    const minAsp = $("rf-min-aspects").value.trim();
+    if (minAsp !== "") rule.minAspects = Math.max(0, Number(minAsp));
+    const maxAsp = $("rf-max-aspects").value.trim();
+    if (maxAsp !== "") rule.maxAspects = Math.max(0, Number(maxAsp));
 
     const nc = splitCsv($("rf-name-contains").value);
     if (nc.length) rule.nameContains = nc;
@@ -4709,7 +4936,95 @@
     });
   }
 
+  function renderEquipmentTypePills() {
+    const modBox = $("rf-module-types");
+    if (modBox) {
+      modBox.innerHTML = (enhancedCatalog.modules || []).map((m) =>
+        '<button type="button" class="pill-toggle" data-eqname="' + esc(m) + '">' + esc(m) + '</button>'
+      ).join("");
+      modBox.querySelectorAll(".pill-toggle").forEach((btn) => {
+        btn.addEventListener("click", () => toggleNameContainsToken(btn.getAttribute("data-eqname")));
+      });
+    }
+    const turBox = $("rf-turret-types");
+    if (turBox) {
+      turBox.innerHTML = (enhancedCatalog.turrets || []).map((t) =>
+        '<button type="button" class="pill-toggle" data-eqname="' + esc(t) + '">' + esc(t) + '</button>'
+      ).join("");
+      turBox.querySelectorAll(".pill-toggle").forEach((btn) => {
+        btn.addEventListener("click", () => toggleNameContainsToken(btn.getAttribute("data-eqname")));
+      });
+    }
+    const bstBox = $("rf-booster-types");
+    if (bstBox) {
+      bstBox.innerHTML = (enhancedCatalog.boosters || []).map((b) =>
+        '<button type="button" class="pill-toggle" data-eqname="' + esc(b) + '">' + esc(b) + '</button>'
+      ).join("");
+      bstBox.querySelectorAll(".pill-toggle").forEach((btn) => {
+        btn.addEventListener("click", () => toggleNameContainsToken(btn.getAttribute("data-eqname")));
+      });
+    }
+    syncEquipmentTypeRows();
+  }
+
+  function toggleNameContainsToken(name) {
+    if (!name) return;
+    const existing = splitCsv($("rf-name-contains").value);
+    const idx = existing.findIndex((x) => x.toLowerCase() === name.toLowerCase());
+    if (idx >= 0) {
+      existing.splice(idx, 1);
+    } else {
+      existing.push(name);
+    }
+    $("rf-name-contains").value = existing.join(", ");
+    syncEquipmentTypeRows();
+  }
+
+  function syncEquipmentTypeRows() {
+    const modBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Module"]');
+    const turBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Turret"]');
+    const bstBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Booster"]');
+    const minBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Mining"]');
+    const usaBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Usable"]');
+    const modWrap = $("rf-module-types-wrap");
+    const turWrap = $("rf-turret-types-wrap");
+    const bstWrap = $("rf-booster-types-wrap");
+    const minWrap = $("rf-mining-types-wrap");
+    const usaWrap = $("rf-usable-types-wrap");
+    const hasMods = (enhancedCatalog.modules || []).length > 0;
+    const hasTurs = (enhancedCatalog.turrets || []).length > 0;
+    const hasBsts = (enhancedCatalog.boosters || []).length > 0;
+    if (modWrap) modWrap.classList.toggle("hidden", !(modBtn && modBtn.classList.contains("active") && hasMods));
+    if (turWrap) turWrap.classList.toggle("hidden", !(turBtn && turBtn.classList.contains("active") && hasTurs));
+    if (bstWrap) bstWrap.classList.toggle("hidden", !(bstBtn && bstBtn.classList.contains("active") && hasBsts));
+    if (minWrap) minWrap.classList.toggle("hidden", !(minBtn && minBtn.classList.contains("active")));
+    if (usaWrap) usaWrap.classList.toggle("hidden", !(usaBtn && usaBtn.classList.contains("active")));
+
+    const activeNames = new Set(splitCsv($("rf-name-contains").value).map((x) => x.toLowerCase()));
+    ["rf-module-types", "rf-turret-types", "rf-booster-types"].forEach((boxId) => {
+      const box = $(boxId);
+      if (!box) return;
+      box.querySelectorAll(".pill-toggle").forEach((btn) => {
+        const n = (btn.getAttribute("data-eqname") || "").toLowerCase();
+        btn.classList.toggle("active", activeNames.has(n));
+      });
+    });
+  }
+
   $("rf-categories").querySelectorAll(".pill-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      btn.classList.toggle("active");
+      syncEquipmentTypeRows();
+    });
+  });
+  $("rf-name-contains").addEventListener("input", syncEquipmentTypeRows);
+  $("rf-sizes").querySelectorAll(".pill-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => btn.classList.toggle("active"));
+  });
+  $("rf-mining-types").querySelectorAll(".pill-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => btn.classList.toggle("active"));
+  });
+  $("rf-usable-types").querySelectorAll(".pill-toggle").forEach((btn) => {
     btn.addEventListener("click", () => btn.classList.toggle("active"));
   });
   $("rf-substat-search").addEventListener("input", renderSubstatPicker);
@@ -4807,26 +5122,44 @@
     openRuleEditor(-1, JSON.parse(JSON.stringify(ENHANCED_PRESETS[key])));
   });
 
-  $("rf-gatherable-quickadd").addEventListener("change", () => {
-    const sel = $("rf-gatherable-quickadd");
-    const opt = sel.options[sel.selectedIndex];
-    const name = sel.value;
-    const cat = opt ? opt.getAttribute("data-cat") : "";
-    sel.value = "";
-    if (!name) return;
+  ["rf-gatherable-quickadd"].forEach((selId) => {
+    const sel = $(selId);
+    if (!sel) return;
+    sel.addEventListener("change", () => {
+      const opt = sel.options[sel.selectedIndex];
+      const name = sel.value;
+      const cat = opt ? opt.getAttribute("data-cat") : "";
+      sel.value = "";
+      if (!name) return;
 
-    const existing = splitCsv($("rf-name-contains").value);
-    if (!existing.some((x) => x.toLowerCase() === name.toLowerCase())) {
-      existing.push(name);
-      $("rf-name-contains").value = existing.join(", ");
-    }
-
-    if (cat) {
-      const btn = $("rf-categories").querySelector('.pill-toggle[data-cat="' + cat + '"]');
-      if (btn && !btn.classList.contains("active")) {
-        btn.classList.add("active");
+      const existing = splitCsv($("rf-name-contains").value);
+      if (!existing.some((x) => x.toLowerCase() === name.toLowerCase())) {
+        existing.push(name);
+        $("rf-name-contains").value = existing.join(", ");
       }
-    }
+
+      if (cat) {
+        if (cat === "Ore" || cat === "Crystal") {
+          const mBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Mining"]');
+          if (mBtn && !mBtn.classList.contains("active")) mBtn.classList.add("active");
+          const subBtn = $("rf-mining-types").querySelector('.pill-toggle[data-mining-cat="' + cat + '"]');
+          if (subBtn && !subBtn.classList.contains("active")) subBtn.classList.add("active");
+          syncEquipmentTypeRows();
+        } else if (cat === "Usable" || cat === "BossSignal" || cat === "DefensiveTurret") {
+          const uBtn = $("rf-categories").querySelector('.pill-toggle[data-cat="Usable"]');
+          if (uBtn && !uBtn.classList.contains("active")) uBtn.classList.add("active");
+          const subBtn = $("rf-usable-types").querySelector('.pill-toggle[data-usable-cat="' + cat + '"]');
+          if (subBtn && !subBtn.classList.contains("active")) subBtn.classList.add("active");
+          syncEquipmentTypeRows();
+        } else {
+          const btn = $("rf-categories").querySelector('.pill-toggle[data-cat="' + cat + '"]');
+          if (btn && !btn.classList.contains("active")) {
+            btn.classList.add("active");
+            syncEquipmentTypeRows();
+          }
+        }
+      }
+    });
   });
 
   function renderEnhancedEvents(events) {
@@ -4859,7 +5192,8 @@
         armoryOnly: $("chk-autofav-armory").checked,
         dryRun: $("chk-autofav-dryrun").checked,
         scanOnLoad: $("chk-autofav-scanload").checked,
-        verboseLog: $("chk-autofav-verbose").checked
+        verboseLog: $("chk-autofav-verbose").checked,
+        onlyMatching: $("chk-autofav-onlymatching").checked
       };
       const resp = await fetch("/api/enhanced/autofav/config", {
         method: "POST",
@@ -4877,7 +5211,7 @@
     }
   }
 
-  ["chk-autofav-enabled", "chk-autofav-armory", "chk-autofav-dryrun", "chk-autofav-scanload", "chk-autofav-verbose"].forEach((id) => {
+  ["chk-autofav-enabled", "chk-autofav-armory", "chk-autofav-dryrun", "chk-autofav-scanload", "chk-autofav-verbose", "chk-autofav-onlymatching"].forEach((id) => {
     $(id).addEventListener("change", saveEnhancedConfig);
   });
 
@@ -4903,7 +5237,8 @@
         const detail = (data.itemsScanned != null)
           ? " — " + data.itemsScanned + " items across " + data.inventoriesScanned + " inventories, " + data.alreadyFavourited + " already favourited"
           : "";
-        showToast("Scan complete: " + data.matched + " matched" + detail + mode + ".", false);
+        const unfav = data.unfavourited ? ", " + data.unfavourited + " unfavourited" : "";
+        showToast("Scan complete: " + data.matched + " matched" + unfav + detail + mode + ".", false);
         fetchEnhancedStatus(false);
       } else {
         showToast("Scan failed: " + (data.error || "Unknown error"), true);
@@ -4944,6 +5279,7 @@
       $("enhanced-sub-aspects").classList.toggle("hidden", target !== "aspects");
       $("enhanced-sub-crosssystem").classList.toggle("hidden", target !== "crosssystem");
       $("enhanced-sub-globaldepots").classList.toggle("hidden", target !== "globaldepots");
+      $("enhanced-sub-explore").classList.toggle("hidden", target !== "explore");
       if (target === "drones") {
         loadDroneLoadoutsTab();
       }
@@ -4955,6 +5291,9 @@
       }
       if (target === "globaldepots") {
         loadGlobalDepotsTab();
+      }
+      if (target === "explore") {
+        loadExploreTab();
       }
     });
   });
@@ -5262,13 +5601,197 @@
     loadCrossSystemTab();
   });
 
+  let exploreDedicatedActive = false;
+  function renderExploreState(ex) {
+    if (!ex) return;
+    exploreDedicatedActive = !!ex.dedicatedRunActive;
+    const total = Number(ex.totalInScope || 0);
+    const disc = Number(ex.discoveredInScope || 0);
+    const unvis = Number(ex.unvisitedInScope || 0);
+    $("subcount-explore").textContent = exploreDedicatedActive ? ("RUN " + unvis + " left") : (ex.passiveFallbackEnabled ? ("passive · " + unvis) : String(unvis));
+    const modeText = exploreDedicatedActive ? "Running Dedicated Exploration" : (ex.passiveFallbackEnabled ? "Passive Fallback On" : "Idle");
+    $("explore-status-badge").textContent = modeText + " · " + disc + "/" + total + " discovered";
+    const toggleBtn = $("btn-explore-toggle");
+    if (toggleBtn) {
+      toggleBtn.textContent = exploreDedicatedActive ? "Stop Exploration Run" : "Start Exploration Run";
+      toggleBtn.classList.toggle("btn-danger", exploreDedicatedActive);
+    }
+    $("explore-stat-scope").textContent = fmtNum(disc) + " / " + fmtNum(total);
+    $("explore-stat-unvisited").textContent = fmtNum(unvis);
+    $("explore-stat-passgates").textContent = fmtNum(ex.unlockableGatesInScope || 0);
+    $("explore-stat-session").textContent = fmtNum(ex.sessionSystemsDiscovered || 0);
+    $("explore-stat-fuel").textContent = fmtNum(ex.currentCargoFuelCells || 0) + " / " + fmtNum(ex.warpFuelTargetCells || 5) + " cells";
+    $("explore-stat-action").textContent = ex.lastAction || "Idle";
+    const refuelWrap = $("explore-stat-refuel-wrap");
+    if (ex.lastRefuelSummary) { $("explore-stat-refuel").textContent = ex.lastRefuelSummary; refuelWrap.classList.remove("hidden"); }
+    else { refuelWrap.classList.add("hidden"); }
+    $("chk-exp-passive").checked = !!ex.passiveFallbackEnabled;
+    $("chk-exp-dock").checked = ex.dockAtSafeStations !== false;
+    $("chk-exp-refuel").checked = ex.topOffWarpFuel !== false;
+    $("chk-exp-returnhome").checked = ex.returnHomeOnComplete !== false;
+    $("chk-exp-unlockpasses").checked = ex.unlockGatesWithPass !== false;
+    $("chk-exp-samesector").checked = !!ex.sameSectorOnly;
+    $("chk-exp-skiphostile").checked = ex.skipHostileSystems !== false;
+    $("chk-exp-verbose").checked = !!ex.verboseLog;
+    if (document.activeElement !== $("inp-exp-fueltarget")) $("inp-exp-fueltarget").value = ex.warpFuelTargetCells ?? 5;
+    if (document.activeElement !== $("inp-exp-fuelreserve")) $("inp-exp-fuelreserve").value = ex.warpFuelMinCreditsReserve ?? 50000;
+    if (document.activeElement !== $("inp-exp-maxjumps")) $("inp-exp-maxjumps").value = ex.maxJumps ?? 0;
+    if (document.activeElement !== $("inp-exp-minlevel")) $("inp-exp-minlevel").value = ex.minSystemLevel ?? 0;
+    if (document.activeElement !== $("inp-exp-maxlevel")) $("inp-exp-maxlevel").value = ex.maxSystemLevel ?? 0;
+    if (document.activeElement !== $("inp-exp-maxabove")) $("inp-exp-maxabove").value = ex.maxLevelAboveCurrent ?? 0;
+  }
+  async function loadExploreTab() {
+    try {
+      const resp = await fetch("/api/enhanced/explore", { cache: "no-store" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data && data.exploration) renderExploreState(data.exploration);
+    } catch (e) { console.error("Failed to load exploration settings:", e); }
+  }
+  $("btn-explore-refresh")?.addEventListener("click", () => loadExploreTab());
+  $("btn-explore-toggle")?.addEventListener("click", async () => {
+    const endpoint = exploreDedicatedActive ? "/api/enhanced/explore/stop" : "/api/enhanced/explore/start";
+    const r = await fetch(endpoint, { method: "POST" });
+    const res = await r.json();
+    showToast(res.ok ? (exploreDedicatedActive ? "Exploration Run stopped." : "Exploration Run started.") : (res.error || "Action failed."), !res.ok);
+    if (res && res.exploration) renderExploreState(res.exploration); else loadExploreTab();
+  });
+  $("btn-explore-save")?.addEventListener("click", async () => {
+    const payload = {
+      passiveFallbackEnabled: $("chk-exp-passive").checked,
+      dockAtSafeStations: $("chk-exp-dock").checked,
+      topOffWarpFuel: $("chk-exp-refuel").checked,
+      returnHomeOnComplete: $("chk-exp-returnhome").checked,
+      unlockGatesWithPass: $("chk-exp-unlockpasses").checked,
+      warpFuelTargetCells: Math.max(1, Math.min(100, parseInt($("inp-exp-fueltarget").value || "5", 10) || 5)),
+      warpFuelMinCreditsReserve: Math.max(0, parseInt($("inp-exp-fuelreserve").value || "0", 10) || 0),
+      maxJumps: Math.max(0, Math.min(100, parseInt($("inp-exp-maxjumps").value || "0", 10) || 0)),
+      sameSectorOnly: $("chk-exp-samesector").checked,
+      skipHostileSystems: $("chk-exp-skiphostile").checked,
+      minSystemLevel: Math.max(0, parseInt($("inp-exp-minlevel").value || "0", 10) || 0),
+      maxSystemLevel: Math.max(0, parseInt($("inp-exp-maxlevel").value || "0", 10) || 0),
+      maxLevelAboveCurrent: Math.max(0, parseInt($("inp-exp-maxabove").value || "0", 10) || 0),
+      verboseLog: $("chk-exp-verbose").checked
+    };
+    const r = await fetch("/api/enhanced/explore/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const res = await r.json();
+    showToast(res.ok ? "Saved Exploration settings." : (res.error || "Save failed."), !res.ok);
+    if (res && res.exploration) renderExploreState(res.exploration); else loadExploreTab();
+  });
+
+  // ---------------------------------------------------------------- Natural Language Rule Assistant
+  let currentNlDraft = null;
+  async function loadNlLlmConfig(statusAi) {
+    try {
+      const resp = await fetch("/api/enhanced/nl/config", { cache: "no-store" });
+      if (resp.ok) {
+        const data = await resp.json();
+        const llm = data.llm || {};
+        const badge = $("nl-provider-badge");
+        if (badge) {
+          if (llm.configured) badge.textContent = "Ready · " + (llm.model || "Direct LLM");
+          else if (statusAi && statusAi.aiSearchConfigured) badge.textContent = "Ready · AI Search";
+          else badge.textContent = "Not configured — click LLM Settings to set up Ollama or API key";
+        }
+        if (document.activeElement !== $("inp-nl-endpoint")) $("inp-nl-endpoint").value = llm.endpoint || "";
+        if (document.activeElement !== $("inp-nl-model")) $("inp-nl-model").value = llm.model || "";
+        const hint = $("nl-key-hint");
+        if (hint) hint.textContent = llm.hasApiKey ? "(saved)" : "(optional for Ollama)";
+      }
+    } catch (e) { console.error("Failed to load NL LLM config:", e); }
+  }
+  $("btn-nl-settings-toggle")?.addEventListener("click", () => {
+    $("nl-settings-panel").classList.toggle("hidden");
+  });
+  document.querySelectorAll(".nl-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("inp-nl-endpoint").value = btn.getAttribute("data-endpoint") || "";
+      $("inp-nl-model").value = btn.getAttribute("data-model") || "";
+      if (btn.getAttribute("data-clear-key") === "1") $("inp-nl-apikey").value = "";
+    });
+  });
+  $("btn-nl-save-config")?.addEventListener("click", async () => {
+    const endpoint = ($("inp-nl-endpoint").value || "").trim();
+    const model = ($("inp-nl-model").value || "").trim();
+    const apiKey = ($("inp-nl-apikey").value || "").trim();
+    const isOllama = endpoint.includes("localhost:11434") || endpoint.includes("127.0.0.1:11434");
+    const payload = { endpoint, model, apiKey, clearApiKey: isOllama && !apiKey };
+    const r = await fetch("/api/enhanced/nl/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const res = await r.json();
+    $("inp-nl-apikey").value = "";
+    showToast(res.ok ? "Saved LLM settings." : (res.error || "Save failed."), !res.ok);
+    loadNlLlmConfig();
+  });
+  function showNlDraft(d) {
+    currentNlDraft = d;
+    const panel = $("nl-draft-panel");
+    if (!d) { panel.classList.add("hidden"); return; }
+    const targetLabel = d.target === "autobuy" ? "Auto-Buy" : (d.target === "autosell" ? "Auto-Sell" : "Auto-Favorite");
+    $("nl-draft-target").textContent = targetLabel;
+    $("nl-draft-summary").textContent = d.summary || "Generated rule";
+    $("nl-draft-json").textContent = JSON.stringify(d.rule || {}, null, 2);
+    $("nl-draft-test-result").classList.add("hidden");
+    panel.classList.remove("hidden");
+  }
+  $("btn-nl-parse")?.addEventListener("click", async () => {
+    const instruction = ($("inp-nl-instruction").value || "").trim();
+    const target = $("sel-nl-target").value || "auto";
+    if (!instruction) { showToast("Enter a rule instruction first.", true); return; }
+    const btn = $("btn-nl-parse");
+    btn.disabled = true;
+    btn.textContent = "Generating...";
+    try {
+      const r = await fetch("/api/enhanced/nl/rule/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ instruction, target }) });
+      const res = await r.json();
+      if (!res.ok) { showToast(res.error || "Failed to generate rule.", true); return; }
+      showNlDraft(res);
+    } catch (e) {
+      showToast("NL parse request failed: " + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Generate Rule";
+    }
+  });
+  $("inp-nl-instruction")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("btn-nl-parse")?.click();
+  });
+  $("btn-nl-test")?.addEventListener("click", async () => {
+    if (!currentNlDraft) return;
+    const t = currentNlDraft.target || "autofav";
+    const r = await fetch("/api/enhanced/" + t + "/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rule: currentNlDraft.rule }) });
+    const res = await r.json();
+    const out = $("nl-draft-test-result");
+    if (!res.ok) { out.textContent = "Preview error: " + (res.error || "failed"); }
+    else { out.textContent = "Live preview: " + (res.matched ?? 0) + " match(es) across " + (res.itemsScanned ?? 0) + " scanned item(s)."; }
+    out.classList.remove("hidden");
+  });
+  $("btn-nl-confirm")?.addEventListener("click", async () => {
+    if (!currentNlDraft) return;
+    const r = await fetch("/api/enhanced/nl/rule/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: currentNlDraft.draftId }) });
+    const res = await r.json();
+    showToast(res.ok ? (res.message || "Rule saved!") : (res.error || "Confirm failed."), !res.ok);
+    if (res.ok) {
+      showNlDraft(null);
+      $("inp-nl-instruction").value = "";
+      loadEnhancedTab();
+    }
+  });
+  $("btn-nl-cancel")?.addEventListener("click", async () => {
+    if (!currentNlDraft) return;
+    await fetch("/api/enhanced/nl/rule/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: currentNlDraft.draftId }) });
+    showNlDraft(null);
+    showToast("Discarded rule draft.");
+  });
+
   function summarizeGenericRule(r) {
     const pills = [];
     if (r.minRarity || r.maxRarity) pills.push("Rarity: " + (r.minRarity || "Any") + " – " + (r.maxRarity || "Any"));
     if (r.minItemLevel != null || r.maxItemLevel != null) pills.push("iLvl: " + (r.minItemLevel ?? "0") + " – " + (r.maxItemLevel ?? "∞"));
     if (r.hasAspect === true) pills.push("Must Have Aspect");
     if (r.hasAspect === false) pills.push("No Aspect");
+    if (r.minAspects != null || r.maxAspects != null) pills.push("Aspects: " + (r.minAspects ?? "0") + "–" + (r.maxAspects ?? "∞"));
     if (Array.isArray(r.categories) && r.categories.length) pills.push("Cat: " + r.categories.join(", "));
+    if (Array.isArray(r.sizes) && r.sizes.length) pills.push("Size: " + r.sizes.join(", "));
     if (Array.isArray(r.nameContains) && r.nameContains.length) pills.push("Name: " + r.nameContains.join(", "));
     if (r.onlyUnknownBlueprints === true) pills.push("Unknown Blueprints Only");
     if (r.buyFullStack === true) pills.push("Buy Full Stack");

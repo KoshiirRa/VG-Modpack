@@ -405,6 +405,12 @@ namespace EchoMonitor
         public bool HasStalledJob { get; set; }
         public int ActiveJobCount { get; set; }
         public List<OutpostJobInfo> Jobs { get; set; } = new List<OutpostJobInfo>();
+        public bool Leased { get; set; }
+        public bool LeaseTurnkey { get; set; }
+        public string LeaseHostFaction { get; set; } = string.Empty;
+        public double LeaseUpkeepPerHour { get; set; }
+        public bool LeaseSuspended { get; set; }
+        public string LeaseSuspendReason { get; set; } = string.Empty;
     }
 
     public sealed class OutpostJobInfo

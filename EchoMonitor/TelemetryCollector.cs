@@ -285,6 +285,7 @@ namespace EchoMonitor
 
                     bool isCustomDepotOutpost = (int)st.stationType == 100;
                     bool isCustomAcademyOutpost = (int)st.stationType == 101;
+                    bool isCustomBarracksOutpost = (int)st.stationType == 102;
                     if (isCustomDepotOutpost && st.useDepot)
                     {
                         depots.Add(st);
@@ -323,6 +324,10 @@ namespace EchoMonitor
                     {
                         AppendAcademyOutpostJobs(st.guid, jobs);
                     }
+                    if (isCustomBarracksOutpost)
+                    {
+                        TryAppendCrewBarracksJobs(st, jobs);
+                    }
                     bool hasStalled = PlayerStationStatus.HasStalledRepeatingJob(st)
                         || stationState == PlayerStationState.MissingMaterials
                         || stationState == PlayerStationState.StorageFull
@@ -350,7 +355,19 @@ namespace EchoMonitor
                         {
                             stationTypeName = "Officer Academy";
                         }
+                        else if (isCustomBarracksOutpost)
+                        {
+                            stationTypeName = "Crew Barracks";
+                        }
                     }
+
+                    bool leased = false;
+                    bool leaseTurnkey = false;
+                    string leaseHostFaction = string.Empty;
+                    double leaseUpkeepPerHour = 0.0;
+                    bool leaseSuspended = false;
+                    string leaseSuspendReason = string.Empty;
+                    TryReadOutpostLeaseInfo(st, out leased, out leaseTurnkey, out leaseHostFaction, out leaseUpkeepPerHour, out leaseSuspended, out leaseSuspendReason);
 
                     status.Outposts.Add(new OutpostStorageInfo
                     {
@@ -371,7 +388,13 @@ namespace EchoMonitor
                         State = stationState.ToString(),
                         HasStalledJob = hasStalled,
                         ActiveJobCount = activeJobs,
-                        Jobs = jobs
+                        Jobs = jobs,
+                        Leased = leased,
+                        LeaseTurnkey = leaseTurnkey,
+                        LeaseHostFaction = leaseHostFaction,
+                        LeaseUpkeepPerHour = leaseUpkeepPerHour,
+                        LeaseSuspended = leaseSuspended,
+                        LeaseSuspendReason = leaseSuspendReason
                     });
                 }
 
@@ -1783,6 +1806,122 @@ namespace EchoMonitor
 
         private static int ReadDictInt(Dictionary<string, object> d, string key)
             => d != null && d.TryGetValue(key, out var v) && v != null ? Convert.ToInt32(v) : 0;
+
+        private static bool _crewBarracksLookedUp;
+        private static System.Reflection.MethodInfo _crewBarracksTelemetryMethod;
+
+        private static void TryAppendCrewBarracksJobs(PlayerStation st, List<OutpostJobInfo> jobs)
+        {
+            if (st == null || jobs == null) return;
+            if (!_crewBarracksLookedUp)
+            {
+                _crewBarracksLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "CustomOutposts", StringComparison.OrdinalIgnoreCase)) continue;
+                        var bt = asm.GetType("CustomOutposts.Barracks.CrewBarracksTelemetryBridge", throwOnError: false);
+                        _crewBarracksTelemetryMethod = bt?.GetMethod("GetBarracksTelemetry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (_crewBarracksTelemetryMethod == null) return;
+            try
+            {
+                var dict = _crewBarracksTelemetryMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                if (dict == null) return;
+                bool active = ReadDictBool(dict, "active");
+                int capBonus = ReadDictInt(dict, "reserveCapBonus");
+                int discPct = ReadDictInt(dict, "hireDiscountPct");
+                bool passive = ReadDictBool(dict, "passiveEnabled");
+                bool autoRep = ReadDictBool(dict, "autoReplenishEnabled");
+                bool lowCr = ReadDictBool(dict, "pausedLowCredits");
+                bool resFull = ReadDictBool(dict, "pausedReserveFull");
+                int targets = ReadDictInt(dict, "activeRoleTargets");
+                double nextSec = ReadDictDouble(dict, "nextRecruitSeconds");
+                double intervalSec = ReadDictDouble(dict, "recruitIntervalSeconds");
+                int resUsed = ReadDictInt(dict, "reserveUsed");
+                int resMax = ReadDictInt(dict, "reserveMax");
+                double pct = intervalSec > 0.0 ? Math.Round(Math.Max(0.0, Math.Min(100.0, (intervalSec - nextSec) * 100.0 / intervalSec)), 1) : 0.0;
+                string statusTag = lowCr ? " (Low Credits)" : (resFull ? " (Reserve Full)" : (passive ? $" ({targets} role target{(targets == 1 ? "" : "s")})" : " (Manual)"));
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = "Barracks",
+                    Name = $"+{capBonus} Reserve ({resUsed}/{resMax}) | {discPct}% Off{statusTag}{(autoRep ? " | Auto-Replenish" : "")}",
+                    ProgressPct = passive && !lowCr && !resFull ? pct : 0.0,
+                    Repeat = passive,
+                    Paused = !active || !passive || lowCr || resFull,
+                    Stalled = lowCr,
+                    TimeRemainingSec = passive && !lowCr && !resFull ? nextSec : -1.0,
+                });
+            }
+            catch { }
+        }
+
+        private static bool _outpostLeasingLookedUp;
+        private static System.Reflection.MethodInfo _outpostLeasingGetInfoMethod;
+
+        private static void TryReadOutpostLeaseInfo(
+            PlayerStation st,
+            out bool leased,
+            out bool turnkey,
+            out string hostFaction,
+            out double upkeepPerHour,
+            out bool suspended,
+            out string suspendReason)
+        {
+            leased = false;
+            turnkey = false;
+            hostFaction = string.Empty;
+            upkeepPerHour = 0.0;
+            suspended = false;
+            suspendReason = string.Empty;
+            if (st == null) return;
+
+            if (!_outpostLeasingLookedUp)
+            {
+                _outpostLeasingLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "OutpostLeasing", StringComparison.OrdinalIgnoreCase)) continue;
+                        var apiType = asm.GetType("OutpostLeasing.OutpostLeasingApi");
+                        _outpostLeasingGetInfoMethod = apiType?.GetMethod("GetLeaseInfoDict", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+
+            if (_outpostLeasingGetInfoMethod != null)
+            {
+                try
+                {
+                    var dict = _outpostLeasingGetInfoMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                    if (dict != null)
+                    {
+                        leased = ReadDictBool(dict, "leased");
+                        turnkey = ReadDictBool(dict, "turnkey");
+                        hostFaction = ReadDictString(dict, "hostFaction", string.Empty);
+                        upkeepPerHour = ReadDictDouble(dict, "upkeepPerHour");
+                        suspended = ReadDictBool(dict, "suspended");
+                        suspendReason = ReadDictString(dict, "suspendReason", string.Empty);
+                        return;
+                    }
+                }
+                catch { }
+            }
+
+            if (st.system?.faction != null && st.system.faction != Faction.player)
+            {
+                leased = true;
+                hostFaction = TranslateIfNeeded(st.system.faction.name);
+            }
+        }
 
         private static bool ReadDictBool(Dictionary<string, object> d, string key)
             => d != null && d.TryGetValue(key, out var v) && v != null && Convert.ToBoolean(v);
