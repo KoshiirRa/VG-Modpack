@@ -21,10 +21,17 @@ namespace CustomOutposts.Patches;
 internal static class CustomOutpostCorePatches
 {
     private static Dictionary<string, string> _cachedLoc;
+    private static int _cachedLocCount = -1;
 
     private static Dictionary<string, string> GetLocMap()
     {
-        return _cachedLoc ??= CustomOutpostRegistry.BuildLocalizationMap();
+        int count = CustomOutpostRegistry.All.Count;
+        if (_cachedLoc == null || _cachedLocCount != count)
+        {
+            _cachedLoc = CustomOutpostRegistry.BuildLocalizationMap();
+            _cachedLocCount = count;
+        }
+        return _cachedLoc;
     }
 
     // 1. Storage capacity override

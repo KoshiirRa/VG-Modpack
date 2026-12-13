@@ -32,9 +32,8 @@ public sealed class CustomOutpostOperationsSection : StationOperationsSection
     public override bool AppliesTo(PlayerStation candidate)
     {
         return candidate != null
-            && CustomOutpostRegistry.IsCustom(candidate.stationType)
-            && !OfficerAcademyService.IsAcademy(candidate)
-            && !CrewBarracksService.IsBarracks(candidate);
+            && CustomOutpostRegistry.TryGet(candidate.stationType, out var def)
+            && !def.HasDedicatedOperationsSection;
     }
 
     public override string GetTitle(PlayerStation candidate)

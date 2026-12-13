@@ -35,6 +35,7 @@ public sealed class CrewBarracksDefinition : CustomOutpostDefinition
     public override Color AccentColor => new Color(0.32f, 0.85f, 0.58f, 1f);
     public override string SignaturePart => "Bulkhead";
     public override int MaxPerSystem => 1;
+    public override bool HasDedicatedOperationsSection => true;
 
     public override float? GetMaterialCapacityAtTier(int tier) => _config.GetStorageM3(tier);
 

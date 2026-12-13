@@ -80,6 +80,12 @@ public abstract class CustomOutpostDefinition
     public virtual int MaxTier => PlayerStation.MaxTier;
 
     /// <summary>
+    /// Set to true if your outpost registers its own dedicated <c>StationOperationsSection</c>
+    /// inside <c>StationOptionsWindow</c>, so the default <c>CustomOutpostOperationsSection</c> yields to it.
+    /// </summary>
+    public virtual bool HasDedicatedOperationsSection => false;
+
+    /// <summary>
     /// Optional override for material storage capacity (m³) at the given tier (1..MaxTier).
     /// </summary>
     public abstract float? GetMaterialCapacityAtTier(int tier);

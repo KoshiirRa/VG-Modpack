@@ -39,6 +39,7 @@ public sealed class OfficerAcademyDefinition : CustomOutpostDefinition
     public override Color AccentColor => new Color(0.45f, 0.78f, 1f, 1f);
     public override string SignaturePart => "Computing Unit";
     public override int MaxPerSystem => 1;
+    public override bool HasDedicatedOperationsSection => true;
 
     public override float? GetMaterialCapacityAtTier(int tier) => _config.GetStorageM3(tier);
 
