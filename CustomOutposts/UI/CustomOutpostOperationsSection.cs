@@ -4,6 +4,7 @@ using Behavior.UI.GalaxyMap;
 using Behaviour.UI.Shared;
 using Behaviour.UI.Spacestation.Location.StationWindow;
 using CustomOutposts.Academy;
+using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using Source.Galaxy;
@@ -32,7 +33,8 @@ public sealed class CustomOutpostOperationsSection : StationOperationsSection
     {
         return candidate != null
             && CustomOutpostRegistry.IsCustom(candidate.stationType)
-            && !OfficerAcademyService.IsAcademy(candidate);
+            && !OfficerAcademyService.IsAcademy(candidate)
+            && !CrewBarracksService.IsBarracks(candidate);
     }
 
     public override string GetTitle(PlayerStation candidate)

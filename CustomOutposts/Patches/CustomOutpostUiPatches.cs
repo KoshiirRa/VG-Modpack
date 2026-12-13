@@ -7,6 +7,7 @@ using Behaviour.UI.Shared;
 using Behaviour.UI.Spacestation.Location;
 using Behaviour.UI.Spacestation.Location.StationWindow;
 using CustomOutposts.Academy;
+using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using CustomOutposts.UI;
@@ -43,6 +44,9 @@ internal static class CustomOutpostUiPatches
 
     private static readonly AccessTools.FieldRef<PlayerStationBuildPopup, Button> BuildPopupBuildButton =
         AccessTools.FieldRefAccess<PlayerStationBuildPopup, Button>("buildButton");
+
+    private static readonly AccessTools.FieldRef<PlayerStationBuildPopup, RectTransform> BuildPopupDetailColumn =
+        AccessTools.FieldRefAccess<PlayerStationBuildPopup, RectTransform>("detailColumn");
 
     private static readonly AccessTools.FieldRef<StationSupplyRow, RectTransform> SupplyRowRoot =
         AccessTools.FieldRefAccess<StationSupplyRow, RectTransform>("root");
@@ -103,6 +107,14 @@ internal static class CustomOutpostUiPatches
             academyGo.AddComponent<OfficerAcademyOperationsSection>();
             academyGo.SetActive(false);
         }
+
+        if (anchor.GetComponentInChildren<CrewBarracksOperationsSection>(includeInactive: true) == null)
+        {
+            var barracksGo = new GameObject("CrewBarracksOperations", typeof(RectTransform));
+            barracksGo.transform.SetParent(anchor, worldPositionStays: false);
+            barracksGo.AddComponent<CrewBarracksOperationsSection>();
+            barracksGo.SetActive(false);
+        }
     }
 
     [HarmonyPatch(typeof(StationRateText), nameof(StationRateText.Build))]
@@ -110,6 +122,18 @@ internal static class CustomOutpostUiPatches
     private static bool StationRateText_Build_Prefix(PlayerStation station, ref StationRate __result)
     {
         if (station == null) return true;
+
+        if (CrewBarracksService.IsBarracks(station))
+        {
+            var cfg = Plugin.BarracksConfig;
+            int cap = cfg.GetReserveCapBonus(station.tier);
+            int disc = Mathf.RoundToInt(cfg.GetHireDiscount(station.tier) * 100f);
+            string bHint = CrewBarracksService.IsRaided(station)
+                ? "Raided"
+                : (CrewBarracksService.GetOrCreateState(station).PassiveEnabled ? "Recruiting" : "Manual");
+            __result = new StationRate("Barracks", $"+{cap} Res | {disc}% Off", bHint);
+            return false;
+        }
 
         if (OfficerAcademyService.IsAcademy(station))
         {
@@ -230,11 +254,34 @@ internal static class CustomOutpostUiPatches
         var button = BuildPopupBuildButton(__instance);
         if (system == null || button == null) return;
 
+        var detailCol = BuildPopupDetailColumn(__instance);
+        var existingNote = detailCol != null ? detailCol.Find("CustomOutpostRefusalNote") : null;
+
         string refusal = CustomOutpostRegistry.GetPlacementRefusal(system, type);
-        if (string.IsNullOrEmpty(refusal)) return;
+        if (string.IsNullOrEmpty(refusal))
+        {
+            if (existingNote != null)
+                UnityEngine.Object.Destroy(existingNote.gameObject);
+            return;
+        }
 
         button.interactable = false;
-        CardPopupFrame.SetButtonText(button, refusal);
+        CardPopupFrame.SetButtonText(button, "Limit Reached");
+
+        if (detailCol != null)
+        {
+            if (existingNote != null)
+            {
+                var existingTmp = existingNote.GetComponent<TextMeshProUGUI>();
+                if (existingTmp != null) existingTmp.text = refusal;
+            }
+            else
+            {
+                var lbl = UiCards.AddLabel(detailCol, refusal, 13f, ColorHelper.reddish);
+                lbl.gameObject.name = "CustomOutpostRefusalNote";
+                lbl.alignment = TextAlignmentOptions.BottomRight;
+            }
+        }
     }
 
     // =========================================================================

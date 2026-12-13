@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Logging;
 using CustomOutposts.Academy;
+using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using HarmonyLib;
@@ -15,6 +16,8 @@ public sealed class Plugin : BaseUnityPlugin
     internal static DepotOutpostDefinition DepotDefinition { get; private set; }
     internal static OfficerAcademyConfig AcademyConfig { get; private set; }
     internal static OfficerAcademyDefinition AcademyDefinition { get; private set; }
+    internal static CrewBarracksConfig BarracksConfig { get; private set; }
+    internal static CrewBarracksDefinition BarracksDefinition { get; private set; }
 
     private Harmony _harmony;
 
@@ -25,9 +28,12 @@ public sealed class Plugin : BaseUnityPlugin
         DepotDefinition = new DepotOutpostDefinition(DepotConfig);
         AcademyConfig = new OfficerAcademyConfig(Config);
         AcademyDefinition = new OfficerAcademyDefinition(AcademyConfig);
+        BarracksConfig = new CrewBarracksConfig(Config);
+        BarracksDefinition = new CrewBarracksDefinition(BarracksConfig);
 
         CustomOutpostRegistry.Register(DepotDefinition);
         CustomOutpostRegistry.Register(AcademyDefinition);
+        CustomOutpostRegistry.Register(BarracksDefinition);
 
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
         _harmony.PatchAll();
