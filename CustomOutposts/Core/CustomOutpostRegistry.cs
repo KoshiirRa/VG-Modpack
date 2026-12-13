@@ -107,7 +107,15 @@ public static class CustomOutpostRegistry
     /// </summary>
     public static Dictionary<string, string> BuildLocalizationMap()
     {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["AutopilotStatCreditsSpentStations"] = "Spent on Stations",
+            ["AutopilotStatCreditsSpentOfficerAcademyTuition"] = "Spent on Academy Tuition",
+            ["AutopilotStatCreditsSpentOfficerAcademyRetrain"] = "Spent on Academy Retraining",
+            ["AutopilotStatCreditsSpentOfficerAcademyCaptainRetrain"] = "Spent on Captain Retraining",
+            ["AutopilotStatCreditsSpentOfficerAcademyScout"] = "Spent on Officer Scouting",
+            ["AutopilotStatCreditsSpentOfficerAcademyHire"] = "Spent on Academy Hiring"
+        };
         foreach (var def in Ordered)
         {
             string typeKey = def.StationType.ToString();

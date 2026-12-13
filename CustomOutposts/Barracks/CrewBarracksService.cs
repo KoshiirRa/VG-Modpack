@@ -171,7 +171,7 @@ public static class CrewBarracksService
         }
 
         long totalCost = unitCost * toHire;
-        gp.RemoveCredits(totalCost, "Crew");
+        gp.RemoveCreditsForCrew(totalCost, crew.identifier);
         gp.unassignedCrew.AddCrew(crew.identifier, toHire, notify: true);
 
         var state = GetOrCreateState(station);
@@ -267,7 +267,7 @@ public static class CrewBarracksService
         int toRecruit = Math.Min(desired, affordable);
         long totalCost = unitCost * toRecruit;
 
-        gp.RemoveCredits(totalCost, "Crew");
+        gp.RemoveCreditsForCrew(totalCost, bestRole.identifier);
         gp.unassignedCrew.AddCrew(bestRole.identifier, toRecruit, notify: true);
         state.TotalRecruited += toRecruit;
         string name = GetLocalizedCrewName(bestRole, plural: toRecruit > 1);
