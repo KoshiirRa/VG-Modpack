@@ -23,7 +23,7 @@ namespace EchoEnhanced.NaturalLanguage
         private const string SystemPrompt =
             "You are ECHO Enhanced's rule compiler for the game Vanguard Galaxy.\n"
             + "Convert the user's natural-language instruction into ONE valid JSON object with NO markdown fences and NO extra prose.\n"
-            + "Use the retrieved Vanguard Galaxy localization and C# code context to resolve exact in-game item names, aspect names, and substat names.\n"
+            + "Use the provided live Vanguard Galaxy catalog (categories, rarities, substats, and aspects) to resolve exact in-game names.\n"
             + "Output format:\n"
             + "{\n"
             + "  \"target\": \"autofav\" | \"autobuy\" | \"autosell\",\n"
@@ -32,13 +32,14 @@ namespace EchoEnhanced.NaturalLanguage
             + "    \"name\": \"Short descriptive rule name\",\n"
             + "    \"enabled\": true,\n"
             + "    \"categories\": [\"Turret\", \"Module\", \"Booster\", \"Blueprint\", \"Drone\"],\n"
+            + "    \"sizes\": [\"Tiny\", \"Small\", \"Medium\", \"Large\"],\n"
             + "    \"nameContains\": [\"exact or partial in-game item name\"],\n"
             + "    \"nameExcludes\": [],\n"
             + "    \"minRarity\": \"Standard|Enhanced|HighGrade|Exotic|Legendary\",\n"
             + "    \"maxRarity\": \"Standard|Enhanced|HighGrade|Exotic|Legendary\",\n"
             + "    \"minItemLevel\": 90,\n"
-            + "    \"maxItemLevel\": 100,\n"
             + "    \"hasAspect\": true,\n"
+            + "    \"minAspects\": 2,\n"
             + "    \"aspectContains\": [\"Punch Through\"],\n"
             + "    \"substats\": { \"minMatches\": 2, \"anyOf\": [\"Turret Rotation Speed\", \"Critical Damage\"], \"requireAll\": [] },\n"
             + "    \"onlyUnknownBlueprints\": true,\n"
@@ -46,7 +47,13 @@ namespace EchoEnhanced.NaturalLanguage
             + "    \"maxPrice\": 500000\n"
             + "  }\n"
             + "}\n"
-            + "Omit any optional fields inside \"rule\" that the user did not specify. Return ONLY valid JSON.";
+            + "STRICT RULES:\n"
+            + "- NEVER invent or guess specific item names, aspect names, or substat names that the user did not mention.\n"
+            + "- For aspect count conditions (e.g. 'two aspects', '2+ aspects'), use \"minAspects\" (and \"maxAspects\" ONLY if exact), NOT \"aspectContains\" or \"substats\".\n"
+            + "- For level thresholds: '100 or higher' / '100+' -> set ONLY \"minItemLevel\": 100 (OMIT \"maxItemLevel\"); 'below 85' -> set ONLY \"maxItemLevel\": 84.\n"
+            + "- Only include \"substats\" if the user explicitly asked for substats/stats; never emit \"substats\" without \"anyOf\" or \"requireAll\".\n"
+            + "- Omit any optional fields inside \"rule\" that the user did not specify. If a requested condition is unsupported by the schema, omit it and note that in \"summary\".\n"
+            + "Return ONLY valid JSON.";
 
         private readonly DirectLlmClient _directLlm;
         private readonly AutoFavoriteEngine _autoFavorite;
@@ -175,6 +182,8 @@ namespace EchoEnhanced.NaturalLanguage
                 {
                     ruleObj["enabled"] = true;
                 }
+
+                SanitizeRuleJson(ruleObj, target);
 
                 // Validate against actual EchoEnhanced rule parsers
                 if (target == "autobuy")
@@ -331,6 +340,52 @@ namespace EchoEnhanced.NaturalLanguage
                 { "removed", removed },
                 { "message", removed ? $"Discarded draft '{draftId}'." : $"Draft '{draftId}' was already cleared." }
             }.ToString();
+        }
+
+        private static void SanitizeRuleJson(JsonObject rule, string target)
+        {
+            if (rule == null) return;
+            foreach (string arrKey in new[] { "categories", "nameContains", "nameExcludes", "aspectContains" })
+            {
+                if (rule.ContainsKey(arrKey) && (!rule[arrKey].IsJsonArray || rule[arrKey].AsJsonArray.Count == 0))
+                {
+                    rule.Remove(arrKey);
+                }
+            }
+            if (rule.ContainsKey("substats"))
+            {
+                bool keepSub = false;
+                if (rule["substats"].IsJsonObject)
+                {
+                    var sub = rule["substats"].AsJsonObject;
+                    bool hasAny = sub["anyOf"].IsJsonArray && sub["anyOf"].AsJsonArray.Count > 0;
+                    bool hasReq = sub["requireAll"].IsJsonArray && sub["requireAll"].AsJsonArray.Count > 0;
+                    keepSub = hasAny || hasReq;
+                }
+                if (!keepSub) rule.Remove("substats");
+            }
+            foreach (string numKey in new[] { "minItemLevel", "maxItemLevel", "minAspects", "maxAspects" })
+            {
+                if (rule.ContainsKey(numKey) && (!rule[numKey].IsNumber || rule[numKey].AsInteger <= 0))
+                {
+                    rule.Remove(numKey);
+                }
+            }
+            if (target != "autobuy")
+            {
+                rule.Remove("onlyUnknownBlueprints");
+                rule.Remove("buyFullStack");
+                rule.Remove("maxPrice");
+            }
+            else
+            {
+                if (rule.ContainsKey("maxPrice") && (!rule["maxPrice"].IsNumber || rule["maxPrice"].AsNumber <= 0))
+                    rule.Remove("maxPrice");
+                if (rule.ContainsKey("onlyUnknownBlueprints") && rule["onlyUnknownBlueprints"].IsBoolean && !rule["onlyUnknownBlueprints"].AsBoolean)
+                    rule.Remove("onlyUnknownBlueprints");
+                if (rule.ContainsKey("buyFullStack") && rule["buyFullStack"].IsBoolean && !rule["buyFullStack"].AsBoolean)
+                    rule.Remove("buyFullStack");
+            }
         }
 
         private void PruneExpiredLocked()

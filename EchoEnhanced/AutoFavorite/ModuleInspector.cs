@@ -24,6 +24,7 @@ namespace EchoEnhanced.AutoFavorite
         public ItemCategory Category { get; set; }
         public Rarity Rarity { get; set; }
         public int ItemLevel { get; set; }
+        public ModuleSize? Size { get; set; }
         public List<string> Substats { get; set; } = new List<string>();
         public List<ModuleAspectSnapshot> Aspects { get; set; } = new List<ModuleAspectSnapshot>();
     }
@@ -143,31 +144,40 @@ namespace EchoEnhanced.AutoFavorite
                 Identifier = item.identifier ?? string.Empty,
                 Category = item.itemCategory,
                 Rarity = item.rarity,
-                ItemLevel = item.itemLevel
+                ItemLevel = item.itemLevel,
+                Size = item.equipmentDefinition != null ? item.equipmentDefinition.size : (ModuleSize?)null
             };
 
-            // Rolled substats (avoiding GetEquipmentView() so we don't instantiate GameObjects)
+            // Rolled substats only — excluding main stats (avoiding GetEquipmentView() so we don't instantiate GameObjects)
             try
             {
-                List<EquipStatLine> statLines = null;
+                IEnumerable<EquipStatLine> substatLines = null;
                 var view = EquipmentViewField?.GetValue(item) as Behaviour.Equipment.AbstractEquipment;
                 if (item.isEquipmentInstance && view == null && EquipmentStateField != null)
                 {
                     if (EquipmentStateField.GetValue(item) is JsonObject eqState)
                     {
                         var terms = EquipmentSearchTerms.FromJson(eqState);
-                        statLines = terms.Item1;
+                        substatLines = FilterSubstatsFromJson(item.equipmentDefinition, terms.Item1);
                     }
                 }
                 else
                 {
                     var eq = view ?? item.equipmentDefinition;
-                    statLines = eq?.stats;
+                    if (eq != null)
+                    {
+                        var filtered = new List<EquipStatLine>();
+                        foreach (var entry in eq.GetStatsWithIndex(includeMainStat: false))
+                        {
+                            filtered.Add(entry.stat);
+                        }
+                        substatLines = filtered;
+                    }
                 }
 
-                if (statLines != null)
+                if (substatLines != null)
                 {
-                    foreach (var sl in statLines)
+                    foreach (var sl in substatLines)
                     {
                         string readable = sl.ToReadableString();
                         if (!string.IsNullOrWhiteSpace(readable))
@@ -206,6 +216,83 @@ namespace EchoEnhanced.AutoFavorite
             }
 
             return snap;
+        }
+
+        /// <summary>
+        /// Mirrors AbstractEquipment.GetStatsWithIndex(includeMainStat: false) without
+        /// instantiating a Unity equipment GameObject from equipmentState JSON.
+        /// </summary>
+        private static List<EquipStatLine> FilterSubstatsFromJson(
+            Behaviour.Equipment.AbstractEquipment def,
+            List<EquipStatLine> statLines)
+        {
+            var result = new List<EquipStatLine>();
+            if (statLines == null || statLines.Count == 0)
+                return result;
+
+            if (def is Behavior.Equipment.Booster.ResonantBooster)
+                return result;
+
+            bool isSimpleBooster = def is Behavior.Equipment.Booster.SimpleBooster;
+            EquipStat mainStatType = EquipStat.None;
+            bool mainStatIsMultiplier = false;
+
+            if (def is Behaviour.Equipment.Turret.AbstractTurret turret)
+            {
+                mainStatType = turret.powerStat;
+            }
+            else if (def is Behaviour.Equipment.Module.TorpedoBayModule)
+            {
+                mainStatType = EquipStat.TorpedoPower;
+            }
+            else if (def is Behaviour.Equipment.Module.ArmorModule)
+            {
+                mainStatType = EquipStat.ArmorHP;
+                mainStatIsMultiplier = true;
+            }
+            else if (def is Behaviour.Equipment.Module.HullModule)
+            {
+                mainStatType = EquipStat.HullHP;
+                mainStatIsMultiplier = true;
+            }
+            else if (def is Behaviour.Equipment.Module.ShieldGeneratorModule)
+            {
+                mainStatType = EquipStat.ShieldHP;
+                mainStatIsMultiplier = true;
+            }
+            else if (def is Behaviour.Equipment.Module.ReactorModule)
+            {
+                mainStatType = EquipStat.EnergyCapacity;
+            }
+            else if (def is Behaviour.Equipment.Module.ScannerModule)
+            {
+                mainStatType = EquipStat.Precision;
+            }
+
+            bool skippedMainStat = false;
+            for (int i = 0; i < statLines.Count; i++)
+            {
+                var sl = statLines[i];
+                if (sl.stat.IsCoreValueStat())
+                    continue;
+
+                if (isSimpleBooster && i == 0)
+                    continue;
+
+                if (!skippedMainStat && mainStatType != EquipStat.None && sl.stat == mainStatType)
+                {
+                    bool lineIsMultiplier = sl.multiplier != 1f;
+                    if (lineIsMultiplier == mainStatIsMultiplier)
+                    {
+                        skippedMainStat = true;
+                        continue;
+                    }
+                }
+
+                result.Add(sl);
+            }
+
+            return result;
         }
 
         public static string TranslateIfNeeded(string text)

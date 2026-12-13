@@ -8,6 +8,7 @@ using EchoEnhanced.AutoBuy;
 using EchoEnhanced.AutoFavorite;
 using EchoEnhanced.AutoSell;
 using EchoEnhanced.CrossSystemAutopilot;
+using EchoEnhanced.Exploration;
 using EchoEnhanced.DroneLoadouts;
 using EchoEnhanced.GlobalDepots;
 using EchoEnhanced.NaturalLanguage;
@@ -31,6 +32,7 @@ namespace EchoEnhanced
         private AutoBuyEngine _autoBuy;
         private AspectExtractionEngine _aspects;
         private CrossSystemPoiFinder _crossSystemFinder;
+        private AutoExplorer _autoExplorer;
         private DroneLoadoutEngine _droneLoadouts;
         private DroneLoadoutOverlay _droneOverlay;
         private GlobalDepotsEngine _globalDepots;
@@ -38,6 +40,7 @@ namespace EchoEnhanced
         private NaturalLanguageRuleEngine _nlRules;
         private GamePlayer _lastScannedPlayer;
         private Source.Galaxy.POI.SpaceStation _lastDockedShopStation;
+        private Source.Galaxy.POI.SpaceStation _lastDockedAnyStation;
 
         private void Awake()
         {
@@ -55,6 +58,7 @@ namespace EchoEnhanced
             _autoBuy = new AutoBuyEngine(_config, Paths.ConfigPath);
             _aspects = new AspectExtractionEngine(_config, Paths.ConfigPath);
             _crossSystemFinder = new CrossSystemPoiFinder(_config, Config);
+            _autoExplorer = new AutoExplorer(_config, Config);
             _droneLoadouts = new DroneLoadoutEngine(_config, Paths.ConfigPath);
             _droneOverlay = new DroneLoadoutOverlay(_droneLoadouts, _config);
             _globalDepots = new GlobalDepotsEngine(_config, Paths.ConfigPath);
@@ -65,6 +69,7 @@ namespace EchoEnhanced
             InventoryPatches.AutoSell = _autoSell;
             DroneLoadoutPatches.Engine = _droneLoadouts;
             CrossSystemAutopilotPatches.Finder = _crossSystemFinder;
+            ExplorationPatches.Explorer = _autoExplorer;
             InventoryPatches.Aspects = _aspects;
             AspectExtractionPatches.Engine = _aspects;
 
@@ -72,6 +77,7 @@ namespace EchoEnhanced
             InventoryPatches.Apply(_harmony);
             DroneLoadoutPatches.Apply(_harmony);
             CrossSystemAutopilotPatches.Apply(_harmony);
+            ExplorationPatches.Apply(_harmony);
             AspectExtractionPatches.Apply(_harmony);
 
             RegisterEchoMonitorRoutes();
@@ -92,6 +98,7 @@ namespace EchoEnhanced
                     { "autoBuy", _autoBuy.GetStatusObject() },
                     { "aspectExtraction", _aspects.GetStatusObject() },
                     { "crossSystem", _crossSystemFinder.GetStatusObject() },
+                    { "exploration", EchoMonitor.Plugin.RunOnMainThread(() => _autoExplorer.GetStatusObject(), 5000) },
                     { "droneLoadouts", _droneLoadouts.GetStatusObject() },
                     { "globalDepots", _globalDepots.GetStatusObject() },
                     { "aiSearch", _nlRules.GetStatusObject() }
@@ -100,6 +107,15 @@ namespace EchoEnhanced
 
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/crosssystem/config",
                 body => _crossSystemFinder.UpdateConfigJson(body));
+
+            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/explore",
+                _ => EchoMonitor.Plugin.RunOnMainThread(() => new JsonObject { { "ok", true }, { "exploration", _autoExplorer.GetStatusObject() } }.ToString(), 5000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/explore/config",
+                body => EchoMonitor.Plugin.RunOnMainThread(() => _autoExplorer.UpdateConfigJson(body), 5000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/explore/start",
+                _ => EchoMonitor.Plugin.RunOnMainThread(() => _autoExplorer.StartDedicatedRunJson(), 5000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/explore/stop",
+                _ => EchoMonitor.Plugin.RunOnMainThread(() => _autoExplorer.StopDedicatedRunJson("Stopped from Web UI"), 5000));
 
             EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/autofav/rules",
                 _ => _autoFavorite.GetRulesJson());
@@ -128,6 +144,7 @@ namespace EchoEnhanced
                         { "itemsScanned", res.ItemsScanned },
                         { "inventoriesScanned", res.InventoriesScanned },
                         { "alreadyFavourited", res.AlreadyFavourited },
+                        { "unfavourited", res.Unfavourited },
                         { "dryRun", res.DryRun }
                     }.ToString();
                 }
@@ -316,6 +333,12 @@ namespace EchoEnhanced
             });
 
 
+            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/nl/config",
+                _ => new JsonObject { { "ok", true }, { "llm", _directLlm.GetConfigSummaryObject() } }.ToString());
+
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/config",
+                body => _directLlm.SaveConfigJson(body));
+
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/rule/parse",
                 body => _nlRules.ParseRuleJson(body));
 
@@ -397,6 +420,15 @@ namespace EchoEnhanced
                 _aspects?.Tick(UnityEngine.Time.unscaledDeltaTime);
                 _globalDepots?.Tick();
 
+                if (_autoExplorer != null)
+                {
+                    _autoExplorer.TickState();
+                    if (_config.ExploreToggleHotkey.Value.IsDown())
+                    {
+                        _autoExplorer.ToggleDedicatedRun();
+                    }
+                }
+
                 // Automatically run Auto-Sell and Auto-Buy when docking at a SpaceStation with a store
                 var dockedShopStation = AutoSellEngine.GetDockedShopStation();
                 if (dockedShopStation != null && !ReferenceEquals(dockedShopStation, _lastDockedShopStation))
@@ -416,6 +448,19 @@ namespace EchoEnhanced
                 else if (dockedShopStation == null)
                 {
                     _lastDockedShopStation = null;
+                }
+
+                var dockedAnyStation = SpaceStationInterior.instance != null
+                    ? (Source.Galaxy.MapPointOfInterest.current as Source.Galaxy.POI.SpaceStation)
+                    : null;
+                if (dockedAnyStation != null && !ReferenceEquals(dockedAnyStation, _lastDockedAnyStation))
+                {
+                    _lastDockedAnyStation = dockedAnyStation;
+                    _autoExplorer?.OnDockedAtStation(dockedAnyStation);
+                }
+                else if (dockedAnyStation == null)
+                {
+                    _lastDockedAnyStation = null;
                 }
 
                 _droneLoadouts?.TickFleetAutoDeploy();
@@ -496,6 +541,16 @@ namespace EchoEnhanced
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/globaldepots/preview");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/globaldepots/run");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/globaldepots/log");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/crosssystem/config");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/explore");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/explore/config");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/explore/start");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/explore/stop");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/nl/config");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/config");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/rule/parse");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/rule/confirm");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/rule/cancel");
                 _harmony?.UnpatchSelf();
             }
             catch { }

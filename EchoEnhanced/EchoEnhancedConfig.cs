@@ -10,6 +10,7 @@ namespace EchoEnhanced
         public ConfigEntry<bool> AutoFavoriteDryRun { get; }
         public ConfigEntry<bool> AutoFavoriteScanOnLoad { get; }
         public ConfigEntry<bool> AutoFavoriteVerboseLog { get; }
+        public ConfigEntry<bool> AutoFavoriteOnlyMatching { get; }
         public ConfigEntry<KeyboardShortcut> RescanHotkey { get; }
 
         public ConfigEntry<bool> AutoSellEnabled { get; }
@@ -52,6 +53,22 @@ namespace EchoEnhanced
         public ConfigEntry<int> CrossSystemMaxSystemLevel { get; }
         public ConfigEntry<int> CrossSystemMaxLevelAboveCurrent { get; }
         public ConfigEntry<bool> CrossSystemVerboseLog { get; }
+
+        public ConfigEntry<bool> ExplorePassiveFallbackEnabled { get; }
+        public ConfigEntry<bool> ExploreDockAtSafeStations { get; }
+        public ConfigEntry<bool> ExploreTopOffWarpFuel { get; }
+        public ConfigEntry<int> ExploreWarpFuelTargetCells { get; }
+        public ConfigEntry<long> ExploreWarpFuelMinCreditsReserve { get; }
+        public ConfigEntry<int> ExploreMaxJumps { get; }
+        public ConfigEntry<bool> ExploreSameSectorOnly { get; }
+        public ConfigEntry<bool> ExploreSkipHostileSystems { get; }
+        public ConfigEntry<int> ExploreMinSystemLevel { get; }
+        public ConfigEntry<int> ExploreMaxSystemLevel { get; }
+        public ConfigEntry<int> ExploreMaxLevelAboveCurrent { get; }
+        public ConfigEntry<bool> ExploreReturnHomeOnComplete { get; }
+        public ConfigEntry<bool> ExploreUnlockGatesWithPass { get; }
+        public ConfigEntry<KeyboardShortcut> ExploreToggleHotkey { get; }
+        public ConfigEntry<bool> ExploreVerboseLog { get; }
 
         public ConfigEntry<bool> AspectExtractEnabled { get; }
         public ConfigEntry<bool> AspectExtractDryRun { get; }
@@ -108,6 +125,12 @@ namespace EchoEnhanced
                 "VerboseLog",
                 false,
                 "Log detailed evaluation info for every equippable item added to player inventories.");
+
+            AutoFavoriteOnlyMatching = config.Bind(
+                "AutoFavorite",
+                "OnlyFavoriteMatching",
+                false,
+                "When true, unfavorites existing favorited items that do not match any enabled Auto-Favorite rule (requires at least 1 enabled rule).");
 
             RescanHotkey = config.Bind(
                 "AutoFavorite",
@@ -402,6 +425,22 @@ namespace EchoEnhanced
                 "VerboseLog",
                 false,
                 "Log detailed cross-system POI search decisions to BepInEx/LogOutput.log.");
+
+            ExplorePassiveFallbackEnabled = config.Bind("Exploration", "PassiveFallbackEnabled", false, "When true, ECHO visits the nearest eligible unvisited system whenever normal local and cross-system activities find nothing to do.");
+            ExploreDockAtSafeStations = config.Bind("Exploration", "DockAtSafeStations", true, "When true, route to a friendly dockable Space Station inside an unvisited system; otherwise route to the system's JumpGate.");
+            ExploreTopOffWarpFuel = config.Bind("Exploration", "TopOffWarpFuel", true, "When true, top off flagship cargo warp fuel cells whenever docking at a friendly station during exploration.");
+            ExploreWarpFuelTargetCells = config.Bind("Exploration", "WarpFuelTargetCells", 5, "Desired number of warp fuel cells in flagship cargo when topping off at a station.");
+            ExploreWarpFuelMinCreditsReserve = config.Bind("Exploration", "WarpFuelMinCreditsReserve", 50000L, "Minimum credits to keep in reserve when buying warp fuel cells from a station store.");
+            ExploreMaxJumps = config.Bind("Exploration", "MaxJumps", 0, "Maximum jump-gate hops from the current system to explore (0 = unlimited).");
+            ExploreSameSectorOnly = config.Bind("Exploration", "SameSectorOnly", false, "When true, only explore unvisited systems in the current sector.");
+            ExploreSkipHostileSystems = config.Bind("Exploration", "SkipHostileSystems", true, "When true, skip hostile-faction systems and avoid routing through hostile space.");
+            ExploreMinSystemLevel = config.Bind("Exploration", "MinSystemLevel", 0, "Minimum system level to explore (0 = no minimum).");
+            ExploreMaxSystemLevel = config.Bind("Exploration", "MaxSystemLevel", 0, "Maximum system level to explore (0 = no maximum).");
+            ExploreMaxLevelAboveCurrent = config.Bind("Exploration", "MaxLevelAboveCurrent", 0, "Maximum levels above the current system's level to explore (0 = no limit).");
+            ExploreReturnHomeOnComplete = config.Bind("Exploration", "ReturnHomeOnComplete", true, "When true, plot a route back to Home Station when a Dedicated Exploration Run finishes all eligible systems.");
+            ExploreUnlockGatesWithPass = config.Bind("Exploration", "UnlockGatesWithPass", true, "When true, also fly to locked jumpgates whose pass is already in your Data Inventory to unlock them and explore beyond.");
+            ExploreToggleHotkey = config.Bind("Exploration", "ToggleDedicatedRunHotkey", new KeyboardShortcut(UnityEngine.KeyCode.E, UnityEngine.KeyCode.LeftAlt), "Hotkey to start or stop a Dedicated Exploration Run.");
+            ExploreVerboseLog = config.Bind("Exploration", "VerboseLog", false, "Log detailed exploration routing and warp fuel top-off decisions to BepInEx/LogOutput.log.");
 
             GlobalDepotsEnabled = config.Bind(
                 "GlobalDepots",

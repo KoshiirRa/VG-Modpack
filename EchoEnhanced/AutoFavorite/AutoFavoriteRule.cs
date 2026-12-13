@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using LightJson;
 using Source.Item;
+using Source.SpaceShip;
 
 namespace EchoEnhanced.AutoFavorite
 {
@@ -17,6 +18,7 @@ namespace EchoEnhanced.AutoFavorite
         public string Name { get; set; } = "Unnamed Rule";
         public bool Enabled { get; set; } = true;
         public List<ItemCategory> Categories { get; set; } = new List<ItemCategory>();
+        public List<ModuleSize> Sizes { get; set; } = new List<ModuleSize>();
         public List<string> NameContains { get; set; } = new List<string>();
         public List<string> NameExcludes { get; set; } = new List<string>();
         public Rarity? MinRarity { get; set; }
@@ -24,6 +26,8 @@ namespace EchoEnhanced.AutoFavorite
         public int? MinItemLevel { get; set; }
         public int? MaxItemLevel { get; set; }
         public bool? HasAspect { get; set; }
+        public int? MinAspects { get; set; }
+        public int? MaxAspects { get; set; }
         public List<string> AspectContains { get; set; } = new List<string>();
         public SubstatRule Substats { get; set; }
 
@@ -39,6 +43,12 @@ namespace EchoEnhanced.AutoFavorite
             else if (!ModuleInspector.IsEquipmentCategory(mod.Category))
             {
                 return false;
+            }
+
+            // Equipment size filter
+            if (Sizes.Count > 0)
+            {
+                if (!mod.Size.HasValue || !Sizes.Contains(mod.Size.Value)) return false;
             }
 
             // Rarity bounds
@@ -78,12 +88,14 @@ namespace EchoEnhanced.AutoFavorite
                 }
             }
 
-            // Aspect presence
+            // Aspect presence & count
             if (HasAspect.HasValue)
             {
                 bool has = mod.Aspects.Count > 0;
                 if (has != HasAspect.Value) return false;
             }
+            if (MinAspects.HasValue && mod.Aspects.Count < MinAspects.Value) return false;
+            if (MaxAspects.HasValue && mod.Aspects.Count > MaxAspects.Value) return false;
 
             // Aspect substring match (OR across patterns against aspect Name or Description)
             if (AspectContains.Count > 0)
@@ -197,6 +209,15 @@ namespace EchoEnhanced.AutoFavorite
                 }
             }
 
+            if (obj["sizes"].IsJsonArray)
+            {
+                foreach (var v in obj["sizes"].AsJsonArray)
+                {
+                    if (v.IsString && Enum.TryParse(v.AsString, true, out ModuleSize sz))
+                        rule.Sizes.Add(sz);
+                }
+            }
+
             ReadStringArray(obj["nameContains"], rule.NameContains);
             ReadStringArray(obj["nameExcludes"], rule.NameExcludes);
             ReadStringArray(obj["aspectContains"], rule.AspectContains);
@@ -209,6 +230,8 @@ namespace EchoEnhanced.AutoFavorite
             if (obj["minItemLevel"].IsNumber) rule.MinItemLevel = obj["minItemLevel"].AsInteger;
             if (obj["maxItemLevel"].IsNumber) rule.MaxItemLevel = obj["maxItemLevel"].AsInteger;
             if (obj["hasAspect"].IsBoolean) rule.HasAspect = obj["hasAspect"].AsBoolean;
+            if (obj["minAspects"].IsNumber) rule.MinAspects = obj["minAspects"].AsInteger;
+            if (obj["maxAspects"].IsNumber) rule.MaxAspects = obj["maxAspects"].AsInteger;
 
             if (obj["substats"].IsJsonObject)
             {

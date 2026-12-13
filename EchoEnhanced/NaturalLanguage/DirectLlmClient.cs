@@ -175,6 +175,62 @@ namespace EchoEnhanced.NaturalLanguage
             }
         }
 
+        public JsonObject GetConfigSummaryObject()
+        {
+            bool configured = IsConfigured(out string endpoint, out string apiKey, out string model, out _);
+            return new JsonObject
+            {
+                { "configured", configured },
+                { "endpoint", endpoint ?? string.Empty },
+                { "model", model ?? string.Empty },
+                { "hasApiKey", !string.IsNullOrWhiteSpace(apiKey) },
+                { "configPath", _configPath }
+            };
+        }
+
+        public string SaveConfigJson(string rawBody)
+        {
+            try
+            {
+                JsonValue parsed = JsonValue.Parse(string.IsNullOrWhiteSpace(rawBody) ? "{}" : rawBody);
+                if (!parsed.IsJsonObject)
+                {
+                    return new JsonObject { { "ok", false }, { "error", "Expected JSON object." } }.ToString();
+                }
+
+                var obj = parsed.AsJsonObject;
+                IsConfigured(out string existingEndpoint, out string existingKey, out string existingModel, out _);
+
+                string endpoint = obj["endpoint"].IsString ? obj["endpoint"].AsString.Trim() : existingEndpoint;
+                string model = obj["model"].IsString ? obj["model"].AsString.Trim() : existingModel;
+                bool clearApiKey = obj["clearApiKey"].IsBoolean && obj["clearApiKey"].AsBoolean;
+                string apiKey = clearApiKey
+                    ? string.Empty
+                    : (obj["apiKey"].IsString && !string.IsNullOrWhiteSpace(obj["apiKey"].AsString)
+                        ? obj["apiKey"].AsString.Trim()
+                        : existingKey);
+
+                var toSave = new JsonObject
+                {
+                    { "endpoint", endpoint ?? string.Empty },
+                    { "model", model ?? string.Empty },
+                    { "apiKey", apiKey ?? string.Empty }
+                };
+
+                File.WriteAllText(_configPath, toSave.ToString(pretty: true));
+
+                return new JsonObject
+                {
+                    { "ok", true },
+                    { "llm", GetConfigSummaryObject() }
+                }.ToString();
+            }
+            catch (Exception ex)
+            {
+                return new JsonObject { { "ok", false }, { "error", ex.Message } }.ToString();
+            }
+        }
+
         private static string Truncate(string s, int max)
         {
             if (string.IsNullOrEmpty(s) || s.Length <= max) return s ?? string.Empty;

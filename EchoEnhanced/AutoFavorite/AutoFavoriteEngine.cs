@@ -14,6 +14,7 @@ namespace EchoEnhanced.AutoFavorite
         public int ItemsScanned { get; set; }
         public int AlreadyFavourited { get; set; }
         public int Matched { get; set; }
+        public int Unfavourited { get; set; }
         public bool DryRun { get; set; }
     }
 
@@ -126,6 +127,18 @@ namespace EchoEnhanced.AutoFavorite
             }
         }
 
+        private bool HasAnyEnabledRule()
+        {
+            lock (_lock)
+            {
+                for (int i = 0; i < _rules.Count; i++)
+                {
+                    if (_rules[i].Enabled) return true;
+                }
+            }
+            return false;
+        }
+
         public bool MatchesAnyEnabledRule(ModuleSnapshot snap)
         {
             if (snap == null) return false;
@@ -183,6 +196,7 @@ namespace EchoEnhanced.AutoFavorite
                 { "dryRun", _config.AutoFavoriteDryRun.Value },
                 { "scanOnLoad", _config.AutoFavoriteScanOnLoad.Value },
                 { "verboseLog", _config.AutoFavoriteVerboseLog.Value },
+                { "onlyMatching", _config.AutoFavoriteOnlyMatching.Value },
                 { "ruleCount", ruleCount },
                 { "enabledRuleCount", enabledCount },
                 { "rulesPath", _rulesPath },
@@ -216,6 +230,7 @@ namespace EchoEnhanced.AutoFavorite
                 if (obj["dryRun"].IsBoolean) _config.AutoFavoriteDryRun.Value = obj["dryRun"].AsBoolean;
                 if (obj["scanOnLoad"].IsBoolean) _config.AutoFavoriteScanOnLoad.Value = obj["scanOnLoad"].AsBoolean;
                 if (obj["verboseLog"].IsBoolean) _config.AutoFavoriteVerboseLog.Value = obj["verboseLog"].AsBoolean;
+                if (obj["onlyMatching"].IsBoolean) _config.AutoFavoriteOnlyMatching.Value = obj["onlyMatching"].AsBoolean;
 
                 return new JsonObject { { "ok", true } }.ToString();
             }
@@ -230,8 +245,36 @@ namespace EchoEnhanced.AutoFavorite
             if (!_config.Enabled.Value) return false;
             if (!allowWhenDisabled && !_config.AutoFavoriteEnabled.Value) return false;
             if (inventory == null || entry == null || entry.item == null) return false;
-            if (entry.favourite) return false;
             if (!entry.item.CanFavourite()) return false;
+            if (entry.favourite)
+            {
+                if (!_config.AutoFavoriteOnlyMatching.Value) return false;
+                if (_config.AutoFavoriteArmoryOnly.Value)
+                {
+                    if (!ModuleInspector.IsArmoryInventory(inventory)) return false;
+                }
+                else if (!ModuleInspector.IsPlayerInventory(inventory))
+                {
+                    return false;
+                }
+                ReloadRulesIfChanged(force: false);
+                if (!HasAnyEnabledRule()) return false;
+                var favSnap = ModuleInspector.Inspect(entry.item);
+                if (!MatchesAnyEnabledRule(favSnap))
+                {
+                    bool favDryRun = _config.AutoFavoriteDryRun.Value || !_config.AutoFavoriteEnabled.Value;
+                    if (!favDryRun)
+                    {
+                        entry.favourite = false;
+                        inventory.MarkChanged();
+                    }
+                    RecordEvent(favSnap, "[Unfavorited] No matching rule", favDryRun);
+                    string unfavPrefix = favDryRun ? "[AutoFavorite][DryRun] Would unfavourite" : "[AutoFavorite] Unfavourited";
+                    Plugin.Log?.LogInfo(
+                        $"{unfavPrefix} {favSnap.Rarity} {favSnap.DisplayName} (iLvl {favSnap.ItemLevel}, {favSnap.Category}) — no enabled rule matched");
+                }
+                return false;
+            }
             if (_config.AutoFavoriteArmoryOnly.Value)
             {
                 if (!ModuleInspector.IsArmoryInventory(inventory)) return false;
@@ -292,6 +335,13 @@ namespace EchoEnhanced.AutoFavorite
 
             ReloadRulesIfChanged(force: true);
 
+            bool onlyMatching = _config.AutoFavoriteOnlyMatching.Value;
+            bool hasEnabledRules = HasAnyEnabledRule();
+            if (onlyMatching && !hasEnabledRules)
+            {
+                Plugin.Log?.LogWarning("[AutoFavorite] OnlyFavoriteMatching is enabled, but 0 rules are enabled — skipping un-favorite pass for safety.");
+            }
+
             foreach (var inv in ModuleInspector.EnumeratePlayerInventories(_config.AutoFavoriteArmoryOnly.Value))
             {
                 res.InventoriesScanned++;
@@ -302,6 +352,24 @@ namespace EchoEnhanced.AutoFavorite
                     if (entry.favourite)
                     {
                         res.AlreadyFavourited++;
+                        if (onlyMatching && hasEnabledRules && entry.item.CanFavourite())
+                        {
+                            var favSnap = ModuleInspector.Inspect(entry.item);
+                            if (!MatchesAnyEnabledRule(favSnap))
+                            {
+                                bool effectiveDryRun = dryRun || !_config.AutoFavoriteEnabled.Value;
+                                if (!effectiveDryRun)
+                                {
+                                    entry.favourite = false;
+                                    inv.MarkChanged();
+                                }
+                                res.Unfavourited++;
+                                RecordEvent(favSnap, "[Unfavorited] No matching rule", effectiveDryRun);
+                                string unfavPrefix = effectiveDryRun ? "[AutoFavorite][DryRun] Would unfavourite" : "[AutoFavorite] Unfavourited";
+                                Plugin.Log?.LogInfo(
+                                    $"{unfavPrefix} {favSnap.Rarity} {favSnap.DisplayName} (iLvl {favSnap.ItemLevel}, {favSnap.Category}) — no enabled rule matched");
+                            }
+                        }
                         continue;
                     }
                     if (EvaluateAndApply(inv, entry, allowWhenDisabled: allowDryRunTest))
@@ -312,7 +380,7 @@ namespace EchoEnhanced.AutoFavorite
             }
 
             Plugin.Log?.LogInfo(
-                $"[AutoFavorite] Inventory scan complete: {res.Matched} matched ({res.ItemsScanned} items across {res.InventoriesScanned} inventories, {res.AlreadyFavourited} already favourited){(res.DryRun ? " [DryRun]" : "")}.");
+                $"[AutoFavorite] Inventory scan complete: {res.Matched} matched, {res.Unfavourited} unfavourited ({res.ItemsScanned} items across {res.InventoriesScanned} inventories, {res.AlreadyFavourited} already favourited){(res.DryRun ? " [DryRun]" : "")}.");
             return res;
         }
 
@@ -320,7 +388,7 @@ namespace EchoEnhanced.AutoFavorite
         {
             var cats = new JsonArray
             {
-                "Turret", "Module", "Booster", "Drone", "DefensiveTurret",
+                "Turret", "Module", "Booster", "DefensiveTurret",
                 "Ore", "Crystal", "Salvage", "RefinedProduct", "TradeGoods",
                 "Usable", "Blueprint", "Data", "BossSignal", "SignalFragment"
             };
@@ -393,13 +461,94 @@ namespace EchoEnhanced.AutoFavorite
             var gatherablesArr = new JsonArray();
             foreach (var kv in gatherableMap) gatherablesArr.Add(kv.Value);
 
+            var moduleSet = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var turretSet = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var boosterSet = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var builder in Behaviour.Equipment.Builder.EquipmentBuilder.availableBuilders)
+                {
+                    if (builder == null || builder.prefab == null) continue;
+                    var cat = builder.prefab.itemCategory;
+                    SortedSet<string> target = null;
+                    if (cat == ItemCategory.Module) target = moduleSet;
+                    else if (cat == ItemCategory.Turret) target = turretSet;
+                    else if (cat == ItemCategory.Booster) target = boosterSet;
+                    if (target == null) continue;
+
+                    bool addedFromVisual = false;
+                    var visuals = builder.GetComponentsInChildren<Behaviour.Equipment.Builder.EquipmentBuilderVisual>(true);
+                    if (visuals != null)
+                    {
+                        foreach (var vis in visuals)
+                        {
+                            if (vis == null || string.IsNullOrWhiteSpace(vis.displayName)) continue;
+                            string vName = ModuleInspector.TranslateIfNeeded(vis.displayName).Trim();
+                            if (!string.IsNullOrWhiteSpace(vName)
+                                && !vName.StartsWith("@", StringComparison.Ordinal)
+                                && !vName.StartsWith("_", StringComparison.Ordinal))
+                            {
+                                target.Add(vName);
+                                addedFromVisual = true;
+                            }
+                        }
+                    }
+
+                    if (!addedFromVisual)
+                    {
+                        string baseName = ModuleInspector.TranslateIfNeeded(
+                            !string.IsNullOrEmpty(builder.prefab.displayName) ? builder.prefab.displayName : builder.identifier).Trim();
+                        if (!string.IsNullOrWhiteSpace(baseName)
+                            && !baseName.StartsWith("@", StringComparison.Ordinal)
+                            && !baseName.StartsWith("_", StringComparison.Ordinal))
+                        {
+                            target.Add(baseName);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            var modulesArr = new JsonArray();
+            foreach (var m in moduleSet) modulesArr.Add(m);
+
+            var turretsArr = new JsonArray();
+            foreach (var t in turretSet) turretsArr.Add(t);
+
+            // Also include static booster InventoryItemType prefabs (e.g. Cargo Capacity I, Hazard Protection I, etc.)
+            try
+            {
+                if (Behaviour.Item.InventoryItemType.all != null)
+                {
+                    foreach (var item in Behaviour.Item.InventoryItemType.all)
+                    {
+                        if (item == null || item.itemCategory != ItemCategory.Booster) continue;
+                        string display = ModuleInspector.TranslateIfNeeded(
+                            !string.IsNullOrEmpty(item.displayName) ? item.displayName : item.identifier).Trim();
+                        if (!string.IsNullOrWhiteSpace(display)
+                            && !display.StartsWith("@", StringComparison.Ordinal)
+                            && !display.StartsWith("_", StringComparison.Ordinal))
+                        {
+                            boosterSet.Add(display);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            var boostersArr = new JsonArray();
+            foreach (var b in boosterSet) boostersArr.Add(b);
+
             return new JsonObject
             {
                 { "categories", cats },
                 { "rarities", rarities },
                 { "substats", statsArr },
                 { "aspects", aspectsArr },
-                { "gatherables", gatherablesArr }
+                { "gatherables", gatherablesArr },
+                { "modules", modulesArr },
+                { "turrets", turretsArr },
+                { "boosters", boostersArr }
             }.ToString();
         }
 
