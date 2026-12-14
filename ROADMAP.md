@@ -24,33 +24,18 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
 - **Milestone 19 (Complete)** ✅ Empire & Refining UI Filtering & Collapsible Refining Queues (`EchoMonitor`) — Added Sector, System, Outpost Type, and text search filtering plus per-outpost and bulk collapsible refining queues (with collapsed progress/ETA/stalled summary and `localStorage` persistence) on the **Empire & Refining** Web UI tab (suggested by Jacob Evans).
 - **FleetSkills v1 (Complete)** ✅ Fleet Mining Skill Inheritance (`mods/FleetSkills/`) — Extends Commander **Mining** skill tree stat boosts, passive mastery bonuses, and behavioral skills (*Core Bleed*, *Yield Stacks / Resonance Yield*, *Combat Share*) to non-flagship player fleet ships, with BepInEx config toggles (`EnableMiningTree`, `IncludeMiningMastery`, `IncludeMiningBehaviors`, `DebugLogging`). *(Full dual-tree retool tracked in Milestone 20 below.)*
 - **Milestone 21 (Complete)** ✅ Officer Academy Outpost (`CustomOutposts` & `EchoMonitor`) — Second custom outpost type (`PlayerStationType` 101, `"academy"`) with T1–T5 Officer Roster (`+25..+150`) & Ship Captain (`+1..+6`) cap expansion (max 1/sector, default 3 empire-wide), manual passive bench training slots (`2..12`) with autopilot-free XP and credit-reserve tuition guard, periodic Officer Headhunting with T2+ Profession Focus & Scout Now cooldown, empire-wide Ship Captain promotion discount (`10%..50%`), timed Officer Skill Retraining (T2+) & fresh-roll Ship Captain Tree Retraining with `Regular`/`Drones` variant choice (T3+), T4/T5 reserve Ship Captain Implant Upgrades preserving existing `captainNodes`, native 4-subtab `StationOptionsWindow` UI, and read-only **EchoMonitor** Empire & Refining Web UI visibility.
+- **Milestone 11 (Complete — v0.9)** ✅ Automated Exploration (`EchoEnhanced` & `EchoMonitor`) — Dedicated Exploration Run + optional Passive Fallback mode that plots routes through unvisited systems, docks safely to top off warp fuel, and unlocks locked JumpGates automatically using stored Data inventory passes.
+- **Natural Language Rule Generation (Complete — v0.9)** ✅ BYO LLM Rule Builder (`EchoEnhanced`, `EchoMonitor`, `EchoMonitorBot`) — Generate Auto-Favorite, Auto-Sell, and Auto-Buy rules in plain English from the Web UI (with Ollama/OpenAI/Gemini/Groq presets) or Discord `/rule` slash command, with interactive Draft Preview + Confirm/Discard, equipment size & aspect-count support, main-stat exclusion, Fav Only Matching, and conditional type sub-pills.
+- **Outpost Leasing (Complete — v0.9)** ✅ Standalone `OutpostLeasing.dll` Mod — Lease up to 1 outpost slot at Distinguished or 2 at Exalted in allied faction space (Turnkey NPC Station Lease or NPC Slot Buyout) with recurring hourly upkeep, automatic host-faction raid defense, native `OutpostLeasingPopup` + Empire window integration, `EchoMonitor` badges, and extensible `OutpostLeasingApi`.
+- **Crew Barracks Outpost (Complete — v0.9)** ✅ Third Custom Outpost (`CustomOutposts` & `EchoMonitor`) — Non-officer crew recruitment & reserve hub (`PlayerStationType` 102, `"crew_barracks"`) expanding Crew Reserve (`+25..+250`), granting a `10%–50%` hire discount, passive target-stock recruitment, remote bulk hiring hall, docked-only `CrewTargets`-aware fleet auto-replenish before ECHO buys crew, and native 2-subtab Station Management UI.
+- **Milestone 18 (Complete — v0.9)** ✅ Reusable `CustomEquipment.dll` Framework & Large Microcell Swarm Launcher — Declarative `CustomEquipmentDefinition` / `CustomEquipmentRegistry` framework with vanilla-safe save fallbacks (equipment reverts to zero-ammo `LargeCombatLaser`; unlearned blueprints revert to `RecipeLargeLaser`), shipping the Size 3 **Large Microcell Swarm Launcher** with General Shop, loot, and craftable Forge Blueprint (`RecipeLargeMicrocellSwarm`) parity.
 
 ---
 
-## In Progress
-
-### Natural Language Rule Generation (WIP — Backend Only) 🚧
-- Core Direct LLM rule-compiler engine (`DirectLlmClient` + `NaturalLanguageRuleEngine`, grounded by the live in-game item/aspect/substat catalog) and `/api/enhanced/nl/rule/parse`, `/confirm`, and `/cancel` HTTP endpoints are included in `v0.5`.
-- **Remaining:** Wire up the Web UI prompt/preview/confirm interface in the **ECHO Enhanced** tab and a `/rule` slash command with Confirm/Cancel buttons in `EchoMonitorBot`.
-
----
-
-## Planned Milestones
+## Planned Milestones (v1.0)
 
 ### Milestone 5 (Planned — ECHO Enhanced) ⏳ — Freeform ECHO Shopping Instructions
 - LLM-parsed shopping tours via Discord or Web UI with route preview, credit cap, and confirmation before execution.
-
----
-
-### Milestone 11 (Planned — ECHO Enhanced) ⏳ — Automated Exploration (Visit Unvisited Systems)
-- Automatically plot and fly routes through unvisited star systems so ECHO can explore, reveal fog-of-war / jumpgates, and discover stations & POIs hands-free.
-
----
-
-### Milestone 18 (Planned — Standalone Mod) ⏳ — Large Microcell Swarm Launcher
-- Standalone BepInEx 5 + Harmony mod adding a **Size 3 (Large) Microcell Swarm Launcher** to complete the weapon line (vanilla only has Size 1 and Size 2; the Size 3 **Plasma Battery** is a twin-barrel Plasma Repeater rather than a missile swarm pod).
-- **Visuals & Mechanics**: Clones and scales up the 5-barrel missile pod turret (`MediumMicrocellMissileTurret`) firing homing **Microcell Missiles** using **Plasma Microcell** ammo, with Size 3 scaling for salvo count (`burstAmount` > 20), magazine size (> 100), range, and reload/cooldown balance.
-- **Acquisition & Save Safety**: Includes a matching crafting blueprint/recipe, shop/loot table integration, and safe fallback/serialization handling so removing the mod won't break existing saves.
 
 ---
 
