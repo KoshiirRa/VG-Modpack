@@ -11,7 +11,7 @@
 3. [CustomEquipmentDefinition Reference](#3-customequipmentdefinition-reference)
 4. [Scaling Turrets & Modules Properly](#4-scaling-turrets--modules-properly)
 5. [Vanilla-Safe Save & Blueprint Persistence](#5-vanilla-safe-save--blueprint-persistence)
-6. [Common Vanilla Template & Fallback IDs](#6-common-vanilla-template--fallback-ids)
+6. [Recommended Zero-Ammo Vanilla Fallback IDs](#6-recommended-zero-ammo-vanilla-fallback-ids)
 7. [Reference Implementation](#7-reference-implementation)
 
 ---
@@ -165,17 +165,24 @@ Keep these Vanguard Galaxy internals in mind when scaling a cloned turret or mod
 
 ---
 
-## 6. Common Vanilla Template & Fallback IDs
+## 6. Recommended Zero-Ammo Vanilla Fallback IDs
 
-| Size | Role | `EquipmentBuilder` ID | `CraftingRecipe` ID | Ammo Required? |
-| :--- | :--- | :--- | :--- | :---: |
-| Medium | Microcell Swarm | `MediumMicrocellMissileTurretBuilder` | `RecipeMediumMicrocellSwarm` | Plasma Microcell |
-| Large | Combat Laser *(recommended S3 fallback)* | `LargeCombatLaser` | `RecipeLargeLaser` | None |
-| Large | Laser Repeater *(recommended S3 fallback)* | `LargeLaserRepeater` | `RecipeLargeLaserRepeater` | None |
-| Large | Plasma Battery | `LargePlasmaBattery` | `RecipeLargePlasmaBattery` | Plasma |
-| Large | Plasma Cannon | `LargePlasmaCannon` | `RecipeLargePlasmaCannon` | Plasma |
-| Large | Mining Laser | `LargeMiningLaser` | `RecipeLargeMiningLaser` | None |
-| Large | Salvage Laser | `LargeSalvageLaser` | `RecipeLargeSalvageLaser` | None |
+All turrets below require **no ammo**, making them safe `VanillaSaveFallbackBuilderId` / `VanillaSaveFallbackRecipeId` targets across all three sizes if your mod is ever uninstalled:
+
+| Size | Role | `EquipmentBuilder` ID | `CraftingRecipe` ID |
+| :--- | :--- | :--- | :--- |
+| Small | Combat Laser | `SmallLaser` | `RecipeSmallLaser` |
+| Small | Laser Repeater | `SmallLaserRepeater` | `RecipeSmallLaserRepeater` |
+| Small | Mining Laser | `SmallMiningLaser` | `Small Mining Laser` |
+| Small | Salvage Laser | `SmallSalvageLaser` | `Small Salvage Turret` |
+| Medium | Combat Laser | `MediumLaser` | `RecipeMediumLaser` |
+| Medium | Laser Repeater | `MediumLaserRepeater` | `RecipeMediumLaserRepeater` |
+| Medium | Mining Laser | `MediumMiningLaser` | `RecipeMediumMiningLaser` |
+| Medium | Salvage Laser | `MediumSalvageLaser` | `RecipeMediumSalvageLaser` |
+| Large | Combat Laser | `LargeCombatLaser` | `RecipeLargeLaser` |
+| Large | Laser Repeater | `LargeLaserRepeater` | `RecipeLargeLaserRepeater` |
+| Large | Mining Laser | `LargeMiningLaser` | `RecipeLargeMiningLaser` |
+| Large | Salvage Laser | `LargeSalvageLaser` | `RecipeLargeSalvageLaser` |
 
 ---
 
