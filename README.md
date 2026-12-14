@@ -158,9 +158,10 @@ Proton shares the host network namespace, so a native Linux `EchoMonitorBot` con
 - **Game exits immediately on launch (no `BepInEx/LogOutput.log` created):** Check `~/.local/share/Steam/logs/console-linux.txt`. A typo or missing closing quote in Steam Launch Options causes `/bin/sh` to fail before Proton even starts. Also verify `chmod +x winhttp.dll`.
 - **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` defaults to binding `127.0.0.1` only. Set `AllowRemote = true` in `BepInEx/config/EchoMonitor.cfg` and restart the game so it binds to `+:8778` (all interfaces).
 
-## Extending CustomOutposts & OutpostLeasing (Modder Guide)
+## Extending VG-Modpack (Modder Guides)
 
-Want to build your own custom outpost type or integrate with **OutpostLeasing** (`OutpostLeasingApi`) and **EchoMonitor**? See [docs/CREATING_CUSTOM_OUTPOSTS.md](docs/CREATING_CUSTOM_OUTPOSTS.md) for the full developer guide, enum ID reservations, vanilla-safe save persistence pattern, and zero-dependency reflection examples.
+- **Custom Outposts & OutpostLeasing**: See [docs/CREATING_CUSTOM_OUTPOSTS.md](docs/CREATING_CUSTOM_OUTPOSTS.md) for building custom outpost types with `CustomOutpostDefinition`, enum ID reservations, vanilla-safe save persistence, `OutpostLeasingApi` integration, and `EchoMonitor` telemetry hooks.
+- **Custom Equipment**: See [docs/CREATING_CUSTOM_EQUIPMENT.md](docs/CREATING_CUSTOM_EQUIPMENT.md) for building custom turrets, modules, and boosters with `CustomEquipmentDefinition`, Forge Blueprint cloning, scaling rules, and zero-ammo vanilla save fallbacks.
 
 ## Roadmap
 
