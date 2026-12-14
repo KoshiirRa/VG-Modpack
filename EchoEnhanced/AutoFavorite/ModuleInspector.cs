@@ -158,7 +158,20 @@ namespace EchoEnhanced.AutoFavorite
                     if (EquipmentStateField.GetValue(item) is JsonObject eqState)
                     {
                         var terms = EquipmentSearchTerms.FromJson(eqState);
-                        substatLines = FilterSubstatsFromJson(item.equipmentDefinition, terms.Item1);
+                        var filtered = FilterSubstatsFromJson(item.equipmentDefinition, terms.Item1);
+                        if (item.equipmentDefinition is Behavior.Equipment.Booster.ResonantBooster)
+                        {
+                            var unlockVal = eqState["unlockBonus"];
+                            if (!unlockVal.IsNull && unlockVal.IsJsonObject)
+                            {
+                                var unlockLine = EquipStatLine.FromJson(unlockVal);
+                                if (unlockLine.stat != EquipStat.None)
+                                {
+                                    filtered.Add(unlockLine);
+                                }
+                            }
+                        }
+                        substatLines = filtered;
                     }
                 }
                 else
@@ -170,6 +183,10 @@ namespace EchoEnhanced.AutoFavorite
                         foreach (var entry in eq.GetStatsWithIndex(includeMainStat: false))
                         {
                             filtered.Add(entry.stat);
+                        }
+                        if (eq is Behavior.Equipment.Booster.ResonantBooster rb && rb.unlockBonus.stat != EquipStat.None)
+                        {
+                            filtered.Add(rb.unlockBonus);
                         }
                         substatLines = filtered;
                     }

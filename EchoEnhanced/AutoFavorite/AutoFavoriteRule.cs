@@ -133,7 +133,7 @@ namespace EchoEnhanced.AutoFavorite
 
                 if (Substats.AnyOf.Count > 0)
                 {
-                    int needed = Math.Max(1, Substats.MinMatches);
+                    int needed = Math.Min(Math.Max(1, Substats.MinMatches), Substats.AnyOf.Count);
                     int matched = 0;
                     for (int i = 0; i < Substats.AnyOf.Count; i++)
                     {
