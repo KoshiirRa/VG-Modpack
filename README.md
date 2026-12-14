@@ -1,6 +1,6 @@
 # VG-Modpack
 
-**VG-Modpack** *(formerly VG-EchoMonitor)* is a suite of **Vanguard Galaxy** BepInEx 5 (Unity 6 Mono) mods and companion tools — including the **EchoMonitor** live telemetry dashboard & stuck-ECHO recovery mod, **EchoEnhanced** automation companion, **CustomOutposts** player outpost expansion (Depot Outpost & Officer Academy), **EchoMonitorBot** standalone C# Discord bot, and additional gameplay mods such as **FleetSkills**.
+**VG-Modpack** *(formerly VG-EchoMonitor)* is a suite of **Vanguard Galaxy** BepInEx 5 (Unity 6 Mono) mods and companion tools — including the **EchoMonitor** live telemetry dashboard & stuck-ECHO recovery mod, **EchoEnhanced** automation companion, **CustomOutposts** player outpost expansion (Depot Outpost, Officer Academy & Crew Barracks), **OutpostLeasing** allied-space leasing mod, **CustomEquipment** weapon/equipment expansion (Large Microcell Swarm Launcher), **EchoMonitorBot** standalone C# Discord bot, and upcoming **FleetSkills**.
 
 Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alerted if ECHO gets stuck or an Empire station is raided/under siege, and trigger safe recovery actions remotely.
 
@@ -24,7 +24,9 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 
 ### `EchoEnhanced/` — BepInEx 5 Automation Companion (`netstandard2.1`)
 - **Fleet Drone Loadouts & Auto-Swapping**: Save and apply fleet-wide drone presets via in-game overlay (`Alt+D`), quick-apply hotkeys (`Alt+1`/`2`/`3`), and automatic mission-type drone swapping.
-- **Auto-Favorite, Auto-Sell & Auto-Buy**: Hot-reloading JSON rules with rarity, item level, category (including specific gatherables like Strange Dust), aspect, and Workshop reroll-aware substat matching; safe Auto-Sell protecting favorites/mission items; Auto-Buy for unknown blueprints, Officer Upgrade Items, and qualifying gear with credit-reserve & rep guards.
+- **Auto-Favorite, Auto-Sell & Auto-Buy**: Hot-reloading JSON rules with rarity, item level, equipment size (`Small`/`Medium`/`Large`), aspect count (`minAspects`/`maxAspects`), conditional type sub-pills (`Module`, `Turret`, `Booster`, `Mining`, `Usable`), main-stat-excluded Workshop reroll-aware substat matching, and optional **Fav Only Matching** strict sync; safe Auto-Sell protecting favorites/mission items; Auto-Buy for unknown blueprints, Officer Upgrade Items, and qualifying gear with credit-reserve & rep guards.
+- **Natural Language Rule Generation (BYO LLM)**: Describe Auto-Favorite, Auto-Sell, or Auto-Buy rules in plain English from the Web UI or Discord `/rule` (presets for Ollama, OpenAI, Gemini, Groq) with interactive Draft Preview and Confirm/Discard.
+- **Automated Exploration**: Dedicated Exploration Run mode + optional Passive Fallback that plots routes through unvisited systems, docks safely to top off warp fuel, and unlocks locked JumpGates automatically using stored Data inventory passes.
 - **Auto-Extract Aspects**: Periodically visits the nearest Salvage Workshop to extract target aspects from non-favorited Armory gear (lowest item level first).
 - **Cross-System Autopilot & Artificial Global Depots**: Breadth-first cross-system POI fallback for Mining, Salvage, and Combat; automated galaxy-wide resource consolidation via self-cleaning one-off `CargoRoute`s with in-flight cargo accounting and EchoMonitor Web UI controls.
 
@@ -33,16 +35,27 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - **Depot Outpost (`depot`, T1–T5)**: Acts as an active `SupplyNetwork` Depot (`500k–3M m³` storage) with nearest-first routing, spillover, T4/T5 neighbor-sector reach (`+1`/`+2` hops), and transitive supply-network bridging across overlapping relays.
 - **Officer Academy Outpost (`academy`, T1–T5)**: Expands Officer Roster (`+25..+150`) & Ship Captain (`+1..+6`) caps, adds passive bench training slots (`2..12`) with credit-reserve tuition guard, periodic Officer Headhunting (T2+ Profession Focus + Scout Now), empire-wide Ship Captain promotion discounts (`10%..50%`), timed Officer & Ship Captain tree retraining (`Regular`/`Drones`), T4/T5 reserve Captain Implant upgrades, native 4-subtab Station Window UI, and read-only **EchoMonitor** Empire & Refining visibility.
 
+- **Crew Barracks (`crew_barracks`, T1–T5)**: Non-officer crew recruitment & reserve hub expanding Crew Reserve (`+25..+250`), granting a `10%–50%` hire discount, passive target-stock recruitment, remote bulk hiring hall, docked-only `CrewTargets`-aware fleet auto-replenish before ECHO buys crew, and a native 2-subtab Station Management UI.
+
+### `OutpostLeasing/` — Allied-Space Outpost Leasing (`netstandard2.1`)
+- Lease up to **1** outpost slot at **Distinguished** or **2** at **Exalted** reputation in allied faction systems without conquering them — either via **Turnkey NPC Station Lease** (`2.5×` hourly upkeep, starts clean with **End Lease** returning it to the host faction) or **NPC Slot Buyout** (`2.5M–100M cr`).
+- Host factions automatically dispatch a `DefensePatrol` to defend leased stations during raids (Defense Stations are disallowed in allied space).
+- Includes native `OutpostLeasingPopup` from station Airlocks, **Leased Outposts** section in the Empire window, `EchoMonitor` Empire tab badges, and `OutpostLeasingApi` for custom outpost mods.
+
+### `CustomEquipment/` — Custom Equipment Framework & Large Microcell Swarm Launcher (`netstandard2.1`)
+- Reusable `CustomEquipmentDefinition` / `CustomEquipmentRegistry` framework for cloning and scaling vanilla turrets, modules, and boosters with General Shop, loot, Forge Blueprint, and vanilla-safe save fallback support.
+- Ships the Size 3 **Large Microcell Swarm Launcher** (`LargeMicrocellMissileTurretBuilder` + `RecipeLargeMicrocellSwarm`), falling back cleanly to zero-ammo `LargeCombatLaser` / `RecipeLargeLaser` if uninstalled.
+
 ### `EchoMonitorBot/` — Standalone C# / .NET 8 Companion Discord Bot
 - Zero third-party NuGet dependencies (native `ClientWebSocket`, `HttpClient`, `System.Text.Json`), publishes as a self-contained single-file `win-x64` `EchoMonitorBot.exe`.
 - Connects to EchoMonitor's `/api/events` SSE stream with **Crash vs. Clean Shutdown** detection (`event: shutdown`).
-- Real-time Discord alert embeds with interactive recovery buttons (`[Warp Safe Station]`, `[Abandon Mission]`, `[Warp to Defend]`, `[Reset ECHO]`, `[Dismiss]`), rare loot / ready blueprint alerts, periodic session digests, and slash commands (`/status`, `/fleet`, `/loot`, `/missions`, `/recover`, `/reset_session`).
+- Real-time Discord alert embeds with interactive recovery buttons (`[Warp Safe Station]`, `[Abandon Mission]`, `[Warp to Defend]`, `[Reset ECHO]`, `[Dismiss]`), rare loot (with equipment size) & ready blueprint alerts, periodic session digests, and slash commands (`/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` — powered by EchoEnhanced's BYO LLM Natural Language Rule Engine, `/recover`, `/reset_session`).
 - Optional `AutoLaunchBot = true` in `EchoMonitor.cfg` launches `EchoMonitorBot.exe` automatically when the game starts.
 
 ## Installation
 
 1. Install **BepInEx 5 (x64)** into your Vanguard Galaxy game folder.
-2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, and/or `CustomOutposts.dll` into `BepInEx/plugins/`.
+2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, and/or `CustomEquipment.dll` into `BepInEx/plugins/`.
 3. Launch Vanguard Galaxy once to generate `BepInEx/config/EchoMonitor.cfg`.
 4. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
@@ -107,6 +120,8 @@ See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) for all environment v
 dotnet build EchoMonitor/EchoMonitor.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build EchoEnhanced/EchoEnhanced.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build CustomOutposts/CustomOutposts.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet build OutpostLeasing/OutpostLeasing.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet build CustomEquipment/CustomEquipment.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 
 # Run CustomOutposts unit tests
 dotnet test CustomOutposts.Tests/CustomOutposts.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
