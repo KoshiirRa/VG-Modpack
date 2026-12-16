@@ -154,6 +154,7 @@ namespace EchoMonitor
             public double RegenPerSec;
             public double IncomingDps;
             public bool Paused;
+            public bool Breach;
         }
 
         private sealed class BossLootItem
@@ -227,6 +228,7 @@ namespace EchoMonitor
             public double BucketRaw;
             public double BucketIncoming;
             public double PrevTotalRegen;
+            public bool BucketBreach;
 
             public bool KillInProgress;
             public bool Finalized;
@@ -527,8 +529,9 @@ namespace EchoMonitor
                 _active.LastKnownArmor = Math.Max(0.0, boss.currentArmorHP);
                 _active.LastKnownHull = Math.Max(0.0, boss.currentHullHP);
 
-                _active.BucketApplied += applied;
-                _active.BucketRaw += applied;
+                // Do not add instant % HP strip (Breaching Charge) into 1s DPS buckets
+                // so the timeline DPS scale and Peak 1s DPS reflect sustained weapon output.
+                _active.BucketBreach = true;
 
                 const string dmgTypeName = "Direct / Breach";
                 _active.Totals.AddHit(
@@ -763,9 +766,11 @@ namespace EchoMonitor
                 if (dps > _active.PeakDps) _active.PeakDps = dps;
                 if (incDps > _active.PeakIncomingDps) _active.PeakIncomingDps = incDps;
 
+                bool bucketBreach = _active.BucketBreach;
                 _active.BucketApplied = 0;
                 _active.BucketRaw = 0;
                 _active.BucketIncoming = 0;
+                _active.BucketBreach = false;
 
                 double elapsed = _active.FirstHitUnscaledTime >= 0f
                     ? Math.Max(0.0, now - _active.FirstHitUnscaledTime)
@@ -784,7 +789,8 @@ namespace EchoMonitor
                         RawDps = rawDps,
                         RegenPerSec = regenPerSec,
                         IncomingDps = incDps,
-                        Paused = _active.CurrentlyPaused
+                        Paused = _active.CurrentlyPaused,
+                        Breach = bucketBreach
                     });
                 }
             }
@@ -838,7 +844,8 @@ namespace EchoMonitor
                     RawDps = _active.BucketRaw / finalDt,
                     RegenPerSec = Math.Max(0.0, totalRegen - _active.PrevTotalRegen) / finalDt,
                     IncomingDps = finalIncDps,
-                    Paused = false
+                    Paused = false,
+                    Breach = _active.BucketBreach
                 });
 
                 string finalBlowShip = "Fleet";
@@ -1971,6 +1978,7 @@ namespace EchoMonitor
                 sb.Append(",\"reg\":"); JsonUtil.AppendDouble(sb, Math.Round(t.RegenPerSec, 1));
                 sb.Append(",\"inc\":"); JsonUtil.AppendDouble(sb, Math.Round(t.IncomingDps, 1));
                 if (t.Paused) sb.Append(",\"paused\":true");
+                if (t.Breach) sb.Append(",\"br\":true");
                 sb.Append('}');
             }
             sb.Append("]}");
