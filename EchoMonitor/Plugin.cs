@@ -46,6 +46,7 @@ namespace EchoMonitor
         private StuckDetector _stuckDetector;
         private SessionManager _sessionManager;
         private KillTracker _killTracker;
+        private BossKillTracker _bossKillTracker;
         private HttpServer _server;
         private Process _botProcess;
         private bool _shutdownDone;
@@ -72,8 +73,13 @@ namespace EchoMonitor
             _sessionManager = new SessionManager(Paths.ConfigPath);
             _stuckDetector = new StuckDetector();
             _killTracker = new KillTracker();
+            _bossKillTracker = new BossKillTracker(Paths.ConfigPath);
 
-            EchoPatches.OnPlayerEmergencyWarp = (poi, mission) => _stuckDetector.RecordEmergencyWarp(poi, mission);
+            EchoPatches.OnPlayerEmergencyWarp = (poi, mission) =>
+            {
+                _stuckDetector.RecordEmergencyWarp(poi, mission);
+                _bossKillTracker.RecordPlayerEmergencyWarp();
+            };
             EchoPatches.OnMissionEvent = entry => _sessionManager.RecordMissionEvent(entry);
             EchoPatches.OnEmpireRefined = (item, amt) => _sessionManager.RecordEmpireRefined(item, amt);
             EchoPatches.OnEmpireProduced = (item, amt) => _sessionManager.RecordEmpireProduced(item, amt);
@@ -82,10 +88,12 @@ namespace EchoMonitor
             EchoPatches.OnEmpireSale = credits => _sessionManager.RecordEmpireSale(credits);
             EchoPatches.OnEnemyKilled = kill => _killTracker.RecordKill(kill);
             EchoPatches.OnWaveSpawned = wave => _killTracker.RecordWave(wave);
+            BossPatches.Tracker = _bossKillTracker;
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             Patches.InventoryTriggerPatches.Apply(_harmony);
             EchoPatches.Apply(_harmony);
+            BossPatches.Apply(_harmony);
 
             UnityEngine.Application.quitting += Shutdown;
             AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
@@ -107,6 +115,9 @@ namespace EchoMonitor
 
             _server.RegisterRoute("GET", "/api/kills", _ => _killTracker.GetKillsJson());
             _server.RegisterRoute("POST", "/api/kills/clear", _ => { _killTracker.Clear(); return "{\"ok\":true}"; });
+            _server.RegisterRoute("GET", "/api/boss-kills", _ => _bossKillTracker.GetBossKillsListJson());
+            _server.RegisterRoute("GET", "/api/boss-kills/detail", q => _bossKillTracker.GetBossKillDetailJson(q));
+            _server.RegisterRoute("POST", "/api/boss-kills/delete", b => _bossKillTracker.DeleteBossKill(b));
 
             try
             {
@@ -141,6 +152,7 @@ namespace EchoMonitor
             if (UnityEngine.Time.unscaledTime >= _nextSampleTime)
             {
                 _nextSampleTime = UnityEngine.Time.unscaledTime + 1.0f;
+                _bossKillTracker?.SampleActiveEncounterOnMainThread();
                 RefreshStateOnMainThread();
             }
         }

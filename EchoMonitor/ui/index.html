@@ -1120,6 +1120,111 @@
   @media (max-width: 700px) { .zk-killmail-grid { grid-template-columns: 1fr; } }
   .zk-km-kv { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
   .zk-km-k { color: var(--text-dim); }
+  .zk-subtabs { display: flex; gap: 6px; margin-bottom: 12px; align-items: center; }
+  .zk-subtab {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .zk-subtab:hover { border-color: var(--accent); color: var(--text); }
+  .zk-subtab.active { background: rgba(231,76,60,0.16); border-color: #e74c3c; color: #fff; }
+  .bk-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: rgba(231,76,60,0.2);
+    color: #ff7675;
+    border: 1px solid rgba(231,76,60,0.5);
+    margin-left: 5px;
+    vertical-align: middle;
+  }
+  .bk-badge-ic {
+    background: rgba(168,85,247,0.2);
+    color: #d8b4fe;
+    border-color: rgba(168,85,247,0.5);
+  }
+  .bk-live-banner {
+    background: linear-gradient(135deg, rgba(192,57,43,0.18), rgba(15,23,42,0.92));
+    border: 1px solid #e74c3c;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .bk-live-hdr { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .bk-live-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: #ef4444; box-shadow: 0 0 8px #ef4444; margin-right: 6px;
+  }
+  .bk-hp-bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .bk-hp-bar-wrap { background: rgba(0,0,0,0.35); border-radius: 4px; padding: 4px 8px; border: 1px solid rgba(255,255,255,0.06); }
+  .bk-hp-bar-track { height: 5px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bk-hp-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s ease; }
+  .bk-records-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .bk-rec-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .bk-rec-card:hover, .bk-rec-card.active { border-color: #f39c12; background: rgba(243,156,18,0.06); }
+  .bk-detail {
+    background: #0b1017;
+    border: 1px solid #c0392b;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .bk-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+  .bk-kpi {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .bk-kpi-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-dim); }
+  .bk-kpi-val { font-size: 17px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+  .bk-kpi-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+  .bk-section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--text-dim); font-weight: 700; margin: 14px 0 6px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .bk-chart-wrap {
+    position: relative;
+    background: rgba(0,0,0,0.35);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 6px;
+    padding: 8px;
+  }
+  .bk-chart-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+  .bk-leg-item { display: inline-flex; align-items: center; gap: 4px; }
+  .bk-leg-sw { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+  .bk-tree-row { cursor: pointer; }
+  .bk-tree-row:hover { background: rgba(255,255,255,0.04); }
+  .bk-child-row td { background: rgba(0,0,0,0.22); font-size: 11px; }
+  .bk-grandchild-row td { background: rgba(0,0,0,0.38); font-size: 11px; color: var(--text-dim); }
+  .bk-share-bar { width: 70px; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .bk-share-fill { height: 100%; background: linear-gradient(90deg, #e74c3c, #f39c12); border-radius: 3px; }
+  .bk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .bk-chip {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  }
+  .bk-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  @media (max-width: 900px) { .bk-two-col { grid-template-columns: 1fr; } .bk-hp-bars { grid-template-columns: 1fr; } }
   .zk-km-v { color: var(--text-bright); font-family: var(--mono); }
 </style>
 </head>
@@ -1560,49 +1665,74 @@
         </div>
       </div>
 
-      <div class="zk-stats-bar">
-        <div class="zk-stat">
-          <div class="zk-stat-label">Total Kills</div>
-          <div id="zk-total-kills" class="zk-stat-val">0</div>
-          <div id="zk-mission-kills" class="zk-stat-sub">Current POI/Mission: 0</div>
-        </div>
-        <div class="zk-stat waves">
-          <div class="zk-stat-label">Reinforcement Waves</div>
-          <div id="zk-total-waves" class="zk-stat-val">0</div>
-          <div id="zk-mission-waves" class="zk-stat-sub">Current POI/Mission: 0</div>
-        </div>
-        <div class="zk-stat">
-          <div class="zk-stat-label">Top Ship Class</div>
-          <div id="zk-top-class" class="zk-stat-val" style="font-size:15px">--</div>
-          <div id="zk-top-class-sub" class="zk-stat-sub">0 kills</div>
-        </div>
-        <div class="zk-stat">
-          <div class="zk-stat-label">Top Final Blow</div>
-          <div id="zk-top-killer" class="zk-stat-val" style="font-size:15px">--</div>
-          <div id="zk-top-killer-sub" class="zk-stat-sub">0 kills</div>
-        </div>
+      <div id="bk-live-banner" class="bk-live-banner hidden"></div>
+
+      <div class="zk-subtabs">
+        <button id="zk-subtab-all" class="zk-subtab active" type="button">All Kills</button>
+        <button id="zk-subtab-bosses" class="zk-subtab" type="button">Boss Signals <span id="bk-count-badge" class="tab-count">0</span></button>
+        <span id="bk-filter-badge" class="mono neu" style="font-size:11px;margin-left:6px"></span>
       </div>
 
-      <div class="zk-grid">
-        <div class="zk-panel">
-          <div class="zk-panel-title">
-            <span>Kills by Ship Class (click to filter)</span>
-            <span id="zk-class-total" class="mono">0 classes</span>
+      <div id="bk-detail-panel" class="bk-detail hidden"></div>
+
+      <div id="zk-all-view">
+        <div class="zk-stats-bar">
+          <div class="zk-stat">
+            <div class="zk-stat-label">Total Kills</div>
+            <div id="zk-total-kills" class="zk-stat-val">0</div>
+            <div id="zk-mission-kills" class="zk-stat-sub">Current POI/Mission: 0</div>
           </div>
-          <div id="zk-class-pills" class="zk-class-pills"></div>
-        </div>
-        <div class="zk-panel">
-          <div class="zk-panel-title">
-            <span>Reinforcement Wave Log</span>
-            <span id="zk-wave-context" class="mono"></span>
+          <div class="zk-stat waves">
+            <div class="zk-stat-label">Reinforcement Waves</div>
+            <div id="zk-total-waves" class="zk-stat-val">0</div>
+            <div id="zk-mission-waves" class="zk-stat-sub">Current POI/Mission: 0</div>
           </div>
-          <div id="zk-wave-list"></div>
+          <div class="zk-stat">
+            <div class="zk-stat-label">Top Ship Class</div>
+            <div id="zk-top-class" class="zk-stat-val" style="font-size:15px">--</div>
+            <div id="zk-top-class-sub" class="zk-stat-sub">0 kills</div>
+          </div>
+          <div class="zk-stat">
+            <div class="zk-stat-label">Top Final Blow</div>
+            <div id="zk-top-killer" class="zk-stat-val" style="font-size:15px">--</div>
+            <div id="zk-top-killer-sub" class="zk-stat-sub">0 kills</div>
+          </div>
         </div>
+
+        <div class="zk-grid">
+          <div class="zk-panel">
+            <div class="zk-panel-title">
+              <span>Kills by Ship Class (click to filter)</span>
+              <span id="zk-class-total" class="mono">0 classes</span>
+            </div>
+            <div id="zk-class-pills" class="zk-class-pills"></div>
+          </div>
+          <div class="zk-panel">
+            <div class="zk-panel-title">
+              <span>Reinforcement Wave Log</span>
+              <span id="zk-wave-context" class="mono"></span>
+            </div>
+            <div id="zk-wave-list"></div>
+          </div>
+        </div>
+
+        <div id="zk-killmail-detail" class="zk-killmail hidden"></div>
+
+        <div id="kills-table-container"></div>
       </div>
 
-      <div id="zk-killmail-detail" class="zk-killmail hidden"></div>
-
-      <div id="kills-table-container"></div>
+      <div id="zk-bosses-view" class="hidden">
+        <div class="bk-section-title">
+          <span>Boss Personal Bests (click to filter history)</span>
+          <span id="bk-records-count" class="mono">0 bosses</span>
+        </div>
+        <div id="bk-records-grid" class="bk-records-grid"></div>
+        <div class="bk-section-title">
+          <span>Persisted Boss Signal Killmails</span>
+          <span id="bk-history-count" class="mono">0 kills</span>
+        </div>
+        <div id="bk-table-container"></div>
+      </div>
     </div>
 
     <!-- Tab 8: ECHO Enhanced -->
@@ -2188,6 +2318,7 @@
                 <button type="button" class="pill-toggle" data-gd-group="ForgedGoods">Forged / Special (Strange Dust, Frames...)</button>
                 <button type="button" class="pill-toggle" data-gd-group="StationParts">Station Parts</button>
                 <button type="button" class="pill-toggle" data-gd-group="TradeGoods">Trade Goods</button>
+                <button type="button" class="pill-toggle" data-gd-group="BossTraps">Boss Traps (Signal Traps / Cores)</button>
               </div>
             </div>
 
@@ -6369,9 +6500,10 @@
       const rankHtml = (k.victimRank && k.victimRank !== "Standard")
         ? '<span class="zk-rank-badge ' + esc(rankCls) + '">' + esc(k.victimRank) + '</span>'
         : '';
-      th += '<tr class="zk-kill-row" data-kill-id="' + k.id + '">' +
+      const bossBadge = k.bossKillId ? '<span class="bk-badge">BOSS SIGNAL</span>' : '';
+      th += '<tr class="zk-kill-row" data-kill-id="' + k.id + '" data-boss-kill-id="' + esc(k.bossKillId || "") + '">' +
         '<td class="mono muted">' + esc(fmtKillTime(k.timestamp)) + '</td>' +
-        '<td><strong>' + esc(k.victimClass) + '</strong>' + rankHtml +
+        '<td><strong>' + esc(k.victimClass) + '</strong>' + rankHtml + bossBadge +
           '<div class="muted" style="font-size:10px">' + esc(k.victimSize || (k.isDrone ? "Drone" : "")) + (k.victimLevel ? " · Lv " + k.victimLevel : "") + '</div></td>' +
         '<td>' + esc(k.victimFaction || "—") + '</td>' +
         '<td><span class="pos">' + esc(k.killerName || "Fleet") + '</span>' +
@@ -6386,12 +6518,537 @@
     tblEl.innerHTML = th;
     tblEl.querySelectorAll(".zk-kill-row").forEach((row) => {
       row.addEventListener("click", () => {
+        const bkId = row.getAttribute("data-boss-kill-id") || "";
+        if (bkId) {
+          selectedKillId = null;
+          renderKillmailDetail(null);
+          openBossKillDetail(bkId);
+          return;
+        }
         const id = parseInt(row.getAttribute("data-kill-id"), 10);
         selectedKillId = id;
         const found = (killsData && killsData.kills || []).find((x) => x.id === id);
         renderKillmailDetail(found || null);
       });
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Enhanced Boss Signal Killmails
+  // ------------------------------------------------------------------
+  let bossKillsData = null;
+  let bossSubtab = "all";
+  let bossFilterId = "";
+  let selectedBossKillId = null;
+  const bkExpandedMembers = new Set();
+  const bkExpandedFighters = new Set();
+
+  function fmtDurSec(sec) {
+    if (sec == null || !isFinite(sec)) return "--";
+    const s = Math.max(0, sec);
+    if (s < 60) return s.toFixed(1) + "s";
+    const m = Math.floor(s / 60);
+    const rem = s - m * 60;
+    return m + "m " + rem.toFixed(0).padStart(2, "0") + "s";
+  }
+
+  function fmtNumCompact(n) {
+    if (n == null || !isFinite(n)) return "0";
+    const a = Math.abs(n);
+    if (a >= 1e9) return (n / 1e9).toFixed(2) + "B";
+    if (a >= 1e6) return (n / 1e6).toFixed(2) + "M";
+    if (a >= 1e4) return (n / 1e3).toFixed(1) + "K";
+    return Math.round(n).toLocaleString();
+  }
+
+  function setKillsSubtab(tab) {
+    bossSubtab = tab;
+    $("zk-subtab-all").classList.toggle("active", tab === "all");
+    $("zk-subtab-bosses").classList.toggle("active", tab === "bosses");
+    $("zk-all-view").classList.toggle("hidden", tab !== "all");
+    $("zk-bosses-view").classList.toggle("hidden", tab !== "bosses");
+  }
+
+  $("zk-subtab-all").addEventListener("click", () => setKillsSubtab("all"));
+  $("zk-subtab-bosses").addEventListener("click", () => setKillsSubtab("bosses"));
+
+  function renderLiveBossBanner(enc) {
+    const el = $("bk-live-banner");
+    if (!enc) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    const icBadge = enc.isInfiniteCore ? '<span class="bk-badge bk-badge-ic">INFINITE CORE +' + esc(enc.infiniteCoreTier || 0) + '</span>' : '';
+    const pausedBadge = enc.paused ? '<span class="bk-badge" style="background:rgba(243,156,18,0.2);color:#f5b041;border-color:#f39c12">PAUSED (OUT OF SITE)</span>' : '';
+    const bars = [];
+    if ((enc.baseMaxShield || 0) > 0) {
+      bars.push(
+        '<div class="bk-hp-bar-wrap"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#38bdf8">Shield</span><span class="mono">' + (enc.shieldPct || 0).toFixed(1) + '% (+' + fmtNumCompact(enc.shieldRegen) + ' reg)</span></div>' +
+        '<div class="bk-hp-bar-track"><div class="bk-hp-bar-fill" style="width:' + Math.min(100, enc.shieldPct || 0) + '%;background:#38bdf8"></div></div></div>'
+      );
+    }
+    if ((enc.baseMaxArmor || 0) > 0) {
+      bars.push(
+        '<div class="bk-hp-bar-wrap"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#f59e0b">Armor</span><span class="mono">' + (enc.armorPct || 0).toFixed(1) + '% (+' + fmtNumCompact(enc.armorRegen) + ' reg)</span></div>' +
+        '<div class="bk-hp-bar-track"><div class="bk-hp-bar-fill" style="width:' + Math.min(100, enc.armorPct || 0) + '%;background:#f59e0b"></div></div></div>'
+      );
+    }
+    bars.push(
+      '<div class="bk-hp-bar-wrap"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#ef4444">Hull</span><span class="mono">' + (enc.hullPct || 0).toFixed(1) + '% (+' + fmtNumCompact(enc.hullRegen) + ' reg)</span></div>' +
+      '<div class="bk-hp-bar-track"><div class="bk-hp-bar-fill" style="width:' + Math.min(100, enc.hullPct || 0) + '%;background:#ef4444"></div></div></div>'
+    );
+    el.innerHTML =
+      '<div class="bk-live-hdr">' +
+        '<div><span class="bk-live-dot"></span><strong style="font-size:14px">' + esc(enc.bossName) + '</strong>' +
+          ' <span class="muted">(' + esc(enc.shipClass) + ' · Lv ' + esc(enc.level) + ')</span>' + icBadge + pausedBadge + '</div>' +
+        '<div class="mono" style="font-size:12px">' +
+          'Combat: <strong>' + fmtDurSec(enc.combatElapsedSec) + '</strong> · Total: ' + fmtDurSec(enc.totalElapsedSec) +
+          ' · Live DPS: <strong class="pos">' + fmtNumCompact(enc.liveDps) + '/s</strong>' +
+          ' · Peak: ' + fmtNumCompact(enc.peakDps) + '/s' +
+        '</div>' +
+      '</div>' +
+      '<div class="bk-hp-bars" style="grid-template-columns:repeat(' + bars.length + ',1fr)">' + bars.join("") + '</div>' +
+      '<div class="mono muted" style="font-size:11px;display:flex;gap:14px;flex-wrap:wrap">' +
+        '<span>Base HP: ' + fmtNumCompact(enc.baseMaxTotal) + '</span>' +
+        '<span>EHP Burned: <strong style="color:var(--text)">' + fmtNumCompact(enc.appliedDamage) + '</strong></span>' +
+        '<span>Regen Burned: <strong style="color:#c084fc">+' + fmtNumCompact(enc.totalRegen) + '</strong></span>' +
+        '<span>Raw Output: ' + fmtNumCompact(enc.rawDamage) + '</span>' +
+        '<span>Incoming Taken: <span class="neg">' + fmtNumCompact(enc.totalIncomingDamage) + '</span></span>' +
+      '</div>';
+  }
+
+  function renderBossKills(data) {
+    if (!data) return;
+    bossKillsData = data;
+    renderLiveBossBanner(data.activeEncounter || null);
+
+    const kills = data.kills || [];
+    const records = data.records || [];
+    $("bk-count-badge").textContent = String(kills.length);
+    $("bk-records-count").textContent = records.length + " boss" + (records.length === 1 ? "" : "es");
+    $("bk-filter-badge").textContent = bossFilterId ? ("Boss filter active · click card again to clear") : "";
+
+    // Records cards
+    const recEl = $("bk-records-grid");
+    if (!records.length) {
+      recEl.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No Boss Signal kills recorded yet. Activate a Boss Signal and defeat the boss to log full combat analytics.</div>';
+    } else {
+      let rh = "";
+      for (const r of records) {
+        const active = bossFilterId && bossFilterId.toLowerCase() === (r.bossId || "").toLowerCase();
+        rh += '<div class="bk-rec-card' + (active ? ' active' : '') + '" data-boss-id="' + esc(r.bossId) + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
+            '<strong>' + esc(r.bossName) + '</strong>' +
+            '<span class="mono muted" style="font-size:11px">' + r.killCount + ' kill' + (r.killCount === 1 ? '' : 's') + '</span>' +
+          '</div>' +
+          '<div class="muted" style="font-size:11px;margin-bottom:6px">' + esc(r.shipClass) + (r.faction ? ' · ' + esc(r.faction) : '') + ' · Max Lv ' + r.highestLevel +
+            (r.highestInfiniteCoreTier > 0 ? ' (IC +' + r.highestInfiniteCoreTier + ')' : '') + '</div>' +
+          '<div class="mono" style="font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:4px">' +
+            '<div>Fastest TTK: <span class="pos">' + fmtDurSec(r.fastestTtkSec) + '</span></div>' +
+            '<div>Best DPS: <span class="pos">' + fmtNumCompact(r.bestDps) + '/s</span></div>' +
+            '<div>Max EHP: ' + fmtNumCompact(r.maxEhp) + '</div>' +
+            '<div>Last: ' + esc(fmtKillTime(r.lastKilledAt)) + '</div>' +
+          '</div>' +
+        '</div>';
+      }
+      recEl.innerHTML = rh;
+      recEl.querySelectorAll(".bk-rec-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const bid = card.getAttribute("data-boss-id") || "";
+          bossFilterId = (bossFilterId.toLowerCase() === bid.toLowerCase()) ? "" : bid;
+          renderBossKills(bossKillsData);
+        });
+      });
+    }
+
+    // Filtered history table
+    const filtered = bossFilterId
+      ? kills.filter((k) => (k.bossId || "").toLowerCase() === bossFilterId.toLowerCase())
+      : kills;
+    $("bk-history-count").textContent = filtered.length + " kill" + (filtered.length === 1 ? "" : "s");
+
+    const tblEl = $("bk-table-container");
+    if (!filtered.length) {
+      tblEl.innerHTML = '<div class="empty-state">No Boss Signal killmails match the current filter.</div>';
+      return;
+    }
+
+    let th = '<table class="data-table"><thead><tr>' +
+      '<th>Time</th><th>Boss</th><th>TTK</th><th>EHP Burned (Regen)</th><th>Fleet DPS</th><th>Final Blow</th><th>Loot</th><th></th>' +
+      '</tr></thead><tbody>';
+    for (const k of filtered) {
+      const ic = k.isInfiniteCore ? '<span class="bk-badge bk-badge-ic">IC +' + k.infiniteCoreTier + '</span>' : '';
+      const brd = k.defeatedByBoarding ? '<span class="bk-badge" style="background:rgba(52,152,219,0.2);color:#5dade2;border-color:#3498db">BOARDED</span>' : '';
+      const d = k.timestamp ? new Date(k.timestamp) : null;
+      const dateStr = d && !isNaN(d.getTime()) ? (d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : "--";
+      th += '<tr class="zk-kill-row" data-bk-id="' + esc(k.id) + '">' +
+        '<td class="mono muted" style="white-space:nowrap">' + esc(dateStr) + '</td>' +
+        '<td><strong>' + esc(k.bossName) + '</strong>' + ic + brd +
+          '<div class="muted" style="font-size:10px">' + esc(k.shipClass) + ' · Lv ' + k.level + ' · Kill #' + k.careerKillNumber + (k.systemName ? ' · ' + esc(k.systemName) : '') + '</div></td>' +
+        '<td class="mono"><strong>' + fmtDurSec(k.combatTtkSec) + '</strong>' +
+          '<div class="muted" style="font-size:10px">Total ' + fmtDurSec(k.totalEncounterSec) + '</div></td>' +
+        '<td class="mono"><strong>' + fmtNumCompact(k.postResistEhp) + '</strong>' +
+          '<div style="font-size:10px;color:#c084fc">+' + fmtNumCompact(k.totalRegen) + ' reg (' + (k.regenMultiplier || 1).toFixed(2) + 'x Base)</div></td>' +
+        '<td class="mono"><span class="pos">' + fmtNumCompact(k.combatDps) + '/s</span>' +
+          '<div class="muted" style="font-size:10px">Peak ' + fmtNumCompact(k.peakDps) + '/s</div></td>' +
+        '<td>' + esc(k.finalBlowShip || "Fleet") +
+          (k.finalBlowWeapon ? '<div class="muted" style="font-size:10px">' + esc(k.finalBlowWeapon) + '</div>' : '') + '</td>' +
+        '<td class="mono">' + (k.lootCount || 0) + '</td>' +
+        '<td><button class="btn bk-del-btn" data-del-id="' + esc(k.id) + '" type="button" style="padding:2px 6px;font-size:10px">Del</button></td>' +
+      '</tr>';
+    }
+    th += '</tbody></table>';
+    tblEl.innerHTML = th;
+
+    tblEl.querySelectorAll(".zk-kill-row").forEach((row) => {
+      row.addEventListener("click", (e) => {
+        if (e.target && e.target.classList.contains("bk-del-btn")) return;
+        const id = row.getAttribute("data-bk-id");
+        if (id) openBossKillDetail(id);
+      });
+    });
+    tblEl.querySelectorAll(".bk-del-btn").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute("data-del-id");
+        if (!id) return;
+        try {
+          await fetch("/api/boss-kills/delete", { method: "POST", body: JSON.stringify({ id }) });
+          if (selectedBossKillId === id) {
+            selectedBossKillId = null;
+            renderBossKillDetail(null);
+          }
+          fetchBossKills();
+        } catch { }
+      });
+    });
+  }
+
+  async function openBossKillDetail(id) {
+    selectedBossKillId = id;
+    try {
+      const resp = await fetch("/api/boss-kills/detail?id=" + encodeURIComponent(id));
+      if (!resp.ok) return;
+      const detail = await resp.json();
+      if (detail && !detail.error) {
+        renderBossKillDetail(detail);
+        $("bk-detail-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    } catch { }
+  }
+
+  function buildTimelineSvg(timeline, hasShield, hasArmor) {
+    if (!timeline || timeline.length < 2) {
+      return '<div class="muted" style="font-size:11px;padding:10px">Fight too short for timeline graph.</div>';
+    }
+    const W = 760, H = 175, padL = 36, padR = 46, padT = 10, padB = 22;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxT = Math.max(1, timeline[timeline.length - 1].t || 1);
+    const maxDps = Math.max(1, ...timeline.map((p) => Math.max(p.dps || 0, p.reg || 0)));
+
+    const xOf = (t) => padL + (t / maxT) * plotW;
+    const yPct = (p) => padT + (1 - Math.max(0, Math.min(100, p)) / 100) * plotH;
+    const yDps = (v) => padT + (1 - Math.max(0, v) / maxDps) * plotH;
+
+    const poly = (fn) => timeline.map((p) => xOf(p.t).toFixed(1) + "," + fn(p).toFixed(1)).join(" ");
+    const dpsArea = padL.toFixed(1) + "," + (padT + plotH).toFixed(1) + " " + poly((p) => yDps(p.dps || 0)) + " " + xOf(maxT).toFixed(1) + "," + (padT + plotH).toFixed(1);
+
+    let pausedRects = "";
+    for (let i = 0; i < timeline.length - 1; i++) {
+      if (timeline[i].paused) {
+        const x1 = xOf(timeline[i].t);
+        const x2 = xOf(timeline[i + 1].t);
+        pausedRects += '<rect x="' + x1.toFixed(1) + '" y="' + padT + '" width="' + Math.max(1, x2 - x1).toFixed(1) + '" height="' + plotH + '" fill="rgba(148,163,184,0.16)"/>';
+      }
+    }
+
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' +
+      pausedRects +
+      '<line x1="' + padL + '" y1="' + padT + '" x2="' + (W - padR) + '" y2="' + padT + '" stroke="rgba(255,255,255,0.06)"/>' +
+      '<line x1="' + padL + '" y1="' + (padT + plotH / 2) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH / 2) + '" stroke="rgba(255,255,255,0.06)"/>' +
+      '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) + '" stroke="rgba(255,255,255,0.12)"/>' +
+      '<polygon points="' + dpsArea + '" fill="rgba(34,197,94,0.12)"/>' +
+      '<polyline fill="none" stroke="#22c55e" stroke-width="1.4" points="' + poly((p) => yDps(p.dps || 0)) + '"/>' +
+      '<polyline fill="none" stroke="#c084fc" stroke-width="1.3" stroke-dasharray="3,2" points="' + poly((p) => yDps(p.reg || 0)) + '"/>' +
+      (hasShield ? '<polyline fill="none" stroke="#38bdf8" stroke-width="1.8" points="' + poly((p) => yPct(p.s || 0)) + '"/>' : '') +
+      (hasArmor ? '<polyline fill="none" stroke="#f59e0b" stroke-width="1.8" points="' + poly((p) => yPct(p.a || 0)) + '"/>' : '') +
+      '<polyline fill="none" stroke="#ef4444" stroke-width="1.8" points="' + poly((p) => yPct(p.h || 0)) + '"/>' +
+      '<text x="4" y="' + (padT + 9) + '" fill="#94a3b8" font-size="9">100%</text>' +
+      '<text x="8" y="' + (padT + plotH / 2 + 3) + '" fill="#94a3b8" font-size="9">50%</text>' +
+      '<text x="14" y="' + (padT + plotH) + '" fill="#94a3b8" font-size="9">0%</text>' +
+      '<text x="' + (W - padR + 4) + '" y="' + (padT + 9) + '" fill="#4ade80" font-size="9">' + fmtNumCompact(maxDps) + '/s</text>' +
+      '<text x="' + (W - padR + 4) + '" y="' + (padT + plotH) + '" fill="#94a3b8" font-size="9">0/s</text>' +
+      '<text x="' + padL + '" y="' + (H - 4) + '" fill="#94a3b8" font-size="9">0s</text>' +
+      '<text x="' + (padL + plotW / 2 - 12) + '" y="' + (H - 4) + '" fill="#94a3b8" font-size="9">' + fmtDurSec(maxT / 2) + '</text>' +
+      '<text x="' + (W - padR - 28) + '" y="' + (H - 4) + '" fill="#94a3b8" font-size="9">' + fmtDurSec(maxT) + '</text>' +
+    '</svg>';
+  }
+
+  function renderBossKillDetail(km) {
+    const box = $("bk-detail-panel");
+    if (!km) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.classList.remove("hidden");
+
+    const ic = km.isInfiniteCore ? '<span class="bk-badge bk-badge-ic">INFINITE CORE +' + esc(km.infiniteCoreTier || 0) + '</span>' : '';
+    const brd = km.defeatedByBoarding ? '<span class="bk-badge" style="background:rgba(52,152,219,0.2);color:#5dade2;border-color:#3498db">BOARDED</span>' : '';
+    const t = km.totals || {};
+
+    // EHP / Layer breakdown table (hide layers the boss doesn't have)
+    const hasShield = (km.baseMaxShield || 0) > 0 || (t.shield || 0) > 0 || (km.shieldRegen || 0) > 0;
+    const hasArmor = (km.baseMaxArmor || 0) > 0 || (t.armor || 0) > 0 || (km.armorRegen || 0) > 0;
+    const ehpDenom = Math.max(1, km.postResistEhp || 1);
+    const layerRow = (lbl, color, base, app, reg, fin) =>
+      '<tr><td style="color:' + color + ';font-weight:600">' + lbl + '</td>' +
+      '<td class="mono">' + fmtNumCompact(base) + '</td>' +
+      '<td class="mono"><strong>' + fmtNumCompact(app) + '</strong></td>' +
+      '<td class="mono" style="color:#c084fc">+' + fmtNumCompact(reg) + '</td>' +
+      '<td class="mono muted">' + fmtNumCompact(fin) + '</td>' +
+      '<td class="mono">' + (100 * (app || 0) / ehpDenom).toFixed(1) + '%</td></tr>';
+
+    const ehpTable =
+      '<table class="data-table"><thead><tr><th>Layer</th><th>Base Max HP</th><th>Applied Damage</th><th>Regen / Repaired</th><th>Final HP</th><th>% of EHP</th></tr></thead><tbody>' +
+      (hasShield ? layerRow("Shield", "#38bdf8", km.baseMaxShield, t.shield, km.shieldRegen, km.finalShield) : '') +
+      (hasArmor ? layerRow("Armor", "#f59e0b", km.baseMaxArmor, t.armor, km.armorRegen, km.finalArmor) : '') +
+      layerRow("Hull", "#ef4444", km.baseMaxHull, t.hull, km.hullRegen, km.finalHull) +
+      '<tr style="border-top:1px solid var(--border);font-weight:700"><td>Total</td>' +
+        '<td class="mono">' + fmtNumCompact(km.baseMaxTotal) + '</td>' +
+        '<td class="mono">' + fmtNumCompact(km.postResistEhp) + '</td>' +
+        '<td class="mono" style="color:#c084fc">+' + fmtNumCompact(km.totalRegen) + ' (' + (km.regenMultiplier || 1).toFixed(2) + 'x)</td>' +
+        '<td class="mono muted">' + fmtNumCompact((km.finalShield || 0) + (km.finalArmor || 0) + (km.finalHull || 0)) + '</td>' +
+        '<td class="mono">100.0%</td></tr>' +
+      '</tbody></table>';
+
+    // Damage types + boss resists + weapons/buffs chips
+    const dmgTypesHtml = Object.entries(t.byType || {}).map(([k, v]) =>
+      '<span class="bk-chip">' + esc(k) + ': <strong class="mono">' + fmtNumCompact(v) + '</strong> (' + (100 * v / ehpDenom).toFixed(1) + '%)</span>'
+    ).join("") || '<span class="muted" style="font-size:11px">—</span>';
+
+    const resistsHtml = Object.entries(km.bossResists || {}).map(([k, v]) =>
+      '<span class="bk-chip">' + esc(k) + ' Resist: <strong class="mono">' + v + '%</strong></span>'
+    ).join("") || '<span class="muted" style="font-size:11px">None</span>';
+
+    const loadoutHtml = []
+      .concat((km.bossWeapons || []).map((w) => '<span class="bk-chip">⚔ ' + esc(w) + '</span>'))
+      .concat((km.bossBuffs || []).map((b) => '<span class="bk-chip" style="border-color:rgba(243,156,18,0.45);color:#f5b041">★ ' + esc(b) + '</span>'))
+      .join("") || '<span class="muted" style="font-size:11px">—</span>';
+
+    // Fleet member & weapon contribution tree
+    let memRows = "";
+    const members = km.members || [];
+    for (let mi = 0; mi < members.length; mi++) {
+      const m = members[mi];
+      const ms = m.stats || {};
+      const mKey = km.id + ":m:" + mi;
+      const expanded = bkExpandedMembers.has(mKey);
+      const hasKids = (m.weapons && m.weapons.length) || (m.fighters && m.fighters.length) || (m.drones && m.drones.length);
+      const caret = hasKids ? (expanded ? "▼ " : "▶ ") : "· ";
+      const flag = m.isFlagship ? '<span class="bk-badge" style="background:rgba(34,197,94,0.18);color:#4ade80;border-color:#22c55e">FLAGSHIP</span>' : '';
+
+      memRows += '<tr class="bk-tree-row" data-mkey="' + esc(mKey) + '">' +
+        '<td>' + caret + '<strong>' + esc(m.name) + '</strong>' + flag +
+          (m.shipClass && m.shipClass !== m.name ? ' <span class="muted" style="font-size:11px">(' + esc(m.shipClass) + ')</span>' : '') + '</td>' +
+        '<td class="mono"><span class="bk-share-bar"><span class="bk-share-fill" style="width:' + Math.min(100, ms.sharePct || 0).toFixed(1) + '%"></span></span>' + (ms.sharePct || 0).toFixed(1) + '%</td>' +
+        '<td class="mono"><strong>' + fmtNumCompact(ms.applied) + '</strong><div class="muted" style="font-size:10px">Raw ' + fmtNumCompact(ms.raw) + '</div></td>' +
+        '<td class="mono pos">' + fmtNumCompact(ms.dps) + '/s</td>' +
+        '<td class="mono" style="font-size:11px"><span style="color:#38bdf8">' + fmtNumCompact(ms.shield) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(ms.armor) + '</span> / <span style="color:#ef4444">' + fmtNumCompact(ms.hull) + '</span></td>' +
+        '<td class="mono">' + (ms.hits || 0).toLocaleString() + '<div class="muted" style="font-size:10px">' + (ms.critPct || 0).toFixed(1) + '% crit' + (ms.megaCrits ? ' (' + ms.megaCrits + ' mega)' : '') + '</div></td>' +
+        '<td class="mono">' + fmtNumCompact(ms.maxHit) + (ms.overkill > 0 ? '<div class="muted" style="font-size:10px">OK ' + fmtNumCompact(ms.overkill) + '</div>' : '') + '</td>' +
+      '</tr>';
+
+      if (expanded) {
+        for (const w of (m.weapons || [])) {
+          const ws = w.stats || {};
+          const wIcon = w.category === "skill" ? "⚡ " : (w.category === "torpedo" ? "🚀 " : "⚔ ");
+          memRows += '<tr class="bk-child-row">' +
+            '<td style="padding-left:24px">' + wIcon + esc(w.name) + (w.rarity ? ' <span class="muted">[' + esc(w.rarity) + (w.itemLevel ? ' i' + w.itemLevel : '') + ']</span>' : '') + '</td>' +
+            '<td class="mono">' + (ws.sharePct || 0).toFixed(1) + '%</td>' +
+            '<td class="mono">' + fmtNumCompact(ws.applied) + ' <span class="muted">(Raw ' + fmtNumCompact(ws.raw) + ')</span></td>' +
+            '<td class="mono">' + fmtNumCompact(ws.dps) + '/s</td>' +
+            '<td class="mono"><span style="color:#38bdf8">' + fmtNumCompact(ws.shield) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(ws.armor) + '</span> / <span style="color:#ef4444">' + fmtNumCompact(ws.hull) + '</span></td>' +
+            '<td class="mono">' + (ws.hits || 0).toLocaleString() + ' (' + (ws.critPct || 0).toFixed(0) + '% cr)</td>' +
+            '<td class="mono">' + fmtNumCompact(ws.maxHit) + '</td>' +
+          '</tr>';
+        }
+        for (let fi = 0; fi < (m.fighters || []).length; fi++) {
+          const f = m.fighters[fi];
+          const fs = f.stats || {};
+          const fKey = mKey + ":f:" + fi;
+          const fExp = bkExpandedFighters.has(fKey);
+          memRows += '<tr class="bk-child-row bk-tree-row" data-fkey="' + esc(fKey) + '">' +
+            '<td style="padding-left:24px">' + (fExp ? "▼ " : "▶ ") + '✈ Fighter: <strong>' + esc(f.name) + '</strong> <span class="muted">(' + esc(f.shipClass) + ')</span></td>' +
+            '<td class="mono">' + (fs.sharePct || 0).toFixed(1) + '%</td>' +
+            '<td class="mono">' + fmtNumCompact(fs.applied) + '</td>' +
+            '<td class="mono">' + fmtNumCompact(fs.dps) + '/s</td>' +
+            '<td class="mono"><span style="color:#38bdf8">' + fmtNumCompact(fs.shield) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(fs.armor) + '</span> / <span style="color:#ef4444">' + fmtNumCompact(fs.hull) + '</span></td>' +
+            '<td class="mono">' + (fs.hits || 0).toLocaleString() + ' (' + (fs.critPct || 0).toFixed(0) + '% cr)</td>' +
+            '<td class="mono">' + fmtNumCompact(fs.maxHit) + '</td>' +
+          '</tr>';
+          if (fExp) {
+            for (const fw of (f.weapons || [])) {
+              const fws = fw.stats || {};
+              memRows += '<tr class="bk-grandchild-row">' +
+                '<td style="padding-left:44px">↳ ' + esc(fw.name) + '</td>' +
+                '<td class="mono">' + (fws.sharePct || 0).toFixed(1) + '%</td>' +
+                '<td class="mono">' + fmtNumCompact(fws.applied) + '</td>' +
+                '<td class="mono">' + fmtNumCompact(fws.dps) + '/s</td>' +
+                '<td class="mono">' + fmtNumCompact(fws.shield) + ' / ' + fmtNumCompact(fws.armor) + ' / ' + fmtNumCompact(fws.hull) + '</td>' +
+                '<td class="mono">' + (fws.hits || 0).toLocaleString() + ' (' + (fws.critPct || 0).toFixed(0) + '% cr)</td>' +
+                '<td class="mono">' + fmtNumCompact(fws.maxHit) + '</td>' +
+              '</tr>';
+            }
+          }
+        }
+        for (const d of (m.drones || [])) {
+          const ds = d.stats || {};
+          memRows += '<tr class="bk-child-row">' +
+            '<td style="padding-left:24px">⬡ Drone: ' + esc(d.name) + '</td>' +
+            '<td class="mono">' + (ds.sharePct || 0).toFixed(1) + '%</td>' +
+            '<td class="mono">' + fmtNumCompact(ds.applied) + '</td>' +
+            '<td class="mono">' + fmtNumCompact(ds.dps) + '/s</td>' +
+            '<td class="mono"><span style="color:#38bdf8">' + fmtNumCompact(ds.shield) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(ds.armor) + '</span> / <span style="color:#ef4444">' + fmtNumCompact(ds.hull) + '</span></td>' +
+            '<td class="mono">' + (ds.hits || 0).toLocaleString() + ' (' + (ds.critPct || 0).toFixed(0) + '% cr)</td>' +
+            '<td class="mono">' + fmtNumCompact(ds.maxHit) + '</td>' +
+          '</tr>';
+        }
+      }
+    }
+
+    const memTable = memRows
+      ? '<table class="data-table"><thead><tr><th>Fleet Member / Weapon (click to expand)</th><th>Share</th><th>Applied (Raw)</th><th>DPS</th><th>S / A / H Split</th><th>Hits / Crits</th><th>Max Hit</th></tr></thead><tbody>' + memRows + '</tbody></table>'
+      : '<div class="muted" style="font-size:11px">No fleet damage recorded.</div>';
+
+    // Incoming pressure table
+    const incRows = (km.incoming || []).map((inc) =>
+      '<tr><td><strong>' + esc(inc.name) + '</strong>' + (inc.isFlagship ? ' <span class="muted">(Flagship)</span>' : '') + '</td>' +
+      '<td class="mono neg">' + fmtNumCompact(inc.totalTaken) + ' (' + (inc.sharePct || 0).toFixed(1) + '%)</td>' +
+      '<td class="mono" style="font-size:11px">' + fmtNumCompact(inc.shieldTaken) + ' / ' + fmtNumCompact(inc.armorTaken) + ' / ' + fmtNumCompact(inc.hullTaken) + '</td>' +
+      '<td class="mono">' + fmtNumCompact(inc.maxHitTaken) + '</td></tr>'
+    ).join("");
+    const incTable = incRows
+      ? '<table class="data-table"><thead><tr><th>Ship</th><th>Damage Taken</th><th>S / A / H</th><th>Max Hit</th></tr></thead><tbody>' + incRows + '</tbody></table>'
+      : '<div class="muted" style="font-size:11px">No damage taken from boss!</div>';
+
+    // Loot list
+    const lootHtml = (km.loot || []).length
+      ? '<div class="bk-chips">' + (km.loot || []).map((l) => {
+          const asps = (l.aspects || []).map((a) =>
+            '<span class="bk-badge bk-badge-ic" style="margin-left:5px;font-weight:600" title="' + esc(a.description || a.name) + '">✦ ' + esc(a.name) + '</span>'
+          ).join("");
+          return '<span class="bk-chip"><strong>' + esc(l.name) + '</strong>' +
+            (l.amount > 1 ? ' x' + l.amount.toLocaleString() : '') +
+            (l.itemLevel > 0 ? ' <span class="muted">i' + l.itemLevel + '</span>' : '') +
+            (l.rarity && l.rarity !== "Standard" ? ' <span class="muted">[' + esc(l.rarity) + ']</span>' : '') +
+            (l.fromAdd ? ' <span class="muted">(Fighter/Add)</span>' : '') +
+            asps +
+          '</span>';
+        }).join("") + '</div>'
+      : '<div class="muted" style="font-size:11px">No boss loot captured.</div>';
+
+    box.innerHTML =
+      '<div class="zk-killmail-hdr">' +
+        '<div>' +
+          '<span class="mono neg" style="font-weight:700">BOSS KILLMAIL</span> &nbsp; ' +
+          '<strong style="font-size:16px">' + esc(km.bossName) + '</strong>' + ic + brd +
+          ' <span class="muted">(' + esc(km.shipClass) + (km.shipSize ? ' · ' + esc(km.shipSize) : '') + ' · Lv ' + esc(km.level) + ' · Kill #' + esc(km.careerKillNumber) + ')</span>' +
+          '<div class="muted" style="font-size:11px;margin-top:2px">' +
+            esc(km.faction || "Unknown") + ' · ' + esc(km.systemName || "—") + (km.poiName ? ' · ' + esc(km.poiName) : '') +
+            ' · Final Blow: <span class="pos">' + esc(km.finalBlowShip || "Fleet") + '</span>' + (km.finalBlowWeapon ? ' (' + esc(km.finalBlowWeapon) + ')' : '') +
+            ' · ' + esc(fmtKillTime(km.timestamp)) +
+          '</div>' +
+        '</div>' +
+        '<button class="btn" type="button" id="btn-close-boss-km">Close</button>' +
+      '</div>' +
+
+      '<div class="bk-kpi-grid">' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Combat TTK</div><div class="bk-kpi-val">' + fmtDurSec(km.combatTtkSec) + '</div>' +
+          '<div class="bk-kpi-sub">Total: ' + fmtDurSec(km.totalEncounterSec) + (km.pausedSec > 0.5 ? ' · Paused ' + fmtDurSec(km.pausedSec) + ' (' + (km.reentries || 0) + ' re-entry)' : '') + '</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Post-Resist EHP Burned</div><div class="bk-kpi-val">' + fmtNumCompact(km.postResistEhp) + '</div>' +
+          '<div class="bk-kpi-sub">Base ' + fmtNumCompact(km.baseMaxTotal) + ' · <strong>' + (km.regenMultiplier || 1).toFixed(2) + '× Base HP</strong></div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Regen / Repair Burned</div><div class="bk-kpi-val" style="color:#c084fc">+' + fmtNumCompact(km.totalRegen) + '</div>' +
+          '<div class="bk-kpi-sub">Avg ' + fmtNumCompact(km.avgRegenPerSec) + '/s · S ' + fmtNumCompact(km.shieldRegen) + ' / A ' + fmtNumCompact(km.armorRegen) + ' / H ' + fmtNumCompact(km.hullRegen) + '</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Pre-Resist Gross Output</div><div class="bk-kpi-val">' + fmtNumCompact(km.preResistGrossDamage) + '</div>' +
+          '<div class="bk-kpi-sub">Mitigated ' + (km.mitigationPct || 0).toFixed(1) + '% (' + fmtNumCompact(km.totalMitigated) + ') · Overkill ' + fmtNumCompact(km.totalOverkill) + '</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Fleet Combat DPS</div><div class="bk-kpi-val pos">' + fmtNumCompact(km.combatDps) + '/s</div>' +
+          '<div class="bk-kpi-sub">Peak 1s: ' + fmtNumCompact(km.peakDps) + '/s · Raw: ' + fmtNumCompact(km.rawCombatDps) + '/s</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Incoming Boss Pressure</div><div class="bk-kpi-val neg">' + fmtNumCompact(km.totalIncomingDamage) + '</div>' +
+          '<div class="bk-kpi-sub">Peak ' + fmtNumCompact(km.peakIncomingDps) + '/s · Lost: ' + (km.fightersLost || 0) + 'F / ' + (km.dronesLost || 0) + 'D · Warps: ' + (km.emergencyWarps || 0) + '</div></div>' +
+      '</div>' +
+
+      '<div class="bk-section-title"><span>Fight Timeline (Boss HP % · Fleet DPS · Regen/s)</span><span class="mono">' + (km.timeline ? km.timeline.length : 0) + 's sampled</span></div>' +
+      '<div class="bk-chart-wrap">' +
+        '<div class="bk-chart-legend">' +
+          (hasShield ? '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#38bdf8"></span>Shield %</span>' : '') +
+          (hasArmor ? '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#f59e0b"></span>Armor %</span>' : '') +
+          '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#ef4444"></span>Hull %</span>' +
+          '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#22c55e"></span>Fleet DPS</span>' +
+          '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#c084fc"></span>Boss Regen/s</span>' +
+        '</div>' +
+        buildTimelineSvg(km.timeline, hasShield, hasArmor) +
+      '</div>' +
+
+      '<div class="bk-section-title"><span>Boss Durability &amp; EHP Layers</span></div>' +
+      ehpTable +
+
+      '<div class="bk-section-title"><span>Damage Breakdown by Fleet Member &amp; Weapon</span><span class="mono">Total Hits: ' + (t.hits || 0).toLocaleString() + ' · Crit: ' + (t.critPct || 0).toFixed(1) + '% · Blocked: ' + (t.blocked || 0) + '</span></div>' +
+      memTable +
+
+      '<div class="bk-two-col">' +
+        '<div>' +
+          '<div class="bk-section-title"><span>Damage Types Dealt</span></div>' +
+          '<div class="bk-chips">' + dmgTypesHtml + '</div>' +
+          '<div class="bk-section-title"><span>Boss Resist Profile</span></div>' +
+          '<div class="bk-chips">' + resistsHtml + '</div>' +
+          '<div class="bk-section-title"><span>Boss Weapons &amp; Buffs</span></div>' +
+          '<div class="bk-chips">' + loadoutHtml + '</div>' +
+        '</div>' +
+        '<div>' +
+          '<div class="bk-section-title"><span>Boss Incoming Pressure (Tank Breakdown)</span></div>' +
+          incTable +
+          '<div class="bk-section-title"><span>Boss Loot Dropped (' + (km.loot ? km.loot.length : 0) + ')</span></div>' +
+          lootHtml +
+        '</div>' +
+      '</div>';
+
+    const closeBtn = $("btn-close-boss-km");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        selectedBossKillId = null;
+        renderBossKillDetail(null);
+      });
+    }
+    box.querySelectorAll("tr[data-mkey]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        const k = tr.getAttribute("data-mkey");
+        if (bkExpandedMembers.has(k)) bkExpandedMembers.delete(k);
+        else bkExpandedMembers.add(k);
+        renderBossKillDetail(km);
+      });
+    });
+    box.querySelectorAll("tr[data-fkey]").forEach((tr) => {
+      tr.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const k = tr.getAttribute("data-fkey");
+        if (bkExpandedFighters.has(k)) bkExpandedFighters.delete(k);
+        else bkExpandedFighters.add(k);
+        renderBossKillDetail(km);
+      });
+    });
+  }
+
+  async function fetchBossKills() {
+    try {
+      const resp = await fetch("/api/boss-kills");
+      if (!resp.ok) return;
+      const data = await resp.json();
+      renderBossKills(data);
+    } catch { }
   }
 
   async function fetchKills() {
@@ -7060,10 +7717,12 @@
   fetchState();
   fetchHistory();
   fetchKills();
+  fetchBossKills();
   fetchEnhancedStatus(false);
   connectSSE();
   historyTimer = setInterval(fetchHistory, 30000);
   setInterval(fetchKills, 3000);
+  setInterval(fetchBossKills, 2000);
 })();
 </script>
 </body>

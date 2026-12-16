@@ -509,7 +509,8 @@ namespace EchoMonitor.Patches
                     SystemName = sysName,
                     PoiName = poiName,
                     MissionName = missionName,
-                    PointValue = __instance.pointValue
+                    PointValue = __instance.pointValue,
+                    BossKillId = BossPatches.Tracker?.GetJustFinalizedBossKillId(__instance) ?? string.Empty
                 });
             }
             catch (Exception ex)

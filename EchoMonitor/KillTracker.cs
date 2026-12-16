@@ -25,6 +25,7 @@ namespace EchoMonitor
         public string MissionName;
         public int WaveNumber;
         public int PointValue;
+        public string BossKillId;
     }
 
     public sealed class WaveUnitSummary
@@ -262,7 +263,9 @@ namespace EchoMonitor
                     sb.Append(",\"poiName\":"); AppendString(sb, k.PoiName);
                     sb.Append(",\"missionName\":"); AppendString(sb, k.MissionName);
                     sb.Append(",\"waveNumber\":").Append(k.WaveNumber);
-                    sb.Append(",\"pointValue\":").Append(k.PointValue).Append('}');
+                    sb.Append(",\"pointValue\":").Append(k.PointValue);
+                    sb.Append(",\"bossKillId\":"); AppendString(sb, k.BossKillId);
+                    sb.Append('}');
                 }
                 sb.Append("]}");
                 return sb.ToString();
