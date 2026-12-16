@@ -47,6 +47,7 @@ namespace EchoMonitor
         private SessionManager _sessionManager;
         private KillTracker _killTracker;
         private BossKillTracker _bossKillTracker;
+        private FieldReportTracker _fieldReportTracker;
         private HttpServer _server;
         private Process _botProcess;
         private bool _shutdownDone;
@@ -74,6 +75,7 @@ namespace EchoMonitor
             _stuckDetector = new StuckDetector();
             _killTracker = new KillTracker();
             _bossKillTracker = new BossKillTracker(Paths.ConfigPath);
+            _fieldReportTracker = new FieldReportTracker(Paths.ConfigPath);
 
             EchoPatches.OnPlayerEmergencyWarp = (poi, mission) =>
             {
@@ -89,11 +91,13 @@ namespace EchoMonitor
             EchoPatches.OnEnemyKilled = kill => _killTracker.RecordKill(kill);
             EchoPatches.OnWaveSpawned = wave => _killTracker.RecordWave(wave);
             BossPatches.Tracker = _bossKillTracker;
+            FieldPatches.Tracker = _fieldReportTracker;
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             Patches.InventoryTriggerPatches.Apply(_harmony);
             EchoPatches.Apply(_harmony);
             BossPatches.Apply(_harmony);
+            FieldPatches.Apply(_harmony);
 
             UnityEngine.Application.quitting += Shutdown;
             AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
@@ -118,6 +122,10 @@ namespace EchoMonitor
             _server.RegisterRoute("GET", "/api/boss-kills", _ => _bossKillTracker.GetBossKillsListJson());
             _server.RegisterRoute("GET", "/api/boss-kills/detail", q => _bossKillTracker.GetBossKillDetailJson(q));
             _server.RegisterRoute("POST", "/api/boss-kills/delete", b => _bossKillTracker.DeleteBossKill(b));
+            _server.RegisterRoute("GET", "/api/field-reports", _ => _fieldReportTracker.GetFieldReportsListJson());
+            _server.RegisterRoute("GET", "/api/field-reports/detail", q => _fieldReportTracker.GetFieldReportDetailJson(q));
+            _server.RegisterRoute("POST", "/api/field-reports/finalize", _ => _fieldReportTracker.FinalizeCurrentNowJson());
+            _server.RegisterRoute("POST", "/api/field-reports/delete", b => _fieldReportTracker.DeleteFieldReport(b));
 
             try
             {
@@ -153,6 +161,7 @@ namespace EchoMonitor
             {
                 _nextSampleTime = UnityEngine.Time.unscaledTime + 1.0f;
                 _bossKillTracker?.SampleActiveEncounterOnMainThread();
+                _fieldReportTracker?.SampleOnMainThread();
                 RefreshStateOnMainThread();
             }
         }
@@ -179,6 +188,8 @@ namespace EchoMonitor
 
             try { UnityEngine.Application.quitting -= Shutdown; } catch { }
             try { AppDomain.CurrentDomain.ProcessExit -= OnProcessExit; } catch { }
+
+            _fieldReportTracker?.FlushOnShutdown();
 
             _server?.Dispose();
             _server = null;

@@ -1455,6 +1455,9 @@
       <button class="tab-btn" data-tab="kills" type="button" role="tab">
         Kill Log <span id="count-kills" class="tab-count">0</span>
       </button>
+      <button class="tab-btn" data-tab="fields" type="button" role="tab">
+        Field Reports <span id="count-fields" class="tab-count">0</span>
+      </button>
       <button class="tab-btn" data-tab="timeline" type="button" role="tab">
         Session Timeline <span id="count-timeline" class="tab-count">0</span>
       </button>
@@ -1733,6 +1736,38 @@
         </div>
         <div id="bk-table-container"></div>
       </div>
+    </div>
+
+    <!-- Tab: Field Reports (Mining & Salvage) -->
+    <div id="pane-fields" class="tab-pane">
+      <div class="section-heading">
+        <span>Mining &amp; Salvage Field Reports</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span id="fr-filter-badge" class="mono neu"></span>
+        </div>
+      </div>
+
+      <div id="fr-live-banner" class="bk-live-banner hidden" style="border-color:#0ea5e9;background:linear-gradient(135deg,rgba(14,165,233,0.16),rgba(15,23,42,0.92))"></div>
+
+      <div class="zk-subtabs">
+        <button id="fr-filter-all" class="zk-subtab active" type="button">All Fields</button>
+        <button id="fr-filter-mining" class="zk-subtab" type="button">Mining</button>
+        <button id="fr-filter-salvage" class="zk-subtab" type="button">Salvage</button>
+      </div>
+
+      <div id="fr-detail-panel" class="bk-detail hidden" style="border-color:#0ea5e9"></div>
+
+      <div class="bk-section-title">
+        <span>Industry Personal Bests</span>
+        <span id="fr-records-count" class="mono">0 categories</span>
+      </div>
+      <div id="fr-records-grid" class="bk-records-grid"></div>
+
+      <div class="bk-section-title">
+        <span>Persisted Field Reports (last 200)</span>
+        <span id="fr-history-count" class="mono">0 reports</span>
+      </div>
+      <div id="fr-table-container"></div>
     </div>
 
     <!-- Tab 8: ECHO Enhanced -->
@@ -7058,6 +7093,454 @@
     } catch { }
   }
 
+  // ------------------------------------------------------------------
+  // Mining & Salvage Field Reports
+  // ------------------------------------------------------------------
+  let fieldReportsData = null;
+  let fieldTypeFilter = "all";
+  let selectedFieldReportId = null;
+  const frExpandedMembers = new Set();
+  const frExpandedFighters = new Set();
+
+  function setFieldTypeFilter(f) {
+    fieldTypeFilter = f;
+    $("fr-filter-all").classList.toggle("active", f === "all");
+    $("fr-filter-mining").classList.toggle("active", f === "Mining");
+    $("fr-filter-salvage").classList.toggle("active", f === "Salvage");
+    if (fieldReportsData) renderFieldReports(fieldReportsData);
+  }
+  $("fr-filter-all").addEventListener("click", () => setFieldTypeFilter("all"));
+  $("fr-filter-mining").addEventListener("click", () => setFieldTypeFilter("Mining"));
+  $("fr-filter-salvage").addEventListener("click", () => setFieldTypeFilter("Salvage"));
+
+  function renderLiveFieldBanner(run) {
+    const el = $("fr-live-banner");
+    if (!run) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    const isMining = run.fieldType === "Mining";
+    const typeColor = isMining ? "#38bdf8" : "#f59e0b";
+    el.style.borderColor = typeColor;
+    const typeBadge = '<span class="bk-badge" style="background:' + (isMining ? 'rgba(56,189,248,0.2);color:#7dd3fc;border-color:#38bdf8' : 'rgba(245,158,11,0.2);color:#fcd34d;border-color:#f59e0b') + '">' + esc(run.fieldType.toUpperCase()) + '</span>';
+    const riftBadge = run.isRift ? '<span class="bk-badge bk-badge-ic">RIFT</span>' : '';
+    const awayBadge = run.away ? '<span class="bk-badge" style="background:rgba(148,163,184,0.2);color:#cbd5e1;border-color:#94a3b8">DOCKED / AWAY</span>' : '';
+    const sLbl = isMining ? "Surface Ore" : "Surface Scrap";
+    const cLbl = isMining ? "Asteroid Core" : "Structural";
+    const targetLbl = isMining ? "Asteroids" : "Wrecks";
+
+    const bars = [];
+    if (run.hasSurface) {
+      bars.push(
+        '<div class="bk-hp-bar-wrap"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#38bdf8">' + sLbl + ' Remaining</span><span class="mono">' + (run.surfacePct || 0).toFixed(1) + '%</span></div>' +
+        '<div class="bk-hp-bar-track"><div class="bk-hp-bar-fill" style="width:' + Math.min(100, run.surfacePct || 0) + '%;background:#38bdf8"></div></div></div>'
+      );
+    }
+    if (run.hasCore) {
+      bars.push(
+        '<div class="bk-hp-bar-wrap"><div style="display:flex;justify-content:space-between;font-size:11px"><span style="color:#f59e0b">' + cLbl + ' Remaining</span><span class="mono">' + (run.corePct || 0).toFixed(1) + '%</span></div>' +
+        '<div class="bk-hp-bar-track"><div class="bk-hp-bar-fill" style="width:' + Math.min(100, run.corePct || 0) + '%;background:#f59e0b"></div></div></div>'
+      );
+    }
+
+    el.innerHTML =
+      '<div class="bk-live-hdr">' +
+        '<div><span class="bk-live-dot" style="background:' + typeColor + ';box-shadow:0 0 8px ' + typeColor + '"></span><strong style="font-size:14px">' + esc(run.poiName || run.fieldType) + '</strong>' +
+          ' <span class="muted">(' + esc(run.systemName || "—") + ' · Lv ' + esc(run.level) + ')</span>' + typeBadge + riftBadge + awayBadge + '</div>' +
+        '<div style="display:flex;gap:10px;align-items:center">' +
+          '<span class="mono" style="font-size:12px">Active: <strong>' + fmtDurSec(run.activeWorkSec) + '</strong> · Trips: ' + (run.trips || 1) + ' · Rate: <strong class="pos">' + (run.m3PerMin || 0).toFixed(1) + ' m³/min</strong></span>' +
+          '<button id="btn-fr-finalize" class="btn" type="button" style="padding:3px 9px;font-size:11px">Save &amp; Close Now</button>' +
+        '</div>' +
+      '</div>' +
+      (bars.length ? '<div class="bk-hp-bars" style="grid-template-columns:repeat(' + bars.length + ',1fr)">' + bars.join("") + '</div>' : '') +
+      '<div class="mono muted" style="font-size:11px;display:flex;gap:14px;flex-wrap:wrap">' +
+        '<span>' + targetLbl + ' Cleared: <strong style="color:var(--text)">' + (run.targetsCleared || 0) + ' / ' + (run.initialTargets || 0) + '</strong></span>' +
+        '<span>Volume: <strong style="color:var(--text)">' + (run.totalVolumeM3 || 0).toFixed(1) + ' m³</strong></span>' +
+        '<span>Items: <strong style="color:var(--text)">' + (run.totalItems || 0).toLocaleString() + '</strong></span>' +
+        '<span>Est. Value: <strong class="pos">' + fmtNumCompact(run.totalEstValue) + ' cr</strong></span>' +
+        '<span>Throughput: ' + fmtNumCompact(run.powerPerSec) + '/s</span>' +
+      '</div>';
+
+    const finBtn = $("btn-fr-finalize");
+    if (finBtn) {
+      finBtn.addEventListener("click", async () => {
+        try {
+          const r = await fetch("/api/field-reports/finalize", { method: "POST" });
+          const j = await r.json();
+          await fetchFieldReports();
+          if (j && j.ok && j.id) openFieldReportDetail(j.id);
+        } catch { }
+      });
+    }
+  }
+
+  function renderFieldReports(data) {
+    if (!data) return;
+    fieldReportsData = data;
+    renderLiveFieldBanner(data.activeRun || null);
+
+    const reports = data.reports || [];
+    const records = data.records || [];
+    $("count-fields").textContent = String(reports.length);
+    $("fr-records-count").textContent = records.length + " categor" + (records.length === 1 ? "y" : "ies");
+
+    const recEl = $("fr-records-grid");
+    if (!records.length) {
+      recEl.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No Mining or Salvage field reports recorded yet. Enter an asteroid belt or wreck field and start extracting to generate a report.</div>';
+    } else {
+      let rh = "";
+      for (const r of records) {
+        const isMining = r.fieldType === "Mining";
+        const active = fieldTypeFilter === r.fieldType;
+        rh += '<div class="bk-rec-card' + (active ? ' active' : '') + '" data-ftype="' + esc(r.fieldType) + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
+            '<strong style="color:' + (isMining ? '#38bdf8' : '#f59e0b') + '">' + esc(r.fieldType) + '</strong>' +
+            '<span class="mono muted" style="font-size:11px">' + r.runCount + ' runs (' + r.fullClearCount + ' full)</span>' +
+          '</div>' +
+          '<div class="mono" style="font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:4px">' +
+            '<div>Fastest Full: <span class="pos">' + (r.fastestFullClearSec > 0 ? fmtDurSec(r.fastestFullClearSec) : '—') + '</span></div>' +
+            '<div>Best Rate: <span class="pos">' + (r.bestM3PerMin || 0).toFixed(1) + ' m³/m</span></div>' +
+            '<div>Biggest Haul: ' + (r.biggestHaulM3 || 0).toFixed(1) + ' m³</div>' +
+            '<div>Best Value: ' + fmtNumCompact(r.bestEstValue) + ' cr</div>' +
+          '</div>' +
+        '</div>';
+      }
+      recEl.innerHTML = rh;
+      recEl.querySelectorAll(".bk-rec-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const ft = card.getAttribute("data-ftype") || "all";
+          setFieldTypeFilter(fieldTypeFilter === ft ? "all" : ft);
+        });
+      });
+    }
+
+    const filtered = fieldTypeFilter === "all" ? reports : reports.filter((r) => r.fieldType === fieldTypeFilter);
+    $("fr-history-count").textContent = filtered.length + " report" + (filtered.length === 1 ? "" : "s");
+
+    const tblEl = $("fr-table-container");
+    if (!filtered.length) {
+      tblEl.innerHTML = '<div class="empty-state">No field reports match the current filter.</div>';
+      return;
+    }
+
+    let th = '<table class="data-table"><thead><tr>' +
+      '<th>Time</th><th>Field / POI</th><th>Active Time</th><th>Cleared</th><th>Volume (Rate)</th><th>Items</th><th>Est. Value</th><th></th>' +
+      '</tr></thead><tbody>';
+    for (const r of filtered) {
+      const isMining = r.fieldType === "Mining";
+      const typeBadge = '<span class="bk-badge" style="background:' + (isMining ? 'rgba(56,189,248,0.18);color:#7dd3fc;border-color:#38bdf8' : 'rgba(245,158,11,0.18);color:#fcd34d;border-color:#f59e0b') + '">' + esc(r.fieldType.toUpperCase()) + '</span>';
+      const riftBadge = r.isRift ? '<span class="bk-badge bk-badge-ic">RIFT</span>' : '';
+      const clearBadge = r.isFullClear
+        ? '<span class="bk-badge" style="background:rgba(34,197,94,0.18);color:#4ade80;border-color:#22c55e">FULL CLEAR</span>'
+        : '<span class="bk-badge" style="background:rgba(148,163,184,0.15);color:#cbd5e1;border-color:#64748b">PARTIAL</span>';
+      const d = r.timestamp ? new Date(r.timestamp) : null;
+      const dateStr = d && !isNaN(d.getTime()) ? (d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : "--";
+      th += '<tr class="zk-kill-row" data-fr-id="' + esc(r.id) + '">' +
+        '<td class="mono muted" style="white-space:nowrap">' + esc(dateStr) + '</td>' +
+        '<td><strong>' + esc(r.poiName || r.fieldType) + '</strong>' + typeBadge + riftBadge + clearBadge +
+          '<div class="muted" style="font-size:10px">' + esc(r.systemName || "—") + ' · Lv ' + r.level + (r.faction ? ' · ' + esc(r.faction) : '') + '</div></td>' +
+        '<td class="mono"><strong>' + fmtDurSec(r.activeWorkSec) + '</strong>' +
+          '<div class="muted" style="font-size:10px">' + (r.trips > 1 ? r.trips + ' trips · Away ' + fmtDurSec(r.awaySec) : '1 trip') + '</div></td>' +
+        '<td class="mono">' + (r.targetsCleared || 0) + ' / ' + (r.initialTargets || 0) + '</td>' +
+        '<td class="mono"><strong>' + (r.totalVolumeM3 || 0).toFixed(1) + ' m³</strong>' +
+          '<div class="pos" style="font-size:10px">' + (r.m3PerMin || 0).toFixed(1) + ' m³/min</div></td>' +
+        '<td class="mono">' + (r.totalItems || 0).toLocaleString() + '</td>' +
+        '<td class="mono pos">' + fmtNumCompact(r.totalEstValue) + ' cr</td>' +
+        '<td><button class="btn fr-del-btn" data-del-id="' + esc(r.id) + '" type="button" style="padding:2px 6px;font-size:10px">Del</button></td>' +
+      '</tr>';
+    }
+    th += '</tbody></table>';
+    tblEl.innerHTML = th;
+
+    tblEl.querySelectorAll(".zk-kill-row").forEach((row) => {
+      row.addEventListener("click", (e) => {
+        if (e.target && e.target.classList.contains("fr-del-btn")) return;
+        const id = row.getAttribute("data-fr-id");
+        if (id) openFieldReportDetail(id);
+      });
+    });
+    tblEl.querySelectorAll(".fr-del-btn").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute("data-del-id");
+        if (!id) return;
+        try {
+          await fetch("/api/field-reports/delete", { method: "POST", body: JSON.stringify({ id }) });
+          if (selectedFieldReportId === id) {
+            selectedFieldReportId = null;
+            renderFieldReportDetail(null);
+          }
+          fetchFieldReports();
+        } catch { }
+      });
+    });
+  }
+
+  async function openFieldReportDetail(id) {
+    selectedFieldReportId = id;
+    try {
+      const resp = await fetch("/api/field-reports/detail?id=" + encodeURIComponent(id));
+      if (!resp.ok) return;
+      const detail = await resp.json();
+      if (detail && !detail.error) {
+        renderFieldReportDetail(detail);
+        $("fr-detail-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    } catch { }
+  }
+
+  function buildFieldTimelineSvg(timeline, hasSurface, hasCore) {
+    if (!timeline || timeline.length < 2) {
+      return '<div class="muted" style="font-size:11px;padding:10px">Run too short for timeline graph.</div>';
+    }
+    const W = 760, H = 165, padL = 36, padR = 48, padT = 10, padB = 22;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxT = Math.max(1, timeline[timeline.length - 1].t || 1);
+    const maxPwr = Math.max(1, ...timeline.map((p) => p.pwr || 0));
+
+    const xOf = (t) => padL + (t / maxT) * plotW;
+    const yPct = (p) => padT + (1 - Math.max(0, Math.min(100, p)) / 100) * plotH;
+    const yPwr = (v) => padT + (1 - Math.max(0, v) / maxPwr) * plotH;
+    const poly = (fn) => timeline.map((p) => xOf(p.t).toFixed(1) + "," + fn(p).toFixed(1)).join(" ");
+    const pwrArea = padL.toFixed(1) + "," + (padT + plotH).toFixed(1) + " " + poly((p) => yPwr(p.pwr || 0)) + " " + xOf(maxT).toFixed(1) + "," + (padT + plotH).toFixed(1);
+
+    let awayRects = "";
+    for (let i = 0; i < timeline.length - 1; i++) {
+      if (timeline[i].away) {
+        const x1 = xOf(timeline[i].t);
+        const x2 = xOf(timeline[i + 1].t);
+        awayRects += '<rect x="' + x1.toFixed(1) + '" y="' + padT + '" width="' + Math.max(1, x2 - x1).toFixed(1) + '" height="' + plotH + '" fill="rgba(148,163,184,0.18)"/>';
+      }
+    }
+
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' +
+      awayRects +
+      '<line x1="' + padL + '" y1="' + padT + '" x2="' + (W - padR) + '" y2="' + padT + '" stroke="rgba(255,255,255,0.06)"/>' +
+      '<line x1="' + padL + '" y1="' + (padT + plotH / 2) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH / 2) + '" stroke="rgba(255,255,255,0.06)"/>' +
+      '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (W - padR) + '" y2="' + (padT + plotH) + '" stroke="rgba(255,255,255,0.12)"/>' +
+      '<polygon points="' + pwrArea + '" fill="rgba(34,197,94,0.14)"/>' +
+      '<polyline fill="none" stroke="#22c55e" stroke-width="1.4" points="' + poly((p) => yPwr(p.pwr || 0)) + '"/>' +
+      (hasSurface ? '<polyline fill="none" stroke="#38bdf8" stroke-width="1.8" points="' + poly((p) => yPct(p.s || 0)) + '"/>' : '') +
+      (hasCore ? '<polyline fill="none" stroke="#f59e0b" stroke-width="1.8" points="' + poly((p) => yPct(p.c || 0)) + '"/>' : '') +
+      '<text x="4" y="' + (padT + 9) + '" fill="#94a3b8" font-size="9">100%</text>' +
+      '<text x="8" y="' + (padT + plotH / 2 + 3) + '" fill="#94a3b8" font-size="9">50%</text>' +
+      '<text x="14" y="' + (padT + plotH) + '" fill="#94a3b8" font-size="9">0%</text>' +
+      '<text x="' + (W - padR + 4) + '" y="' + (padT + 9) + '" fill="#4ade80" font-size="9">' + fmtNumCompact(maxPwr) + '/s</text>' +
+      '<text x="' + (W - padR + 4) + '" y="' + (padT + plotH) + '" fill="#94a3b8" font-size="9">0/s</text>' +
+      '<text x="' + padL + '" y="' + (H - 4) + '" fill="#94a3b8" font-size="9">0s</text>' +
+      '<text x="' + (padL + plotW / 2 - 12) + '" y="' + (H - 4) + '" fill="#94a3b8" font-size="9">' + fmtDurSec(maxT / 2) + '</text>' +
+      '<text x="' + (W - padR - 28) + '" y="' + (H - 4) + '" fill="#94a3b8" font-size="9">' + fmtDurSec(maxT) + '</text>' +
+    '</svg>';
+  }
+
+  function renderFieldReportDetail(fr) {
+    const box = $("fr-detail-panel");
+    if (!fr) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.classList.remove("hidden");
+
+    const isMining = fr.fieldType === "Mining";
+    box.style.borderColor = isMining ? "#0ea5e9" : "#f59e0b";
+    const sLbl = isMining ? "Surface Ore" : "Scrap";
+    const cLbl = isMining ? "Core" : "Structural";
+    const targetLbl = isMining ? "Asteroids" : "Wrecks";
+    const hasSurface = (fr.initialSurfaceHp || 0) > 0 || (fr.surfacePower || 0) > 0;
+    const hasCore = (fr.initialCoreHp || 0) > 0 || (fr.corePower || 0) > 0;
+
+    const typeBadge = '<span class="bk-badge" style="background:' + (isMining ? 'rgba(56,189,248,0.18);color:#7dd3fc;border-color:#38bdf8' : 'rgba(245,158,11,0.18);color:#fcd34d;border-color:#f59e0b') + '">' + esc(fr.fieldType.toUpperCase()) + '</span>';
+    const riftBadge = fr.isRift ? '<span class="bk-badge bk-badge-ic">RIFT</span>' : '';
+    const clearBadge = fr.isFullClear
+      ? '<span class="bk-badge" style="background:rgba(34,197,94,0.18);color:#4ade80;border-color:#22c55e">FULL CLEAR</span>'
+      : '<span class="bk-badge" style="background:rgba(148,163,184,0.15);color:#cbd5e1;border-color:#64748b">PARTIAL</span>';
+
+    // Fleet extraction tree
+    let memRows = "";
+    const members = fr.members || [];
+    for (let mi = 0; mi < members.length; mi++) {
+      const m = members[mi];
+      const ms = m.stats || {};
+      const mKey = fr.id + ":m:" + mi;
+      const expanded = frExpandedMembers.has(mKey);
+      const hasKids = (m.tools && m.tools.length) || (m.fighters && m.fighters.length) || (m.drones && m.drones.length);
+      const caret = hasKids ? (expanded ? "▼ " : "▶ ") : "· ";
+      const flag = m.isFlagship ? '<span class="bk-badge" style="background:rgba(34,197,94,0.18);color:#4ade80;border-color:#22c55e">FLAGSHIP</span>' : '';
+
+      memRows += '<tr class="bk-tree-row" data-frmkey="' + esc(mKey) + '">' +
+        '<td>' + caret + '<strong>' + esc(m.name) + '</strong>' + flag +
+          (m.shipClass && m.shipClass !== m.name ? ' <span class="muted" style="font-size:11px">(' + esc(m.shipClass) + ')</span>' : '') + '</td>' +
+        '<td class="mono"><span class="bk-share-bar"><span class="bk-share-fill" style="width:' + Math.min(100, ms.sharePct || 0).toFixed(1) + '%;background:' + (isMining ? '#38bdf8' : '#f59e0b') + '"></span></span>' + (ms.sharePct || 0).toFixed(1) + '%</td>' +
+        '<td class="mono"><strong>' + fmtNumCompact(ms.total) + '</strong></td>' +
+        '<td class="mono pos">' + fmtNumCompact(ms.rate) + '/s</td>' +
+        '<td class="mono" style="font-size:11px"><span style="color:#38bdf8">' + fmtNumCompact(ms.surface) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(ms.core) + '</span></td>' +
+        '<td class="mono">' + (ms.hits || 0).toLocaleString() + ' (' + (ms.critPct || 0).toFixed(0) + '% cr)</td>' +
+        '<td class="mono">' + (ms.cleared || 0) + '</td>' +
+      '</tr>';
+
+      if (expanded) {
+        for (const tl of (m.tools || [])) {
+          const ts = tl.stats || {};
+          const icon = tl.category === "skill" ? "⚡ " : (isMining ? "⛏ " : "🔧 ");
+          memRows += '<tr class="bk-child-row">' +
+            '<td style="padding-left:24px">' + icon + esc(tl.name) + (tl.rarity ? ' <span class="muted">[' + esc(tl.rarity) + (tl.itemLevel ? ' i' + tl.itemLevel : '') + ']</span>' : '') + '</td>' +
+            '<td class="mono">' + (ts.sharePct || 0).toFixed(1) + '%</td>' +
+            '<td class="mono">' + fmtNumCompact(ts.total) + '</td>' +
+            '<td class="mono">' + fmtNumCompact(ts.rate) + '/s</td>' +
+            '<td class="mono"><span style="color:#38bdf8">' + fmtNumCompact(ts.surface) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(ts.core) + '</span></td>' +
+            '<td class="mono">' + (ts.hits || 0).toLocaleString() + ' (' + (ts.critPct || 0).toFixed(0) + '% cr)</td>' +
+            '<td class="mono">—</td>' +
+          '</tr>';
+        }
+        for (let fi = 0; fi < (m.fighters || []).length; fi++) {
+          const f = m.fighters[fi];
+          const fs = f.stats || {};
+          const fKey = mKey + ":f:" + fi;
+          const fExp = frExpandedFighters.has(fKey);
+          memRows += '<tr class="bk-child-row bk-tree-row" data-frfkey="' + esc(fKey) + '">' +
+            '<td style="padding-left:24px">' + (fExp ? "▼ " : "▶ ") + '✈ Craft: <strong>' + esc(f.name) + '</strong> <span class="muted">(' + esc(f.shipClass) + ')</span></td>' +
+            '<td class="mono">' + (fs.sharePct || 0).toFixed(1) + '%</td>' +
+            '<td class="mono">' + fmtNumCompact(fs.total) + '</td>' +
+            '<td class="mono">' + fmtNumCompact(fs.rate) + '/s</td>' +
+            '<td class="mono"><span style="color:#38bdf8">' + fmtNumCompact(fs.surface) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(fs.core) + '</span></td>' +
+            '<td class="mono">' + (fs.hits || 0).toLocaleString() + ' (' + (fs.critPct || 0).toFixed(0) + '% cr)</td>' +
+            '<td class="mono">—</td>' +
+          '</tr>';
+          if (fExp) {
+            for (const ft of (f.tools || [])) {
+              const fts = ft.stats || {};
+              memRows += '<tr class="bk-grandchild-row">' +
+                '<td style="padding-left:44px">↳ ' + esc(ft.name) + '</td>' +
+                '<td class="mono">' + (fts.sharePct || 0).toFixed(1) + '%</td>' +
+                '<td class="mono">' + fmtNumCompact(fts.total) + '</td>' +
+                '<td class="mono">' + fmtNumCompact(fts.rate) + '/s</td>' +
+                '<td class="mono">' + fmtNumCompact(fts.surface) + ' / ' + fmtNumCompact(fts.core) + '</td>' +
+                '<td class="mono">' + (fts.hits || 0).toLocaleString() + '</td>' +
+                '<td class="mono">—</td>' +
+              '</tr>';
+            }
+          }
+        }
+        for (const d of (m.drones || [])) {
+          const ds = d.stats || {};
+          memRows += '<tr class="bk-child-row">' +
+            '<td style="padding-left:24px">⬡ Drone: ' + esc(d.name) + '</td>' +
+            '<td class="mono">' + (ds.sharePct || 0).toFixed(1) + '%</td>' +
+            '<td class="mono">' + fmtNumCompact(ds.total) + '</td>' +
+            '<td class="mono">' + fmtNumCompact(ds.rate) + '/s</td>' +
+            '<td class="mono"><span style="color:#38bdf8">' + fmtNumCompact(ds.surface) + '</span> / <span style="color:#f59e0b">' + fmtNumCompact(ds.core) + '</span></td>' +
+            '<td class="mono">' + (ds.hits || 0).toLocaleString() + ' (' + (ds.critPct || 0).toFixed(0) + '% cr)</td>' +
+            '<td class="mono">—</td>' +
+          '</tr>';
+        }
+      }
+    }
+
+    const memTable = memRows
+      ? '<table class="data-table"><thead><tr><th>Ship / Tool (click to expand)</th><th>Share</th><th>Extraction Power</th><th>Rate</th><th>' + sLbl + ' / ' + cLbl + '</th><th>Hits / Crits</th><th>Cleared</th></tr></thead><tbody>' + memRows + '</tbody></table>'
+      : '<div class="muted" style="font-size:11px">No extraction hits recorded.</div>';
+
+    // Yields table
+    const yRows = (fr.yields || []).map((y) => {
+      const asps = (y.aspects || []).map((a) =>
+        '<span class="bk-badge bk-badge-ic" style="margin-left:5px;font-weight:600" title="' + esc(a.description || a.name) + '">✦ ' + esc(a.name) + '</span>'
+      ).join("");
+      return '<tr><td><strong>' + esc(y.name) + '</strong>' +
+        (y.itemLevel > 0 ? ' <span class="muted">i' + y.itemLevel + '</span>' : '') +
+        (y.rarity && y.rarity !== "Standard" ? ' <span class="muted">[' + esc(y.rarity) + ']</span>' : '') +
+        asps + '</td>' +
+        '<td class="mono">' + (y.amount || 0).toLocaleString() + '</td>' +
+        '<td class="mono muted">' + (y.volumeM3 > 0 ? y.volumeM3.toFixed(1) + ' m³' : '—') + '</td>' +
+        '<td class="mono pos">' + (y.estValue > 0 ? fmtNumCompact(y.estValue) + ' cr' : '—') + '</td></tr>';
+    }).join("");
+    const yieldsTable = yRows
+      ? '<table class="data-table"><thead><tr><th>Extracted Material / Item</th><th>Qty</th><th>Volume</th><th>Est. Value</th></tr></thead><tbody>' + yRows + '</tbody></table>'
+      : '<div class="muted" style="font-size:11px">No loot extracted.</div>';
+
+    box.innerHTML =
+      '<div class="zk-killmail-hdr">' +
+        '<div>' +
+          '<span class="mono" style="font-weight:700;color:' + (isMining ? '#38bdf8' : '#f59e0b') + '">FIELD REPORT</span> &nbsp; ' +
+          '<strong style="font-size:16px">' + esc(fr.poiName || fr.fieldType) + '</strong>' + typeBadge + riftBadge + clearBadge +
+          '<div class="muted" style="font-size:11px;margin-top:2px">' +
+            esc(fr.systemName || "—") + ' · Lv ' + esc(fr.level) + (fr.faction ? ' · ' + esc(fr.faction) : '') +
+            ' · ' + esc(fmtKillTime(fr.timestamp)) +
+          '</div>' +
+        '</div>' +
+        '<button class="btn" type="button" id="btn-close-field-rep">Close</button>' +
+      '</div>' +
+
+      '<div class="bk-kpi-grid">' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Active Work Time</div><div class="bk-kpi-val">' + fmtDurSec(fr.activeWorkSec) + '</div>' +
+          '<div class="bk-kpi-sub">Total: ' + fmtDurSec(fr.totalElapsedSec) + (fr.trips > 1 ? ' · ' + fr.trips + ' trips (Away ' + fmtDurSec(fr.awaySec) + ')' : '') + '</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">' + targetLbl + ' Cleared</div><div class="bk-kpi-val">' + (fr.targetsCleared || 0) + ' / ' + (fr.initialTargets || 0) + '</div>' +
+          '<div class="bk-kpi-sub">' + sLbl + ' left: ' + (fr.surfaceRemainingPct || 0).toFixed(0) + '% · ' + cLbl + ' left: ' + (fr.coreRemainingPct || 0).toFixed(0) + '%</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Volume Extracted</div><div class="bk-kpi-val">' + (fr.totalVolumeM3 || 0).toFixed(1) + ' m³</div>' +
+          '<div class="bk-kpi-sub pos">' + (fr.m3PerMin || 0).toFixed(1) + ' m³/min</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Items Extracted</div><div class="bk-kpi-val">' + (fr.totalItems || 0).toLocaleString() + '</div>' +
+          '<div class="bk-kpi-sub">' + (fr.itemsPerMin || 0).toFixed(1) + ' items/min</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Est. Yield Value</div><div class="bk-kpi-val pos">' + fmtNumCompact(fr.totalEstValue) + ' cr</div>' +
+          '<div class="bk-kpi-sub">' + (fr.totalCreditsLooted > 0 ? 'Direct Credits: ' + fmtNumCompact(fr.totalCreditsLooted) + ' cr' : 'Materials + Drops') + '</div></div>' +
+        '<div class="bk-kpi"><div class="bk-kpi-lbl">Extraction Power</div><div class="bk-kpi-val">' + fmtNumCompact(fr.totalPower) + '</div>' +
+          '<div class="bk-kpi-sub">Avg ' + fmtNumCompact(fr.powerPerSec) + '/s · Peak ' + fmtNumCompact(fr.peakPowerPerSec) + '/s</div></div>' +
+      '</div>' +
+
+      '<div class="bk-section-title"><span>Field Depletion &amp; Extraction Timeline</span><span class="mono">' + (fr.timeline ? fr.timeline.length : 0) + 's sampled</span></div>' +
+      '<div class="bk-chart-wrap">' +
+        '<div class="bk-chart-legend">' +
+          (hasSurface ? '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#38bdf8"></span>' + sLbl + ' %</span>' : '') +
+          (hasCore ? '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#f59e0b"></span>' + cLbl + ' %</span>' : '') +
+          '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#22c55e"></span>Extraction Power/s</span>' +
+          ((fr.timeline || []).some((p) => p.away) ? '<span class="bk-leg-item"><span class="bk-leg-sw" style="background:#94a3b8"></span>Cargo Dump / Away</span>' : '') +
+        '</div>' +
+        buildFieldTimelineSvg(fr.timeline, hasSurface, hasCore) +
+      '</div>' +
+
+      '<div class="bk-section-title"><span>Fleet Member &amp; Tool Contribution</span></div>' +
+      memTable +
+
+      '<div class="bk-section-title"><span>Extracted Yields &amp; Drops (' + (fr.yields ? fr.yields.length : 0) + ')</span></div>' +
+      yieldsTable;
+
+    const closeBtn = $("btn-close-field-rep");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        selectedFieldReportId = null;
+        renderFieldReportDetail(null);
+      });
+    }
+    box.querySelectorAll("tr[data-frmkey]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        const k = tr.getAttribute("data-frmkey");
+        if (frExpandedMembers.has(k)) frExpandedMembers.delete(k);
+        else frExpandedMembers.add(k);
+        renderFieldReportDetail(fr);
+      });
+    });
+    box.querySelectorAll("tr[data-frfkey]").forEach((tr) => {
+      tr.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const k = tr.getAttribute("data-frfkey");
+        if (frExpandedFighters.has(k)) frExpandedFighters.delete(k);
+        else frExpandedFighters.add(k);
+        renderFieldReportDetail(fr);
+      });
+    });
+  }
+
+  async function fetchFieldReports() {
+    try {
+      const resp = await fetch("/api/field-reports");
+      if (!resp.ok) return;
+      const data = await resp.json();
+      renderFieldReports(data);
+    } catch { }
+  }
+
   async function fetchKills() {
     try {
       const resp = await fetch("/api/kills");
@@ -7725,11 +8208,13 @@
   fetchHistory();
   fetchKills();
   fetchBossKills();
+  fetchFieldReports();
   fetchEnhancedStatus(false);
   connectSSE();
   historyTimer = setInterval(fetchHistory, 30000);
   setInterval(fetchKills, 3000);
   setInterval(fetchBossKills, 2000);
+  setInterval(fetchFieldReports, 2000);
 })();
 </script>
 </body>
