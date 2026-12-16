@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Behaviour.Item;
+using Behaviour.Item.Builder;
+using Behaviour.Item.Usable;
 using LightJson;
 using LightJson.Serialization;
 using Source.Galaxy;
@@ -58,6 +60,8 @@ namespace EchoEnhanced.GlobalDepots
 
     public sealed class GlobalDepotsEngine
     {
+        public const string GroupBossTraps = "BossTraps";
+
         private const int MaxRecentEvents = 100;
         private const float TickIntervalSeconds = 5f;
 
@@ -383,6 +387,12 @@ namespace EchoEnhanced.GlobalDepots
                     { "description", TranslateIfNeeded(g.GetDescription(), string.Empty) }
                 });
             }
+            groupsArr.Add(new JsonObject
+            {
+                { "id", GroupBossTraps },
+                { "name", "Boss Traps" },
+                { "description", "Crafted Signal Traps, Boss Cores, and Signal Fragments" }
+            });
 
             try
             {
@@ -424,7 +434,7 @@ namespace EchoEnhanced.GlobalDepots
                         float used = st.materialStorage != null ? st.materialStorage.spaceUsed : 0f;
                         float cap = st.materialStorage != null ? st.materialStorage.capacity : 0f;
                         int itemStacks = st.materialStorage?.items != null
-                            ? st.materialStorage.items.Count(i => i != null && i.item != null && i.count > 0 && CargoRunEntry.CanShip(i.item))
+                            ? st.materialStorage.items.Count(i => i != null && i.item != null && i.count > 0 && CanShipInGlobalDepot(i.item))
                             : 0;
 
                         string outpostType = string.Empty;
@@ -674,11 +684,24 @@ namespace EchoEnhanced.GlobalDepots
                     incomingM3ToDest += existing.activeRun.totalM3;
                     if (existing.activeRun.entries != null)
                     {
+                        string activeSrcGuid = existing.source != null ? existing.source.guid : null;
                         foreach (var e in existing.activeRun.entries)
                         {
-                            if (e?.item == null || string.IsNullOrEmpty(e.item.identifier)) continue;
-                            incomingCountByItem.TryGetValue(e.item.identifier, out int prev);
-                            incomingCountByItem[e.item.identifier] = prev + e.amount;
+                            if (e?.item == null) continue;
+                            string key = GetItemMatchKey(e.item);
+                            if (string.IsNullOrEmpty(key)) continue;
+                            incomingCountByItem.TryGetValue(key, out int prev);
+                            incomingCountByItem[key] = prev + e.amount;
+
+                            if (!string.IsNullOrEmpty(activeSrcGuid))
+                            {
+                                if (!activeSourceItems.TryGetValue(activeSrcGuid, out var set))
+                                {
+                                    set = new HashSet<string>(StringComparer.Ordinal);
+                                    activeSourceItems[activeSrcGuid] = set;
+                                }
+                                set.Add(key);
+                            }
                         }
                     }
                 }
@@ -761,16 +784,18 @@ namespace EchoEnhanced.GlobalDepots
                     foreach (var entry in src.materialStorage.items)
                     {
                         if (entry?.item == null || entry.count <= 0) continue;
-                        if (!MaterialSelection.Covers(entry.item, rule.ItemIds, parsedGroups, rule.ExcludedItemIds, parsedExcludedGroups))
+                        if (!CoversItem(entry.item, rule, parsedGroups, parsedExcludedGroups))
                         {
                             continue;
                         }
 
                         rawMatchingCount += entry.count;
+                        string itemKey = GetItemMatchKey(entry.item);
 
                         // Dedup check against existing active route from same src -> dst
                         if (activeSourceCoversAll.Contains(src.guid)) continue;
-                        if (activeSourceItems.TryGetValue(src.guid, out var coveredIds) && coveredIds.Contains(entry.item.identifier))
+                        if (activeSourceItems.TryGetValue(src.guid, out var coveredIds)
+                            && (coveredIds.Contains(itemKey) || (!string.IsNullOrEmpty(entry.item.identifier) && coveredIds.Contains(entry.item.identifier))))
                         {
                             continue;
                         }
@@ -789,7 +814,7 @@ namespace EchoEnhanced.GlobalDepots
                         if (rule.DestTargetCap > 0)
                         {
                             int atDest = dst.materialStorage.GetCount(entry.item);
-                            incomingCountByItem.TryGetValue(entry.item.identifier, out int inc);
+                            incomingCountByItem.TryGetValue(itemKey, out int inc);
                             int need = rule.DestTargetCap - (atDest + inc);
                             if (need <= 0) continue;
                             avail = Math.Min(avail, need);
@@ -877,21 +902,13 @@ namespace EchoEnhanced.GlobalDepots
                     continue;
                 }
 
-                // Estimate fee & transit time via scratch CargoRoute
+                // Estimate fee & transit time via scratch CargoRoute (works for both standard and stateful items)
                 var scratch = CargoRoute.Create(new PlayerRoutes(), src, dst, jumps);
                 scratch.isFastTransit = rule.FastTransit;
-                foreach (var p in packed)
-                {
-                    scratch.rules.Add(new CargoRouteRule(
-                        CargoKind.Material,
-                        new List<string> { p.Item.identifier },
-                        RuleMode.FixedAmount,
-                        p.Qty));
-                }
 
-                float estFeeFloat = scratch.PreviewFee();
+                float estFeeFloat = scratch.PreviewTripFee(packedM3);
                 long estFee = (long)Math.Ceiling(estFeeFloat);
-                int estTransitSec = (int)Math.Round(scratch.PreviewTransitTime());
+                int estTransitSec = (int)Math.Round(scratch.PreviewTripTime(packedM3));
 
                 if (rule.MaxFeePerRoute > 0f && estFeeFloat > rule.MaxFeePerRoute)
                 {
@@ -908,20 +925,47 @@ namespace EchoEnhanced.GlobalDepots
                 // Commit dispatch (live or dry-run)
                 if (!dryRun)
                 {
-                    CargoRoute route = gp.routes.AddRoute(src, dst, jumps);
-                    route.rules.Clear();
-                    foreach (var p in packed)
+                    bool hasStatefulItem = packed.Any(p => !CargoRunEntry.CanShip(p.Item));
+                    if (hasStatefulItem)
                     {
-                        route.rules.Add(new CargoRouteRule(
-                            CargoKind.Material,
-                            new List<string> { p.Item.identifier },
-                            RuleMode.FixedAmount,
-                            p.Qty));
+                        if (!gp.CanAfford(estFeeFloat))
+                        {
+                            skippedArr.Add(BuildSkipJson(src, jumps, packedCount, packedM3, $"Insufficient credits for fee (${estFee:N0})"));
+                            continue;
+                        }
+
+                        gp.RemoveCredits(estFeeFloat, "TradeGoods");
+                        CargoRoute route = gp.routes.AddRoute(src, dst, jumps);
+                        route.rules.Clear();
+                        route.isFastTransit = rule.FastTransit;
+                        route.isRepeating = false;
+                        route.keepWhenDone = false;
+                        route.Rename(BuildRouteName(rule.Name));
+
+                        var manifest = new List<CargoRunEntry>(packed.Count);
+                        foreach (var p in packed)
+                        {
+                            manifest.Add(new CargoRunEntry(p.Item, p.Qty));
+                        }
+                        route.DispatchNow(manifest);
                     }
-                    route.isFastTransit = rule.FastTransit;
-                    route.isRepeating = false;
-                    route.keepWhenDone = false;
-                    route.Rename(BuildRouteName(rule.Name));
+                    else
+                    {
+                        CargoRoute route = gp.routes.AddRoute(src, dst, jumps);
+                        route.rules.Clear();
+                        foreach (var p in packed)
+                        {
+                            route.rules.Add(new CargoRouteRule(
+                                CargoKind.Material,
+                                new List<string> { p.Item.identifier },
+                                RuleMode.FixedAmount,
+                                p.Qty));
+                        }
+                        route.isFastTransit = rule.FastTransit;
+                        route.isRepeating = false;
+                        route.keepWhenDone = false;
+                        route.Rename(BuildRouteName(rule.Name));
+                    }
                 }
 
                 // Deduct budgets for subsequent sources in this sweep
@@ -932,8 +976,9 @@ namespace EchoEnhanced.GlobalDepots
                 }
                 foreach (var p in packed)
                 {
-                    incomingCountByItem.TryGetValue(p.Item.identifier, out int prev);
-                    incomingCountByItem[p.Item.identifier] = prev + p.Qty;
+                    string key = GetItemMatchKey(p.Item);
+                    incomingCountByItem.TryGetValue(key, out int prev);
+                    incomingCountByItem[key] = prev + p.Qty;
                 }
 
                 dispatchedRoutes++;
@@ -1283,11 +1328,96 @@ namespace EchoEnhanced.GlobalDepots
 
         private static string ResolveMaterialGroupName(InventoryItemType item)
         {
+            if (IsBossTrapGroupItem(item)) return GroupBossTraps;
             foreach (var g in CargoMaterialGroupExtensions.All)
             {
                 if (g.Contains(item)) return g.ToString();
             }
             return "Other";
+        }
+
+        internal static bool IsSignalTrapItem(InventoryItemType item)
+        {
+            if (item == null) return false;
+            return item.GetComponent<SignalTrapItem>() != null
+                || item.itemBuilder is SignalTrapBuilder
+                || item.TryGetState<SignalTrapState>(out _);
+        }
+
+        internal static bool IsBossTrapGroupItem(InventoryItemType item)
+        {
+            if (item == null || item.missionItem) return false;
+            return IsSignalTrapItem(item)
+                || item.itemCategory == ItemCategory.BossSignal
+                || item.itemCategory == ItemCategory.SignalFragment
+                || item.GetComponent<BossCore>() != null;
+        }
+
+        internal static bool CanShipInGlobalDepot(InventoryItemType item)
+        {
+            if (item == null || item.missionItem) return false;
+            return CargoRunEntry.CanShip(item) || IsSignalTrapItem(item);
+        }
+
+        private static string GetItemMatchKey(InventoryItemType item)
+        {
+            if (item == null) return string.Empty;
+            if (item.TryGetState<SignalTrapState>(out var st))
+            {
+                return $"{item.identifier}|{st.bossId}|{st.levelOffset}";
+            }
+            return item.identifier ?? string.Empty;
+        }
+
+        private static bool CoversItem(
+            InventoryItemType item,
+            GlobalDepotRule rule,
+            List<CargoMaterialGroup> parsedGroups,
+            List<CargoMaterialGroup> parsedExcludedGroups)
+        {
+            if (!CanShipInGlobalDepot(item)) return false;
+
+            bool hasBossTrapsGroup = ContainsIgnoreCase(rule.Groups, GroupBossTraps);
+            bool excludesBossTrapsGroup = ContainsIgnoreCase(rule.ExcludedGroups, GroupBossTraps);
+
+            if (MatchesItemIdList(item, rule.ItemIds))
+            {
+                return true;
+            }
+
+            if (MatchesItemIdList(item, rule.ExcludedItemIds)) return false;
+            if (excludesBossTrapsGroup && IsBossTrapGroupItem(item)) return false;
+            if (MaterialSelection.InAnyGroup(parsedExcludedGroups, item)) return false;
+
+            bool hasAnyFilter = (rule.ItemIds != null && rule.ItemIds.Count > 0)
+                || parsedGroups.Count > 0
+                || hasBossTrapsGroup;
+
+            if (hasAnyFilter)
+            {
+                if (hasBossTrapsGroup && IsBossTrapGroupItem(item)) return true;
+                return MaterialSelection.InAnyGroup(parsedGroups, item);
+            }
+
+            return true;
+        }
+
+        private static bool MatchesItemIdList(InventoryItemType item, List<string> ids)
+        {
+            if (item == null || ids == null || ids.Count == 0) return false;
+            if (!string.IsNullOrEmpty(item.identifier) && ids.Contains(item.identifier)) return true;
+            if (item.itemBuilder != null && !string.IsNullOrEmpty(item.itemBuilder.name) && ids.Contains(item.itemBuilder.name)) return true;
+            return false;
+        }
+
+        private static bool ContainsIgnoreCase(List<string> list, string target)
+        {
+            if (list == null || list.Count == 0) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i], target, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         private static string TranslateIfNeeded(string text, string fallback)

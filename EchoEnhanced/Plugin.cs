@@ -79,6 +79,7 @@ namespace EchoEnhanced
             CrossSystemAutopilotPatches.Apply(_harmony);
             ExplorationPatches.Apply(_harmony);
             AspectExtractionPatches.Apply(_harmony);
+            GlobalDepotsPatches.Apply(_harmony);
 
             RegisterEchoMonitorRoutes();
 
