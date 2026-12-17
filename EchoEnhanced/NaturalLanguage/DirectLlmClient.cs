@@ -204,11 +204,15 @@ namespace EchoEnhanced.NaturalLanguage
                 string endpoint = obj["endpoint"].IsString ? obj["endpoint"].AsString.Trim() : existingEndpoint;
                 string model = obj["model"].IsString ? obj["model"].AsString.Trim() : existingModel;
                 bool clearApiKey = obj["clearApiKey"].IsBoolean && obj["clearApiKey"].AsBoolean;
-                string apiKey = clearApiKey
+                bool hasNewApiKey = obj["apiKey"].IsString && !string.IsNullOrWhiteSpace(obj["apiKey"].AsString);
+
+                // Never carry a saved key over to a different host: it would be sent as a Bearer
+                // token to whatever endpoint the request names. A new key must be supplied explicitly.
+                bool endpointChanged = !IsSameOrigin(endpoint, existingEndpoint);
+
+                string apiKey = clearApiKey || (endpointChanged && !hasNewApiKey)
                     ? string.Empty
-                    : (obj["apiKey"].IsString && !string.IsNullOrWhiteSpace(obj["apiKey"].AsString)
-                        ? obj["apiKey"].AsString.Trim()
-                        : existingKey);
+                    : (hasNewApiKey ? obj["apiKey"].AsString.Trim() : existingKey);
 
                 var toSave = new JsonObject
                 {
@@ -229,6 +233,16 @@ namespace EchoEnhanced.NaturalLanguage
             {
                 return new JsonObject { { "ok", false }, { "error", ex.Message } }.ToString();
             }
+        }
+
+        private static bool IsSameOrigin(string a, string b)
+        {
+            if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+            if (!Uri.TryCreate(a, UriKind.Absolute, out Uri ua)) return false;
+            if (!Uri.TryCreate(b, UriKind.Absolute, out Uri ub)) return false;
+            return string.Equals(ua.Scheme, ub.Scheme, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ua.Host, ub.Host, StringComparison.OrdinalIgnoreCase)
+                && ua.Port == ub.Port;
         }
 
         private static string Truncate(string s, int max)

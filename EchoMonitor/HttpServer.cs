@@ -305,6 +305,15 @@ namespace EchoMonitor
                 }
                 else if (req.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase))
                 {
+                    // Browsers attach Origin to cross-site POSTs. Reject any POST whose Origin is not
+                    // this server, so a page on another site cannot drive warp, abandon, or config routes.
+                    // Requests without Origin (the Discord bot, curl, scripts) are unaffected.
+                    if (!IsSameOriginPost(req))
+                    {
+                        WriteJson(resp, 403, "{\"error\":\"Cross-origin request rejected\"}");
+                        return;
+                    }
+
                     if (path.Equals("/api/session/reset", StringComparison.OrdinalIgnoreCase))
                     {
                         WriteJson(resp, 200, _resetSessionJson());
@@ -470,6 +479,19 @@ namespace EchoMonitor
                 return true;
 
             return false;
+        }
+
+        private static bool IsSameOriginPost(HttpListenerRequest req)
+        {
+            string origin = req.Headers["Origin"];
+            if (string.IsNullOrEmpty(origin)) return true; // not a browser cross-site request
+
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri originUri)) return false; // includes "null"
+            Uri requestUri = req.Url;
+            if (requestUri == null) return false;
+
+            return string.Equals(originUri.Host, requestUri.Host, StringComparison.OrdinalIgnoreCase)
+                && originUri.Port == requestUri.Port;
         }
 
         private static void WriteJson(HttpListenerResponse resp, int statusCode, string json)
