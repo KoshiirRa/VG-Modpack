@@ -184,7 +184,7 @@ See [ROADMAP.md](ROADMAP.md) for completed milestones and planned features acros
 
 ## AI / LLM Disclosure
 
-`EchoMonitor`, `EchoMonitorBot`, and the accompanying modding skills under `.agents/skills/` were developed with AI assistance (**Google Antigravity / Gemini**) and verified directly against Vanguard Galaxy's `Assembly-CSharp.dll` and live in-game testing.
+This modpack (`EchoMonitor`, `EchoMonitorBot`, `EchoEnhanced`, `CustomOutposts`, `OutpostLeasing`, `CustomEquipment`, `FleetSkills`) and the accompanying modding skills under `.agents/skills/` were developed with AI assistance (**Google Antigravity / Gemini**, **Claude**, and **ChatGPT**) and verified directly against Vanguard Galaxy's `Assembly-CSharp.dll` and live in-game testing.
 
 ## Disclaimer
 

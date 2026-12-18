@@ -344,6 +344,7 @@ namespace EchoEnhanced.DroneLoadouts
                             && (droneBay.shouldDeploy || droneBay.deploying || droneBay.drones.Any(d => d != null && d.isDeployed));
 
                         droneBay?.RebuildDroneLoadout();
+                        liveShip.RefreshIndustrialCapabilities();
                         liveShip.InvalidatePreferredGameplayTypeCache();
 
                         if (shouldStayDeployed && droneBay != null)

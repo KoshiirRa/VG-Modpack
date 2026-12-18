@@ -48,7 +48,6 @@ namespace OutpostLeasing.Patches
         private static readonly MethodInfo EmpireTabOpenSearchMatchesMethod = AccessTools.Method(typeof(EmpireSystemsTab), "OpenSearchMatches");
         private static readonly FieldInfo EmpireTabFocusedBlockField = AccessTools.Field(typeof(EmpireSystemsTab), "focusedBlock");
 
-        private static readonly FieldInfo StationRowStationField = AccessTools.Field(typeof(EmpireStationRow), "station");
         private static readonly FieldInfo StationRowDetailLabelField = AccessTools.Field(typeof(EmpireStationRow), "detailLabel");
         private static readonly MethodInfo StationRowSetStatusMethod = AccessTools.Method(typeof(EmpireStationRow), "SetStatus");
 
@@ -410,7 +409,7 @@ namespace OutpostLeasing.Patches
         {
             try
             {
-                var st = StationRowStationField?.GetValue(__instance) as PlayerStation;
+                var st = __instance.station;
                 if (st == null || !LeaseManager.IsLeasedStation(st)) return;
 
                 var detailLabel = StationRowDetailLabelField?.GetValue(__instance) as TMP_Text;
