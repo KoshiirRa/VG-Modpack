@@ -55,6 +55,16 @@ namespace EchoMonitor
         private EmpireActivityDelta _empireActivity = new EmpireActivityDelta();
         private DateTime _lastHistoryWriteUtc = DateTime.MinValue;
 
+        // The game clock (GamePlayer.elapsedTime) only advances inside GameplayManager.Update with
+        // Time.deltaTime, so it stands still while the game is paused (dialogues, popups, Steam
+        // overlay: Time.timeScale = 0) and during system-to-system world transfers. The session
+        // duration adds the real time spent in those stretches so it keeps advancing. Kept in
+        // memory only and cleared whenever the session changes.
+        private const double MaxStallTickHours = 60.0 / 3600.0;
+        private double _stalledHours;
+        private DateTime _lastDurationTickUtc = DateTime.MinValue;
+        private double _lastDurationTickElapsedHours;
+
         public SessionManager(string configRootPath)
         {
             _rootDir = Path.Combine(configRootPath, "EchoMonitor");
@@ -87,6 +97,11 @@ namespace EchoMonitor
         {
             if (telemetry == null || !telemetry.InGame || telemetry.Snapshot == null)
             {
+                lock (_lock)
+                {
+                    // Time in the main menu or a loading screen is not session time.
+                    _lastDurationTickUtc = DateTime.MinValue;
+                }
                 return JsonUtil.SerializeStateResponse(false, string.Empty, string.Empty, 0.0, null, null, null, null, null, null, null, null, null, null, null);
             }
 
@@ -98,6 +113,7 @@ namespace EchoMonitor
 
                 var deltas = ComputeDeltas(_baseline, telemetry.Snapshot, out double durationHours);
                 PopulateEmpireMetricsLocked(telemetry.Empire, _baseline, telemetry.Snapshot, durationHours);
+                double sessionDurationHours = ComputeSessionDurationLocked(telemetry.Snapshot, durationHours);
 
                 // Populate officer level deltas against session baseline
                 if (telemetry.Crew?.Officers != null)
@@ -128,7 +144,7 @@ namespace EchoMonitor
                     true,
                     _activeSaveId,
                     _baseline.Timestamp,
-                    durationHours,
+                    sessionDurationHours,
                     telemetry.Echo,
                     telemetry.Crew,
                     telemetry.DroneBay,
@@ -141,6 +157,40 @@ namespace EchoMonitor
                     _baseline,
                     deltas);
             }
+        }
+
+        /// <summary>
+        /// Session duration shown to the user: game-clock time since the baseline plus the real time
+        /// the game clock stood still (paused or mid world transfer) while the session was live.
+        /// Per-hour rates keep using the game-clock duration alone.
+        /// </summary>
+        private double ComputeSessionDurationLocked(PlayerSnapshot current, double durationHours)
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            if (_lastDurationTickUtc != DateTime.MinValue)
+            {
+                double realHours = (nowUtc - _lastDurationTickUtc).TotalHours;
+                bool gameClockStopped = Math.Abs(current.ElapsedHours - _lastDurationTickElapsedHours) < 1e-9;
+                // Ticks arrive about once a second. A much longer gap means the process was
+                // suspended (e.g. the PC slept), which is not session time.
+                if (gameClockStopped && realHours > 0.0 && realHours <= MaxStallTickHours)
+                {
+                    _stalledHours += realHours;
+                }
+            }
+            _lastDurationTickUtc = nowUtc;
+            _lastDurationTickElapsedHours = current.ElapsedHours;
+
+            // ComputeDeltas falls back to wall-clock time since the baseline before the game clock
+            // has moved; that already covers any stall, so do not add it twice.
+            bool usedWallClockFallback = Math.Max(0.0, current.ElapsedHours - _baseline.ElapsedHours) <= 0.0001;
+            return usedWallClockFallback ? durationHours : durationHours + _stalledHours;
+        }
+
+        private void ResetSessionDurationLocked()
+        {
+            _stalledHours = 0.0;
+            _lastDurationTickUtc = DateTime.MinValue;
         }
 
         public void RecordEmpireRefined(string itemName, int amount)
@@ -409,6 +459,7 @@ namespace EchoMonitor
 
                 _activeSaveId = SanitizeSaveId(current.SaveId);
                 _baseline = current;
+                ResetSessionDurationLocked();
                 _history.Clear();
                 _backlogSamples.Clear();
                 _missionLog.Clear();
@@ -448,6 +499,7 @@ namespace EchoMonitor
             _history.Clear();
             _missionLog.Clear();
             _baseline = null;
+            ResetSessionDurationLocked();
             _lastHistoryWriteUtc = DateTime.MinValue;
 
             string saveDir = GetSaveDir(saveId);
