@@ -47,6 +47,7 @@ namespace EchoEnhanced.AutoBuy
         private readonly string _rulesPath;
         private readonly object _lock = new object();
         private readonly List<AutoBuyEvent> _recentEvents = new List<AutoBuyEvent>();
+        private readonly HashSet<string> _warnedBlueprintCheckFailures = new HashSet<string>();
         private List<AutoBuyRule> _rules = new List<AutoBuyRule>();
         private DateTime _lastWriteUtc = DateTime.MinValue;
         private int _sessionBoughtCount;
@@ -219,7 +220,7 @@ namespace EchoEnhanced.AutoBuy
             }
         }
 
-        public static bool IsBlueprintAlreadyKnown(GamePlayer gp, InventoryItemType item)
+        private bool? IsBlueprintAlreadyKnown(GamePlayer gp, InventoryItemType item)
         {
             if (gp == null || item == null || item.itemCategory != ItemCategory.Blueprint) return false;
 
@@ -244,7 +245,14 @@ namespace EchoEnhanced.AutoBuy
             }
             catch (Exception ex)
             {
-                Plugin.Log?.LogDebug($"[AutoBuy] Blueprint check error for {item.identifier}: {ex.Message}");
+                string itemId = item.identifier;
+                bool firstFailure;
+                lock (_lock) { firstFailure = _warnedBlueprintCheckFailures.Add(itemId); }
+                if (firstFailure)
+                {
+                    Plugin.Log?.LogWarning($"[AutoBuy] Skipping {itemId}: blueprint ownership check failed. {ex}");
+                }
+                return null;
             }
 
             return false;
@@ -311,7 +319,7 @@ namespace EchoEnhanced.AutoBuy
                 if (!CanPurchaseStoreEntry(gp, station, entry, minReserve)) continue;
 
                 var snap = ModuleInspector.Inspect(entry.item);
-                bool knownBp = IsBlueprintAlreadyKnown(gp, entry.item);
+                if (IsBlueprintAlreadyKnown(gp, entry.item) is not bool knownBp) continue;
                 long unitCost = entry.cost;
 
                 for (int r = 0; r < rules.Count; r++)
@@ -453,7 +461,7 @@ namespace EchoEnhanced.AutoBuy
                     if (entry.costItem != null || entry.cost <= 0L) continue;
 
                     var snap = ModuleInspector.Inspect(entry.item);
-                    bool knownBp = IsBlueprintAlreadyKnown(gp, entry.item);
+                    if (IsBlueprintAlreadyKnown(gp, entry.item) is not bool knownBp) continue;
                     if (!rule.Matches(snap, entry.cost, knownBp)) continue;
 
                     int qty = (rule.BuyFullStack && snap.Category != ItemCategory.Blueprint) ? entry.count : 1;

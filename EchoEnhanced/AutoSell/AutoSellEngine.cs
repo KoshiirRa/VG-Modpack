@@ -61,6 +61,7 @@ namespace EchoEnhanced.AutoSell
         private readonly object _lock = new object();
         private readonly List<AutoSellEvent> _recentEvents = new List<AutoSellEvent>();
         private readonly Queue<PendingCandidate> _pending = new Queue<PendingCandidate>();
+        private readonly HashSet<string> _warnedMissionCheckFailures = new HashSet<string>();
         private List<AutoFavoriteRule> _rules = new List<AutoFavoriteRule>();
         private DateTime _lastWriteUtc = DateTime.MinValue;
         private int _sessionSoldCount;
@@ -416,12 +417,22 @@ namespace EchoEnhanced.AutoSell
             // Safety guard 4: Protect mission-required items
             var gp = GamePlayer.current;
             if (gp == null) return false;
-            int missionReq = 0;
+            int missionReq;
             try
             {
                 missionReq = gp.RequiredItemCountForMissions(entry.item);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                string itemId = entry.item.identifier;
+                bool firstFailure;
+                lock (_lock) { firstFailure = _warnedMissionCheckFailures.Add(itemId); }
+                if (firstFailure)
+                {
+                    Plugin.Log?.LogWarning($"[AutoSell] Skipping {itemId}: mission requirement check failed. {ex}");
+                }
+                return false;
+            }
 
             int sellableCount = entry.count - missionReq;
             if (sellableCount <= 0) return false;
