@@ -1,9 +1,10 @@
 using Behaviour.UI;
 using BepInEx;
+using System;
 
 namespace MainMenuMods
 {
-    [BepInPlugin("com.koshiirra.vanguardgalaxy.mainmenumods", "Main Menu Mods", "0.1.0")]
+    [BepInPlugin(ModStore.ManagerGuid, "VG Mod Manager", "0.2.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private StartupCapture _capture;
@@ -35,7 +36,9 @@ namespace MainMenuMods
                 return;
             }
 
-            _panel ??= ModsPanel.Create(menu, _report);
+            _panel ??= ModsPanel.Create(menu, _report, ModStore.ForBepInEx(),
+                AppDomain.CurrentDomain.GetData(ModStore.ReadyKey) is true,
+                message => Logger.LogWarning(message));
             _panel?.UpdateLayout(!AlertPopup.IsOpen);
         }
 

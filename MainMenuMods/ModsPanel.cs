@@ -9,7 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace MainMenuMods
 {
-    internal sealed class ModsPanel : IDisposable
+    internal sealed partial class ModsPanel : IDisposable
     {
         private const float TabWidth = 94f;
         private const float TabHeight = 40f;
@@ -41,7 +41,7 @@ namespace MainMenuMods
         private bool _open;
         private bool _seedFocus = true;
 
-        public static ModsPanel Create(MainMenuUI menu, StartupReport report)
+        public static ModsPanel Create(MainMenuUI menu, StartupReport report, ModStore store, bool canManage, Action<string> warn)
         {
             var buttons = menu.GetComponentsInChildren<Button>(true);
             var canvas = menu.GetComponentInParent<Canvas>();
@@ -52,11 +52,11 @@ namespace MainMenuMods
 
             var label = menu.GetComponentInChildren<TMP_Text>(true);
             var parent = menu.transform as RectTransform ?? (RectTransform)canvas.transform;
-            return new ModsPanel(parent, canvas.rootCanvas, buttons, label ? label.font : null, report);
+            return new ModsPanel(parent, canvas.rootCanvas, buttons, label ? label.font : null, report, store, canManage, warn);
         }
 
         private ModsPanel(RectTransform parent, Canvas canvas, Button[] buttons, TMP_FontAsset font,
-            StartupReport report)
+            StartupReport report, ModStore store, bool canManage, Action<string> warn)
         {
             _parent = parent;
             _canvas = canvas;
@@ -77,7 +77,7 @@ namespace MainMenuMods
             _tab = AddButton(_root, "Mods", OpenPanel, ReturnToMenu);
             _panel = AddRect(_root, "Mods panel");
             AddImage(_panel, PanelColor);
-            var title = AddText(_panel, "Mods", 26, Accent);
+            var title = AddText(_panel, "Mod Manager", 26, Accent);
             title.rectTransform.anchorMin = new Vector2(0, 1);
             title.rectTransform.anchorMax = Vector2.one;
             title.rectTransform.offsetMin = new Vector2(16, -56);
@@ -90,7 +90,7 @@ namespace MainMenuMods
             closeRect.sizeDelta = new Vector2(78, 36);
 
             var scrollRect = AddRect(_panel, "Mod list");
-            Fill(scrollRect, 12, 56, 12, 12);
+            Fill(scrollRect, 12, 101, 12, 12);
             _scroll = scrollRect.gameObject.AddComponent<ScrollRect>();
             _scroll.horizontal = false;
             _scroll.movementType = ScrollRect.MovementType.Clamped;
@@ -104,10 +104,25 @@ namespace MainMenuMods
             _scrollFocus.colors = FocusColors(new Color32(22, 35, 48, 255), new Color32(42, 68, 86, 255));
             _scrollFocus.navigation = new Navigation { mode = Navigation.Mode.Explicit };
             _scrollFocus.Scroll = _scroll;
-            _scrollFocus.Close = _close;
             _scrollFocus.Cancel = ClosePanel;
 
-            var content = AddRect(viewport, "Entries");
+            _scroll.viewport = viewport;
+            _scroll.verticalScrollbar = AddScrollbar(scrollRect);
+            _launchContent = CreateContent(viewport, "Startup entries");
+            AddStartupReport(_launchContent, report);
+            _installedContent = CreateContent(viewport, "Installed DLLs");
+            _installedTab = AddPageTab("Installed", 0, true);
+            _launchTab = AddPageTab("This Launch", 0.5f, false);
+            _store = store;
+            _canManage = canManage;
+            _warn = warn;
+            BuildInstalled();
+            ShowPage(true);
+        }
+
+        private static RectTransform CreateContent(RectTransform viewport, string name)
+        {
+            var content = AddRect(viewport, name);
             content.anchorMin = new Vector2(0, 1);
             content.anchorMax = Vector2.one;
             content.pivot = new Vector2(0.5f, 1);
@@ -119,10 +134,11 @@ namespace MainMenuMods
             layout.childControlHeight = true;
             layout.childForceExpandHeight = false;
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            _scroll.content = content;
-            _scroll.viewport = viewport;
-            _scroll.verticalScrollbar = AddScrollbar(scrollRect);
+            return content;
+        }
 
+        private void AddStartupReport(RectTransform content, StartupReport report)
+        {
             AddText(content, $"Loaded Mods ({report.Loaded.Length})", 19, Accent);
             if (report.Loaded.Length == 0)
                 AddText(content, "No mods in the BepInEx registry.", 16, Muted);
@@ -227,7 +243,7 @@ namespace MainMenuMods
             if (hadPanelFocus && !_open)
                 _tab.Select();
             else if (_open && (hadTabFocus || (side == PanelSide.Compact && !selected)))
-                _scrollFocus.Select();
+                ListEntry.Select();
             else if (_seedFocus && system)
             {
                 _seedFocus = false;
@@ -318,7 +334,7 @@ namespace MainMenuMods
             if (_entry)
             {
                 _entry.Direction = direction;
-                _entry.Target = _open ? _scrollFocus : _tab;
+                _entry.Target = _open ? ListEntry : _tab;
             }
 
             _tab.navigation = new Navigation
@@ -330,8 +346,8 @@ namespace MainMenuMods
             _close.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnDown = _scrollFocus,
-                selectOnLeft = _open && _side != PanelSide.Compact ? nearest : null,
+                selectOnDown = _installedPage ? _installedTab : _launchTab,
+                selectOnLeft = _installedTab,
                 selectOnRight = _open && _side != PanelSide.Compact ? nearest : null
             };
         }
@@ -340,7 +356,7 @@ namespace MainMenuMods
         {
             _open = true;
             UpdateVisibility();
-            _scrollFocus.Select();
+            (_installedPage ? _installedTab : _launchTab).Select();
         }
 
         private void ClosePanel()
@@ -366,7 +382,7 @@ namespace MainMenuMods
             _panel.gameObject.SetActive(_open);
             _tab.gameObject.SetActive(!_open);
             if (_entry)
-                _entry.Target = _open ? _scrollFocus : _tab;
+                _entry.Target = _open ? ListEntry : _tab;
         }
 
         public void Hide()

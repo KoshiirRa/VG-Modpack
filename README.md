@@ -1,6 +1,6 @@
 # VG-Modpack
 
-**VG-Modpack** *(formerly VG-EchoMonitor)* is a suite of **Vanguard Galaxy** BepInEx 5 (Unity 6 Mono) mods and companion tools — including the **EchoMonitor** live telemetry dashboard & stuck-ECHO recovery mod, **EchoEnhanced** automation companion, **CustomOutposts** player outpost expansion (Depot Outpost, Officer Academy & Crew Barracks), **OutpostLeasing** allied-space leasing mod, **CustomEquipment** weapon/equipment expansion (Large Microcell Swarm Launcher), **Main Menu Mods** startup plugin list, **EchoMonitorBot** standalone C# Discord bot, and upcoming **FleetSkills**.
+**VG-Modpack** *(formerly VG-EchoMonitor)* is a suite of **Vanguard Galaxy** BepInEx 5 (Unity 6 Mono) mods and companion tools — including the **EchoMonitor** live telemetry dashboard & stuck-ECHO recovery mod, **EchoEnhanced** automation companion, **CustomOutposts** player outpost expansion (Depot Outpost, Officer Academy & Crew Barracks), **OutpostLeasing** allied-space leasing mod, **CustomEquipment** weapon/equipment expansion (Large Microcell Swarm Launcher), **Mod Manager** in the main menu, **EchoMonitorBot** standalone C# Discord bot, and upcoming **FleetSkills**.
 
 Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alerted if ECHO gets stuck or an Empire station is raided/under siege, and trigger safe recovery actions remotely.
 
@@ -46,11 +46,14 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - Reusable `CustomEquipmentDefinition` / `CustomEquipmentRegistry` framework for cloning and scaling vanilla turrets, modules, and boosters with General Shop, loot, Forge Blueprint, and vanilla-safe save fallback support.
 - Ships the Size 3 **Large Microcell Swarm Launcher** (`LargeMicrocellMissileTurretBuilder` + `RecipeLargeMicrocellSwarm`), falling back cleanly to zero-ammo `LargeCombatLaser` / `RecipeLargeLaser` if uninstalled.
 
-### `MainMenuMods/` — Main Menu Mods (`netstandard2.1`)
+### `MainMenuMods/` — Mod Manager (`netstandard2.1`)
 
-- Optional standalone `MainMenuMods.dll` for BepInEx 5. The main menu lists loaded plugins and startup skips or failures that BepInEx reported this launch.
-- The panel opens beside the menu when space permits. In the compact layout, select **Mods** to open it. Use the mouse wheel, arrow keys, or controller D-pad/stick to scroll the focused list. Select **Close** or use the game's UI Cancel input to return to the menu.
-- The panel shows a coverage notice when startup diagnostics are incomplete, for example when BepInEx disk logging is disabled.
+- **Installed** lists BepInEx plugin DLLs in the plugins directory, including DLLs disabled by the manager. Select a DLL to queue an enable or disable for the next launch. Cancel queued changes from the same row.
+- **This Launch** lists plugins BepInEx loaded and startup skips or failures it reported, with a coverage notice when startup diagnostics are incomplete.
+- Select **Mods** in the compact layout, then use the mouse or the game's keyboard/controller navigation. Select **Close** or use UI Cancel to return to the menu.
+- Place `MainMenuMods.dll` in `BepInEx/plugins/` and `MainMenuMods.Preloader.dll` in `BepInEx/patchers/` to enable changes. The menu and launch report work with the plugin DLL alone. The preloader applies queued changes before BepInEx discovers plugins.
+- The manager toggles every plugin contained in a DLL together. Disabling a DLL adds the `.vgmod-disabled` suffix in its original folder. BepInEx handles dependencies on the next launch, so a dependent mod can be skipped if its required DLL is disabled.
+- To restore a disabled DLL manually, cancel any queued change for it in the manager, close the game, and remove the `.vgmod-disabled` suffix. To discard all queued changes while the game is closed, clear `BepInEx/config/MainMenuMods/pending-v1/`.
 
 ### `EchoMonitorBot/` — Standalone C# / .NET 8 Companion Discord Bot
 - Zero third-party NuGet dependencies (native `ClientWebSocket`, `HttpClient`, `System.Text.Json`), publishes as a self-contained single-file `win-x64` `EchoMonitorBot.exe`.
@@ -62,7 +65,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 
 1. Install **BepInEx 5 (x64)** into your Vanguard Galaxy game folder.
 2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
-3. Launch Vanguard Galaxy. If you installed Main Menu Mods, look for the side panel or **Mods** button on the main menu.
+3. For Mod Manager controls, copy `MainMenuMods.Preloader.dll` into `BepInEx/patchers/`. Launch Vanguard Galaxy and look for the side panel or **Mods** button on the main menu.
 4. If you installed EchoMonitor, the first launch generates `BepInEx/config/EchoMonitor.cfg`. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
 
@@ -129,6 +132,7 @@ dotnet build CustomOutposts/CustomOutposts.csproj -c Release -p:GameManagedDir="
 dotnet build OutpostLeasing/OutpostLeasing.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build CustomEquipment/CustomEquipment.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build MainMenuMods/MainMenuMods.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet build MainMenuMods.Preloader/MainMenuMods.Preloader.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 
 # Run unit tests
 dotnet test MainMenuMods.Tests/MainMenuMods.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
