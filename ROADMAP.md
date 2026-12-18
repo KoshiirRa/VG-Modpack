@@ -1,6 +1,6 @@
 # VG-Modpack Roadmap
 
-Planned features and milestone history for **VG-Modpack** — spanning the in-game **EchoMonitor** BepInEx mod (`EchoMonitor/`), the **EchoEnhanced** automation companion (`EchoEnhanced/`), the **EchoMonitorBot** Discord companion (`EchoMonitorBot/`), **FleetSkills** (`mods/FleetSkills/`), and upcoming standalone mods (**CustomOutposts**, **Large Microcell Swarm Launcher**).
+Planned features and milestone history for **VG-Modpack** — spanning the in-game **EchoMonitor** BepInEx mod (`EchoMonitor/`), the **EchoEnhanced** automation companion (`EchoEnhanced/`), the **EchoMonitorBot** Discord companion (`EchoMonitorBot/`), the **FleetSkills** retool (Milestone 20), and upcoming standalone mods (**CustomOutposts**, **Large Microcell Swarm Launcher**).
 
 ---
 
@@ -22,7 +22,7 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
 - **Milestone 16 (Complete — v0.6)** ✅ Artificial "Global Depots" (`EchoEnhanced`, `EchoMonitor` & `EchoMonitorBot`) — Automated galaxy-wide resource consolidation via scheduled and on-demand self-cleaning one-off `CargoRoute`s, per-rule source scopes (`OutsideDestinationNetwork` default, `NpcStationsOnly`, `SpecificSources`, `AllUsableStations` respecting vanilla outpost keep-rules), full vanilla `MaterialSelection`, batch/fee/credit-reserve/destination-fill safeguards with in-flight cargo accounting, a live **Global Depots** Web UI sub-tab with preview and quick one-off sweep, and batched `EchoMonitorBot` Discord alerts.
 - **Milestone 17 (Complete)** ✅ Custom Outpost Framework & Depot Outpost (`CustomOutposts` & `EchoMonitor`) — Standalone BepInEx 5 + Harmony mod (`mods/CustomOutposts/`) with an extensible `CustomOutpostRegistry` framework (high `PlayerStationType` IDs + vanilla-safe `ConstructionYard` JSON save fallback) and the **Depot Outpost** (`"depot"`, T1–T5 storage `500k–3M m³`, T4/T5 neighbor-sector reach & transitive supply-network bridging, native build/station/Empire UI integration, and **EchoMonitor** depot & storage tracking).
 - **Milestone 19 (Complete)** ✅ Empire & Refining UI Filtering & Collapsible Refining Queues (`EchoMonitor`) — Added Sector, System, Outpost Type, and text search filtering plus per-outpost and bulk collapsible refining queues (with collapsed progress/ETA/stalled summary and `localStorage` persistence) on the **Empire & Refining** Web UI tab (suggested by Jacob Evans).
-- **FleetSkills v1 (Complete)** ✅ Fleet Mining Skill Inheritance (`mods/FleetSkills/`) — Extends Commander **Mining** skill tree stat boosts, passive mastery bonuses, and behavioral skills (*Core Bleed*, *Yield Stacks / Resonance Yield*, *Combat Share*) to non-flagship player fleet ships, with BepInEx config toggles (`EnableMiningTree`, `IncludeMiningMastery`, `IncludeMiningBehaviors`, `DebugLogging`). *(Full dual-tree retool tracked in Milestone 20 below.)*
+- **FleetSkills v1 (Retired)** 🗄️ Fleet Mining Skill Inheritance (`mods/FleetSkills/`) — Extends Commander **Mining** skill tree stat boosts, passive mastery bonuses, and behavioral skills (*Core Bleed*, *Yield Stacks / Resonance Yield*, *Combat Share*) to non-flagship player fleet ships, with BepInEx config toggles (`EnableMiningTree`, `IncludeMiningMastery`, `IncludeMiningBehaviors`, `DebugLogging`). *Superseded by the official Ship Captains system (0.8.3.12+) and broken by 0.8.3.13; replaced by the Milestone 20 retool below.*
 - **Milestone 21 (Complete)** ✅ Officer Academy Outpost (`CustomOutposts` & `EchoMonitor`) — Second custom outpost type (`PlayerStationType` 101, `"academy"`) with T1–T5 Officer Roster (`+25..+150`) & Ship Captain (`+1..+6`) cap expansion (max 1/sector, default 3 empire-wide), manual passive bench training slots (`2..12`) with autopilot-free XP and credit-reserve tuition guard, periodic Officer Headhunting with T2+ Profession Focus & Scout Now cooldown, empire-wide Ship Captain promotion discount (`10%..50%`), timed Officer Skill Retraining (T2+) & fresh-roll Ship Captain Tree Retraining with `Regular`/`Drones` variant choice (T3+), T4/T5 reserve Ship Captain Implant Upgrades preserving existing `captainNodes`, native 4-subtab `StationOptionsWindow` UI, and read-only **EchoMonitor** Empire & Refining Web UI visibility.
 - **Milestone 11 (Complete — v0.9)** ✅ Automated Exploration (`EchoEnhanced` & `EchoMonitor`) — Dedicated Exploration Run + optional Passive Fallback mode that plots routes through unvisited systems, docks safely to top off warp fuel, and unlocks locked JumpGates automatically using stored Data inventory passes.
 - **Natural Language Rule Generation (Complete — v0.9)** ✅ BYO LLM Rule Builder (`EchoEnhanced`, `EchoMonitor`, `EchoMonitorBot`) — Generate Auto-Favorite, Auto-Sell, and Auto-Buy rules in plain English from the Web UI (with Ollama/OpenAI/Gemini/Groq presets) or Discord `/rule` slash command, with interactive Draft Preview + Confirm/Discard, equipment size & aspect-count support, main-stat exclusion, Fav Only Matching, and conditional type sub-pills.
@@ -40,6 +40,7 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
 ---
 
 ### Milestone 20 (Planned — FleetSkills) ⏳ — Dual Fleet Progression Trees (Empire Doctrine & Wing Commander)
+- Issues: Phase 1 [#11](../../issues/11), Phase 2 [#12](../../issues/12).
 - Full retool of `mods/FleetSkills/` into two complementary, non-competing fleet progression trees (spec: `docs/superpowers/specs/2026-12-08-fleet-skills-retool-design.md`), delivered in two phases:
 - **Phase 1 — Empire Doctrine (`EmpireWindow` Tab)**:
   - Powered by **Empire Level (1–20)** at **2 Doctrine Points per level (40 total)** with credit-based respec, points-in-branch tier gating (0 / 5 / 10 / 15 pts), and vanilla-like balance across three branches (**Bastion** for siege defense & station hulls, **Armada** for fleet slots/budget/shipyard discounts/replacements, and **Admiralty** for offensive projection, logistics, and Ship Captain academy).
@@ -47,3 +48,88 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
   - Native Commander skill tree auto-unlocking at Level 10 with Personal Fleet, earning Mastery XP from active Personal Fleet wingmen and carrier-deployed Hangar Bay fighters (`isCarrierFighter = true`).
   - 11 focused nodes covering personal fleet budget/ships, wingman & hangar fighter combat/defense/warp/logistics, flagship aura synergy, Ship Captain XP, boarding reinforcements, and **Keystone: Commander's Oversight** (inheriting 50% of the Commander's Mining & Salvaging tree stat boosts and special procs on wingmen and hangar fighters lacking a matching Ship Captain).
 - **Save Safety & Config**: Namespaced inline JSON keys (`fleetSkillsDoctrine` / `fleetSkillsWingCommander`) ignored safely by vanilla if uninstalled, soft-cap grandfathering on respec, and BepInEx config for feature toggles, global scale multiplier, and respec cost.
+
+---
+
+### CustomOutposts Expansion (Planned — CustomOutposts) ⏳ — Four New Outpost Types & Subspace Frontier
+- Agreed design for the next custom player outposts in **CustomOutposts**, built on `CustomOutpostDefinition` (`Core/CustomOutpostDefinition.cs`) with vanilla-safe `ConstructionYard` save fallback, `BepInEx/config/CustomOutposts.cfg` tuning, and EchoMonitor read-only visibility.
+- Implementation order is flexible: each outpost is an independent module (`Comms/`, `Anomaly/`, `JumpGate/`, `Recycler/`) that can be built one at a time.
+- Already shipped from this design: **Crew Barracks Outpost** and **Peaceful Expansion Stage 1** (as the standalone **Outpost Leasing** mod). See Completed Milestones above.
+
+#### Comms Beacon Outpost (`comms_beacon`) — [#13](../../issues/13)
+- **Role**: Multi-channel subspace broadcast array supporting trade, psyops/diplomacy, and fleet telemetry.
+- **Broadcast Channels** (selectable in Station Window):
+  - **Active Channels**: `1` simultaneous channel at **T1–T3**, `2` simultaneous channels at **T4–T5**.
+  - **Trade Boost**: Increases `TradeBay` profit margins and grants bonus trade search jump range (`TradeBay.GetRangeJumps` / `TradePlanner`) for Trading Outposts in range.
+  - **Propaganda**: Anti-enemy psyops—lowers raid frequency/threat against player outposts in range, debuffs hostile ships and enemy conquest fleets in range (e.g., reduced damage/accuracy or slower siege/raid progress), and provides steady passive reputation gain with non-hostile local factions.
+  - **Fleet Telemetry**: Combat & mobility buff for player, personal, patrol, and conquest fleets (plus allied faction ships) in range—`+%` weapon damage/accuracy and `+%` shield/armor or speed, scaling by tier.
+  - **Early Warning**: Off-screen siege defense grid—boosts defending station/garrison firepower (`StationDefense` / `ConquestCombat`, e.g., `+15%` to `+60%` across T1–T5) and slows off-screen siege hull drain / extends siege duration (`+20%` to `+75%`), plus posts an early **Empire Log** alert when a hostile Conquest fleet targets a system in broadcast range before the siege begins.
+- **Range & Stacking**:
+  - **T1–T3**: Home sector.
+  - **T4**: Home sector + 1 neighbor sector hop.
+  - **T5**: Home sector + 2 neighbor sector hops.
+  - **Stacking**: Highest-tier active beacon wins per channel (no additive stacking).
+- **Engine Hooks**: `TradeBay`, `TradePlanner`, `PlayerStation` raid/security hooks, `ConquestCombat`, `StationDefense`, `BattleManager`, `ConquestFleetOrders`, `EmpireLogBook`, faction reputation tick, unit stat/buff modifiers.
+
+#### Rift / Anomaly Generator Outpost (`anomaly_generator`) — [#14](../../issues/14)
+- **Role**: On-demand artificial **Rift Site** and **Expedition Wormhole** generator in the outpost's host system.
+- **Tier Progression**:
+  - **T1**: Generate random **Rift Site** (`RiftCombatSite`, `RiftMiningSite`, or `RiftSalvageSite`).
+  - **T2–T3**: Unlocks **Rift type targeting** (Combat / Mining / Salvage), larger Rift sizes, longer collapse duration, and shorter cooldowns.
+  - **T4–T5**: Unlocks generating **Expedition Wormholes** (`ExpeditionWormhole`) in addition to Rift Sites, with further size/duration/cooldown improvements.
+- **Triggering, Cost & Limits**:
+  - **On-Demand Activation**: Triggered via Station Window action button.
+  - **Cost**: Credits + materials/refined parts pulled from outpost storage or connected `SupplyNetwork` / Depot Outposts.
+  - **Cooldown & Cap**: Tier-scaled cooldown; capped at **1 active artificial Rift Site** per outpost (plus **1 active artificial Expedition Wormhole** at T4–T5).
+- **Level & Size Scaling**:
+  - Matches **host system level** by default.
+  - Higher tiers unlock larger Rift sizes, longer collapse timers, and a small optional **level boost** (up to `CommanderLevel` or `system.level + 10`, configurable).
+- **Engine Hooks**: `RiftCombatSite`, `RiftMiningSite`, `RiftSalvageSite`, `IRiftSite`, `RiftRenewal`, `ExpeditionWormhole`, `SupplyNetwork`.
+
+#### Jump Gate Outpost (`jump_gate`) — [#15](../../issues/15)
+- **Role**: Player-built subspace jump gate network modeled on faction `EmbassyJumpgate` links (`JumpGate` POIs with galaxy map `JumpgateLineVisual` lines).
+- **Link Topology**:
+  - **T1–T3**: **1-to-1 paired link** between two Jump Gate Outposts (like Embassy ↔ Conquest HQ).
+  - **T4**: Up to **2 simultaneous links** (regional hub-and-spoke).
+  - **T5**: Up to **3 simultaneous links** (empire jump hub).
+  - **Re-linking**: Links can be created, broken, or re-assigned anytime via the Station Window; dismantling/destroying/raiding a Jump Gate cleanly closes/tears down its links and invalidates `JumpPathCache`.
+- **Jump Range (Sector Hops)**:
+  - Scales by tier (e.g., T1 same sector, T2 +1 sector hop, T3 +2 hops, T4 +4 hops, **T5 galaxy-wide**; configurable in `CustomOutposts.cfg`), validated against the lower or higher linked gate's tier.
+- **Traffic Permissions**:
+  - **Allowed**: Player ship, wingmen, personal ships, `TradeBay` ships, `SupplyNetwork` convoys, patrol fleets, player conquest fleets, **and allied faction ships/fleets** (`EmpireFleets.IsAlly` / high standing).
+  - **Blocked**: Neutral and hostile NPC faction traffic, and excluded from `ConquestScope` war-zone border checks (matching `EmbassyJumpgate`).
+- **Vanilla-Safe Persistence**:
+  - Outpost persists as `ConstructionYard` + `"customOutpostType": "jump_gate"` + `"jumpGateData"` link targets; managed `JumpGate` POIs are reconstructed on load and stripped/cleaned before vanilla save if needed so uninstalling the mod never leaves orphaned or broken gates.
+- **Engine Hooks**: `JumpGate`, `EmbassyJumpgate`, `JumpgateLineVisual`, `SystemMapData.GetJumpGateList`, `GalaxyMapData.GetJumpPath`, `JumpPathCache`, `ConquestScope`, `EmpireFleets`.
+
+#### Recycler Outpost (`recycler`) — [#16](../../issues/16)
+- **Role**: Unified item, crafted-part, salvage, and ship-breaking recycling facility that turns unwanted gear, surplus Forge parts, salvage loot, and spare/captured ships back into **Refined Materials** and components feeding directly into your `SupplyNetwork` / Depots (keeps Workshop Credit exclusive to vanilla Salvage Workshops).
+- **Tier Progression (T1–T5)**:
+  - **T1–T2**: Breaks down unwanted equipment/turrets/modules, excess crafted parts, and salvage items into Refined Materials & components.
+  - **T3+**: Unlocks the **Shipbreaker Bay** to dismantle spare/captured ships into hull alloys, parts, and Refined Materials—automatically stripping and returning fitted modules/equipment intact before scrapping the hull.
+  - **T4–T5**: Adds a small tier-scaled chance to recover an **Aspect** chip when breaking down high-rarity gear.
+  - **Throughput & Yield**: Timed jobs (like Refinery/Forge) with tier-scaled material recovery rate (e.g., `40%` → `80%` of recipe/hull value), faster processing speed, and more concurrent recycling slots per tier.
+- **Workflow & Safety**:
+  - **Manual Batch Queue**: Select gear, parts, or unassigned ships in the Station Window to queue for recycling.
+  - **Opt-In Auto-Recycle Rules**: Configurable rules to automatically break down incoming low-rarity salvage gear (by rarity/level filter) or deconstruct surplus crafted parts above a user-defined stock floor.
+  - **Safety Guards**: Never touches equipped, favorited, or locked items, and never touches active player/wingman/assigned fleet ships.
+- **Engine Hooks**: `SupplyNetwork`, `CraftingRecipe`, `InventoryItemType`, `SpaceShipData`, `EquipAspect`, `StationOptionsWindow`.
+
+#### Peaceful Expansion Stage 2: Subspace Frontier System Charting — [#17](../../issues/17)
+Late-game personal empire expansion powered by the **Anomaly Generator** (T5).
+
+- **Galaxy Map Layout**:
+  - Creates a dedicated **"Subspace Frontier"** Pocket Sector (`SectorMapData` with `isPlayerSector = true`) positioned cleanly off the outer edge of the Galaxy Map with zero overlap against vanilla sectors.
+  - The first charted system anchors back to the sovereign **Anomaly Generator's** host system via a permanent Wormhole/Jump Gate link; subsequent charted systems branch outward inside the Subspace Frontier sector.
+- **Unlock, Cost & Pacing**:
+  - **Unlock**: **T5 Anomaly Generator** (sovereign player space only).
+  - **Cost**: Escalating credit + material/refined-part investment per charted system (similar to `PlayerSectorPurchase`'s `1.5×` curve) + a charting duration timer.
+  - **System Cap**: Configurable cap (default `12` Frontier systems) to keep the Galaxy Map tidy.
+- **Selectable Biome / Specialty**:
+  - When initiating a Frontier chart, the player chooses the new system's specialty:
+    - **Rich Mining** (extra/richer asteroid & ore POIs)
+    - **Rich Salvage** (extra wreckage/salvage POIs)
+    - **High-Level Combat** (combat POIs & elevated threat/level)
+    - **Quiet Industrial** (safe/low-threat system optimized for Forges, Refineries, Depots, and Hubs)
+  - Each charted system is owned by `Faction.player` (`2` fresh outpost slots), scales from host system / Commander level, and integrates natively into `GalaxyMapData`, `SupplyNetwork`, and `JumpPathCache`.
+- **Engine Hooks**: `GalaxyMapData.AddSector`, `SectorMapData.AddSystem`, `SectorMapData.isPlayerSector`, `SystemMapData`, `ConquestSystem` storyteller, `JumpGate`, `PlayerSectorPurchase`.
