@@ -2790,7 +2790,9 @@
     return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
-  function fmtDuration(hours) {
+  // Hours -> "1h 5m". Must not be named fmtDuration: the Aspects section declares a
+  // seconds-based fmtDuration later in this same scope, which would replace this one.
+  function fmtSessionDuration(hours) {
     const h = Number(hours || 0);
     if (h <= 0) return "0m";
     const totalMins = Math.floor(h * 60);
@@ -2985,7 +2987,7 @@
     lastState = state;
     $("meta-save").textContent = state.saveId || "--";
     $("meta-start").textContent = fmtDateTime(state.sessionStartedAt);
-    $("meta-duration").textContent = fmtDuration(state.sessionDurationHours);
+    $("meta-duration").textContent = fmtSessionDuration(state.sessionDurationHours);
     $("meta-updated").textContent = fmtTime(state.timestamp);
 
     const inGame = Boolean(state.inGame && state.echo && state.current && state.deltas);
