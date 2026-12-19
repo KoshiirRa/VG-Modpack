@@ -1,6 +1,6 @@
 # VG-Modpack
 
-**VG-Modpack** *(formerly VG-EchoMonitor)* is a suite of **Vanguard Galaxy** BepInEx 5 (Unity 6 Mono) mods and companion tools — including the **EchoMonitor** live telemetry dashboard & stuck-ECHO recovery mod, **EchoEnhanced** automation companion, **CustomOutposts** player outpost expansion (Depot Outpost, Officer Academy & Crew Barracks), **OutpostLeasing** allied-space leasing mod, **CustomEquipment** weapon/equipment expansion (Large Microcell Swarm Launcher), **Mod Manager** in the main menu, **EchoMonitorBot** standalone C# Discord bot, and upcoming **FleetSkills**.
+**VG-Modpack** *(formerly VG-EchoMonitor)* is a suite of **Vanguard Galaxy** BepInEx 5 (Unity 6 Mono) mods and companion tools — including the **EchoMonitor** live telemetry dashboard & stuck-ECHO recovery mod, **EchoEnhanced** automation companion, **CustomOutposts** player outpost expansion (Depot Outpost, Officer Academy & Crew Barracks), **OutpostLeasing** allied-space leasing mod, **CustomEquipment** weapon/equipment expansion (Large Microcell Swarm Launcher), **Mod Manager** in the main menu, **FleetSkills** Empire Doctrine fleet progression, and the **EchoMonitorBot** standalone C# Discord bot.
 
 Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alerted if ECHO gets stuck or an Empire station is raided/under siege, and trigger safe recovery actions remotely.
 
@@ -42,6 +42,11 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - Host factions automatically dispatch a `DefensePatrol` to defend leased stations during raids (Defense Stations are disallowed in allied space).
 - Includes native `OutpostLeasingPopup` from station Airlocks, **Leased Outposts** section in the Empire window, `EchoMonitor` Empire tab badges, and `OutpostLeasingApi` for custom outpost mods.
 
+### `FleetSkills/` — Empire Doctrine Fleet Progression (`netstandard2.1`)
+- Adds an **Empire Doctrine** tab to the Empire window. Empire Level 1–20 grants **2 Doctrine Points per level** (40 total) to spend across three branches: **Bastion** (siege defense and station hulls), **Armada** (fleet slots, budget, shipyards and reinforcement delivery) and **Admiralty** (offense, logistics and Ship Captains). A tier unlocks after you spend 0 / 5 / 10 / 15 points in its branch.
+- Respec costs credits that scale with player level, plus 50 Vanguard Marks per point. It is free while 10 or fewer points are spent, and it works only while docked at a station in your empire or at an outpost you control.
+- Ranks are saved inline under `fleetSkillsDoctrine` in the save. The vanilla game ignores that key, so uninstalling the mod leaves the save loadable. See [FleetSkills/README.md](FleetSkills/README.md).
+
 ### `CustomEquipment/` — Custom Equipment Framework & Large Microcell Swarm Launcher (`netstandard2.1`)
 - Reusable `CustomEquipmentDefinition` / `CustomEquipmentRegistry` framework for cloning and scaling vanilla turrets, modules, and boosters with General Shop, loot, Forge Blueprint, and vanilla-safe save fallback support.
 - Ships the Size 3 **Large Microcell Swarm Launcher** (`LargeMicrocellMissileTurretBuilder` + `RecipeLargeMicrocellSwarm`), falling back cleanly to zero-ammo `LargeCombatLaser` / `RecipeLargeLaser` if uninstalled.
@@ -69,7 +74,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 ## Installation
 
 1. Install **BepInEx 5 (x64)** into your Vanguard Galaxy game folder.
-2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, `WingCommander.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
+2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, `FleetSkills.dll`, `WingCommander.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
 3. For Mod Manager controls, copy `MainMenuMods.Preloader.dll` into `BepInEx/patchers/`. Launch Vanguard Galaxy and look for the side panel or **Mods** button on the main menu.
 4. If you installed EchoMonitor, the first launch generates `BepInEx/config/EchoMonitor.cfg`. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
@@ -136,6 +141,7 @@ dotnet build EchoEnhanced/EchoEnhanced.csproj -c Release -p:GameManagedDir="/pat
 dotnet build CustomOutposts/CustomOutposts.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build OutpostLeasing/OutpostLeasing.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build CustomEquipment/CustomEquipment.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet build FleetSkills/FleetSkills.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build WingCommander/WingCommander.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build MainMenuMods/MainMenuMods.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build MainMenuMods.Preloader/MainMenuMods.Preloader.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
@@ -143,6 +149,7 @@ dotnet build MainMenuMods.Preloader/MainMenuMods.Preloader.csproj -c Release -p:
 # Run unit tests
 dotnet test MainMenuMods.Tests/MainMenuMods.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test CustomOutposts.Tests/CustomOutposts.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test FleetSkills.Tests/FleetSkills.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test WingCommander.Tests/WingCommander.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 
 # Publish the standalone Discord bot (Windows or Linux)
