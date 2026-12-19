@@ -115,21 +115,21 @@ All numeric effects are multiplied by `Config.GlobalScaleMultiplier` (default `1
 - **Eligible Escort Ships**: Wing Commander's wingman combat/defense/speed/logistics perks, Mastery XP, and `Commander's Oversight` apply to **both** active Personal Fleet wingmen (`shipData.IsInPersonalFleet`) **and** carrier-deployed Hangar Bay fighters (`shipData.isCarrierFighter == true` / `IsCarrierAssigned`), which are full `SpaceShip` instances that receive no benefits from the vanilla Drones tree.
 - **Mastery XP (Lv 0–100)**:
   - Earned whenever active Personal Fleet wingmen or carrier-deployed Hangar Bay fighters deal combat damage, score kills, mine ore, or salvage wrecks. Implemented as a postfix on `SpaceShipData.AddCrewExperience`: escort XP is added to Wing Commander mastery on top of the vanilla tree's share. Flagship activity earns none.
-  - **Mastery Passive**: `+0.25%` per Mastery level (**+25% at Mastery 100**) to Personal Fleet point budget (`FleetLevelSteps.PersonalPoints`) and wingman/fighter hull & shield defense.
+  - **Mastery Passive**: `+0.25%` per Mastery level (**+25% at Mastery 100**) to Personal Fleet point budget (applied to `PersonalFleet.MaxPoints` together with *Wingman Command Budget*, never to `FleetLevelSteps.PersonalPoints`) and wingman/fighter hull & shield defense.
 
 ### 5.2 Node Design (11 Focused Nodes + Legacy Mining/Salvaging Keystone)
 Kept focused at **11 high-impact nodes** (**46 total ranks** after the agreed rank changes below) across Tiers 1–6 plus Tier 7–8 keystones — no filler padding `[Builder Call]`:
 - **Core Coordination & Budget (Tiers 1–4)**:
-  - *Wingman Command Budget* (5 ranks): +5% / rank (**+25%**) Personal Fleet points (applied to `PersonalFleet.MaxPoints`, which wraps `FleetLevelSteps.PersonalPoints`; the raw step table also drives enemy threat, so it is not patched)
-  - *Expanded Escort Wing* (**4 ranks**): +1 / rank (**+4**) Personal Fleet ships (applied to `PersonalFleet.MaxShips`, which wraps `FleetLevelSteps.PersonalShips`)
+  - *Wingman Command Budget* (5 ranks): +5% / rank (**+25%**) Personal Fleet points (applied to `PersonalFleet.MaxPoints`, which wraps `FleetLevelSteps.PersonalPoints`. The raw step table also drives enemy threat (`MapPointOfInterest.ThreatPointsAt`), the Ship Captain cap and rift restrictions, so it is never patched, and nothing in this tree raises enemy threat. Agreed with the owner on PR #28, replacing the acceptance wording `FleetLevelSteps.*`.)
+  - *Expanded Escort Wing* (**4 ranks**): +1 / rank (**+4**) Personal Fleet ships (applied to `PersonalFleet.MaxShips`, which wraps `FleetLevelSteps.PersonalShips`; the raw table is not patched)
   - *Formation Drives* (5 ranks): +6% / rank (**+30%**) wingman & hangar fighter thrust/warp speed
   - *Fleet Shield Harmonics* (5 ranks): +5% / rank (**+25%**) wingman & hangar fighter shield & armor HP
   - *Coordinated Fire* (5 ranks): +4% / rank (**+20%**) wingman & hangar fighter weapon damage, plus an additional +2% / rank (**+10%**) when firing on the flagship's current target `[Builder Call]`
   - *Field Logistics* (5 ranks): +5% / rank (**+25%**) wingman & hangar fighter passive hull/shield repair rate & cargo capacity
 - **Synergy, Captains & Boarding (Tiers 5–6)**:
-  - *Flagship Presence* (5 ranks): Flagship gains +2% / rank (**+10%**) damage & defenses per active Personal Fleet wingman or deployed hangar fighter (capped at 5 ships)
+  - *Flagship Presence* (5 ranks): Flagship gains a flat +2% / rank (**+10%**) damage & defenses while at least one non-flagship Personal Fleet wingman or carrier fighter is deployed and alive. It does not scale with the number of escorts (owner decision on PR #28).
   - *Officer Mentorship* (5 ranks): +8% / rank (**+40%**) XP earned by Ship Captains flying in your Personal Fleet
-  - *Boarding Support* (**5 ranks**): +9% / rank (**+45%**, relative) marine reinforcement chance and +6% / rank (**+30%**) reinforcement strength from Personal Fleet during boarding (`BoardingHomeShips`) `[Builder Call]`
+  - *Boarding Support* (**5 ranks**): +9 percentage points / rank (**+45**, capped at 95%) on vanilla's Personal Fleet boarding reinforcement chance (`DungeonOperation.GetFleetReinforcementChance`, 20%, or 30% with enemy reinforcements), and +6% / rank (**+30%**, at least 1 more, limited to the marines aboard) on the marines that ship sends (`DispatchFleetReinforcer`, vanilla `clamp(size tier, 3, 8)`) `[Builder Call]`
 - **High-Tier Keystones (Tiers 7–8)**:
   - *Keystone: Task Force Doctrine* (1 rank): Personal Fleet wingmen and hangar fighters operating in the **same active POI** as the flagship gain **+15% weapon, mining, and salvage speed** `[Builder Call]`.
   - *Keystone: Commander's Oversight* (1 rank): **Legacy FleetSkills successor** — non-flagship Personal Fleet wingmen **and carrier-deployed Hangar Bay fighters** that do **not** have a Mining or Salvaging Ship Captain assigned inherit **50%** (`CommandersOversightSharePct`, rounded up, min 1 rank) of your Commander's activated **Mining** and **Salvaging** skill tree **stat boosts AND special procs/behaviors** (e.g., `MiningSkills` / `AbstractMiningTurret` and equivalent Salvaging hooks). Ships with a dedicated Mining or Salvaging Ship Captain use their own full tree instead.

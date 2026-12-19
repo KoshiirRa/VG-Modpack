@@ -31,9 +31,9 @@ Every number below is shown at `GlobalScaleMultiplier = 1.0` and scales with it.
 | 2 | Fleet Shield Harmonics | 5 | +25% escort shield and armor capacity |
 | 3 | Coordinated Fire | 5 | +20% escort combat power, plus +10% damage against the flagship's current target |
 | 4 | Field Logistics | 5 | +25% escort hull and shield regeneration and cargo capacity |
-| 5 | Flagship Presence | 5 | Flagship gains +10% combat power and hull, armor and shield capacity per escort in space with it (up to 5 escorts, so +50%) |
+| 5 | Flagship Presence | 5 | Flagship gains a flat +10% combat power and hull, armor and shield capacity while at least one escort is deployed and alive |
 | 5 | Officer Mentorship | 5 | +40% XP for Ship Captains flying in your Personal Fleet |
-| 6 | Boarding Support | 5 | +45% (relative) chance that a wingman sends marine reinforcements during your boarding, and +30% more marines |
+| 6 | Boarding Support | 5 | +45 percentage points on vanilla's Personal Fleet boarding reinforcement chance (20% → 65%), and +30% more marines |
 | 7 | Keystone: Task Force Doctrine | 1 | +15% attack speed, mining power and salvage power for escorts in space with the flagship |
 | 8 | Keystone: Commander's Oversight | 1 | Escorts without a matching Ship Captain inherit 50% of your Mining and Salvaging trees |
 
@@ -41,14 +41,18 @@ That is 11 nodes and 46 ranks. No node was dropped under decision 4 of the agree
 
 ### How each effect is applied
 
-- **Budget and ships** apply to `PersonalFleet.MaxPoints` and `PersonalFleet.MaxShips`, the player's Personal Fleet caps. Those wrap `FleetLevelSteps.PersonalPoints` / `PersonalShips`. The raw step table is not patched, because the game also uses it for enemy threat scaling (`MapPointOfInterest.ThreatPointsAt`), rift restriction rolls and the Ship Captain cap. Patching it would make enemies tougher as you invest. The ship bonus rounds half away from zero, with at least +1 ship per invested node.
+- **Budget and ships** apply to `PersonalFleet.MaxPoints` and `PersonalFleet.MaxShips`, the player's Personal Fleet caps. The mastery passive's budget bonus goes through the same `MaxPoints` postfix. Those methods wrap `FleetLevelSteps.PersonalPoints` / `PersonalShips`, and the game reads them only for the Personal Fleet cap checks and UI. The raw `FleetLevelSteps` table is never patched. The game also uses it for enemy threat (`MapPointOfInterest.ThreatPointsAt`, the threat share of a POI), the Ship Captain cap (`ShipCaptains.MaxCaptains`) and rift restrictions (`RiftRestrictionRoll.ShipCap`), which all read the table directly. Nothing Wing Commander does raises enemy threat or the Ship Captain cap. `VanillaHookTests` checks this against the game assembly, including the IL of those three methods. The ship bonus rounds half away from zero, with at least +1 ship per invested node.
+  - The issue's acceptance criteria say the budget and ship nodes change `FleetLevelSteps.PersonalPoints` / `PersonalShips` results. The real behaviour, agreed with the owner on PR #28, is that they change `PersonalFleet.MaxPoints` / `MaxShips`.
 - **Over the cap**: When a respec, a loadout switch or a lower scale drops your caps, ships and points already in the fleet stay there. Vanilla only checks the cap when you add a ship.
 - **Formation Drives**: Thrust is a stat boost on each escort. Your fleet warps at the average warp speed of its ships, so escorts count in that average at their boosted speed. The flagship's own speed is not raised. The whole fleet therefore gains less than the full percentage.
 - **Fleet Shield Harmonics, Field Logistics, mastery passive**: These are vanilla stat boosts on each escort: `ShieldHP`/`ArmorHP`, regeneration (`HullRegen`, `HullRegenPercentage`, `ShieldRegen`, `ShieldRechargeRate`) and `CargoCapacity`, then `HullHP`/`ShieldHP`. They show in the ship's stat breakdown under the node's name.
 - **Coordinated Fire**: The base bonus is a `CombatPower` boost. The target bonus multiplies damage an escort deals to whatever the flagship's combat module is targeting (`priorityTarget`).
-- **Flagship Presence**: The bonus counts escorts whose ship is spawned and alive in the current scene. Boosts update within about half a second when that count changes.
+- **Flagship Presence**: A flat bonus on the flagship (`CombatPower`, `HullHP`, `ArmorHP`, `ShieldHP`) that does not grow with the number of escorts. It applies while at least one non-flagship Personal Fleet wingman or carrier fighter is deployed and alive, meaning its ship is spawned and not destroyed. With no escort out, the aura is off. Vanilla despawns a fighter when it docks in its hangar bay, so a docked fighter does not count. Boosts update within about half a second when that changes.
 - **Officer Mentorship**: This multiplies the XP that a seated Ship Captain on a Personal Fleet ship receives (`GiveShipCaptainExperience`).
-- **Boarding Support**: The vanilla fleet reinforcement chance (20%, or 30% when enemy reinforcements are coming) is multiplied, capped at 95%. The reinforcing wingman sends up to 30% more marines than vanilla's 3–8, but never more than it carries.
+- **Boarding Support** modifies the game's own Personal Fleet boarding reinforcements in `DungeonOperation`. When you start a boarding, vanilla looks for a Personal Fleet ship within 200 units that is not leaving or away for repairs and carries at least `clamp(size tier, 3, 8)` marines. If it finds one, it rolls `GetFleetReinforcementChance`: 20%, or 30% when enemy reinforcements are coming. On a success the event "Fleet ship nearby" fires. At 30% of the estimated duration, the nearest eligible ship flies over and sends that many marines through `DispatchFleetReinforcer`, and they join at a side airlock.
+  - **Chance**: Boarding Support adds +9 percentage points per rank to that roll (+45 at max rank, times scale), capped at 95%. That is 20% → 65%, or 30% → 75%, at max rank and default scale. The node only matters when vanilla finds an eligible ship.
+  - **Strength**: The dispatched marine count rises by +6% per rank (+30% at max rank, times scale). It rounds half away from zero, adds at least 1 marine, and is limited to the marines the ship carries. `GetFleetReinforcementMarines` itself is not patched, because it also sets the eligibility threshold, and raising it would make fewer ships eligible.
+  - `BoardingHomeShips` only finds the home ship that a returning pod goes back to. It has no chance or strength value to modify.
 - **Task Force Doctrine**: An escort's units only exist in the flagship's current POI, so "same active POI" means the escort and the flagship are both spawned and alive. Attack speed is `+0.15 AttackSpeed`. Mining and salvage speed are `MiningPower` and `SalvagePower` multipliers.
 - **Commander's Oversight** (decision 5a) is judged per tree. A Mining captain blocks only the Mining share, and a Salvaging captain blocks only the Salvaging share. Without a matching captain, an escort inherits `ceil(rank × CommandersOversightSharePct × scale)` ranks of each activated Commander Mining and Salvaging node. That is at least 1 rank and never more than your own rank. The share covers the node's stat boosts, its special procs and behaviors (everything that reads `SkilltreeNode.PointsFor(unit)`, such as Core Bleed, Yield Stacks, Scrap Gang or First Pick) and the Mining and Salvaging mastery passives. Fighters carried by the flagship already use your full trees, so Oversight skips them.
 
@@ -58,7 +62,7 @@ No node or rank was dropped. These `[Builder Call]` effects shipped in a reduced
 
 - **Formation Drives warp speed** works through the fleet's average warp speed (see above). It is not a per-ship warp boost, because vanilla moves the whole fleet at one speed.
 - **Task Force Doctrine** treats "same active POI" as both ships being spawned in the current scene. It does not check POI identity, because escorts only spawn where the flagship is.
-- **Boarding Support** uses a relative chance (`×1.45` at max rank), not +45 percentage points, and the marine count is limited to the marines the reinforcing ship carries.
+- **Boarding Support** is rebuilt on vanilla's Personal Fleet boarding reinforcements (see above). Its chance adds percentage points, capped at 95%. Its extra marines are limited to the marines the reinforcing ship carries.
 - **Coordinated Fire** reads "weapon damage" as `CombatPower`, so it boosts combat turrets but not mining or salvage lasers.
 
 ## Configuration (`BepInEx/config/WingCommander.cfg`)
