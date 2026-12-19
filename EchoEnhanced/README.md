@@ -106,6 +106,36 @@ Parsed rules are **never applied automatically** — they are stored as a tempor
 - `POST /api/enhanced/nl/rule/confirm` — Body: `{"draftId": "..."}`. Commits the drafted rule to the target rule file (`auto_favorite_rules.json`, `auto_sell_rules.json`, or `auto_buy_rules.json`).
 - `POST /api/enhanced/nl/rule/cancel` — Body: `{"draftId": "..."}`. Discards the pending draft.
 
+### Freeform Shopping Tours (Milestone 5)
+Describe a shopping list in plain English (e.g. *"Buy 20 warp fuel cells and an Exotic large railgun, max 2M credits"*) from the **AI Shopping Tour** card in the EchoMonitor Web UI or Discord `/shop`. ECHO plans a route through friendly station shops, shows it as a preview, and does nothing until you confirm.
+
+It uses the same BYO LLM client (`llm.json`) as the rule compiler, and each line matches items with the same rule matcher as Auto-Buy.
+
+**How a tour is built**
+1. EchoEnhanced reads every friendly, safe, dockable station shop within `ShoppingTours.MaxJumps` (no hostile, pocket or undiscovered systems) and sends the item and station names to the LLM so it can use exact names.
+2. The LLM returns only the shopping list: `summary`, optional `creditCap`, `maxJumps` and `stations`, and up to 10 `items` (`label`, `quantity`, `nameContains`/`categories`, and optional `sizes`, rarity, item level, `maxUnitPrice` and `onlyUnknownBlueprints` filters).
+3. That output is untrusted. It is rejected if it has unknown fields, wrong types, unknown categories or rarities, out-of-range numbers, item names no reachable shop sells, station names that are not reachable shops, or a cap above the cap you set or `ShoppingTours.MaxCreditCap`.
+4. EchoEnhanced, not the LLM, picks the stations, quantities and prices. It plans a nearest-first route, cheapest stock first, and the planned total never exceeds the cap. The preview lists each stop with its jumps and purchases, the total against the cap, shortfalls, and shops due to restock.
+
+**Confirmation and execution**
+- Drafts are single-use and expire after 10 minutes.
+- On confirm, the plan is rebuilt from live shop data. If anything changed (you moved system, the save changed, or stock, prices or reachability differ from the preview), the tour is refused and nothing starts. Turn off No Travel before confirming a tour.
+- A confirmed tour turns ECHO on and drives the autopilot one stop at a time: travel, dock, buy, next stop. Aspect Extraction and Exploration stand down while it runs.
+- At each stop it buys only the previewed item (same item, rarity and level, still matching the line) at no more than the previewed unit price. It stops at the credit cap and at `ShoppingTours.MinCreditsReserve`. Purchases go to the Armory, then ship cargo.
+- The tour aborts, keeping what it already bought, if you turn ECHO off, enable No Travel, load another save, a stop becomes unsafe, or a stop is not reached within `StopTimeoutMinutes`. You can also abort from the Web UI or Discord.
+- When the tour finishes or aborts, a Discord summary is posted (`ShoppingTours.DiscordAlert`).
+
+**Config (`[ShoppingTours]`)**: `Enabled` (true), `MaxCreditCap` (10,000,000), `DefaultCreditCap` (1,000,000; 0 = always require a cap), `MaxJumps` (5), `MinCreditsReserve` (0), `StopTimeoutMinutes` (20), `DiscordAlert` (true).
+
+**HTTP API**
+- `POST /api/enhanced/nl/tour/parse` — Body: `{"instruction": "...", "creditCap": 2000000, "maxJumps": 3}` (cap and jumps optional). Returns `{ok, draftId, summary, credits, lines, plan}` or `{ok: false, error, errors}`.
+- `POST /api/enhanced/nl/tour/confirm` — Body: `{"draftId": "..."}`. Re-validates and starts the tour.
+- `POST /api/enhanced/nl/tour/cancel` — Body: `{"draftId": "..."}`. Discards the draft.
+- `POST /api/enhanced/nl/tour/abort` — Stops the running tour.
+- `GET /api/enhanced/nl/tour` — Current or last tour status, also included in `/api/enhanced/status` as `shoppingTour`.
+
+Limits: only credit-priced items in each station's main shop are bought (never Vanguard Marks or other currency items). Your other spending, such as Auto-Buy, does not count toward the tour cap.
+
 ## Building (via `dev-vm`)
 
 ```bash

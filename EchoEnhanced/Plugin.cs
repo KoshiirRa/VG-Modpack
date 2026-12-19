@@ -13,6 +13,7 @@ using EchoEnhanced.DroneLoadouts;
 using EchoEnhanced.GlobalDepots;
 using EchoEnhanced.NaturalLanguage;
 using EchoEnhanced.Patches;
+using EchoEnhanced.ShoppingTours;
 using HarmonyLib;
 using LightJson;
 using Source.Player;
@@ -38,6 +39,7 @@ namespace EchoEnhanced
         private GlobalDepotsEngine _globalDepots;
         private DirectLlmClient _directLlm;
         private NaturalLanguageRuleEngine _nlRules;
+        private ShoppingTourEngine _shoppingTours;
         private GamePlayer _lastScannedPlayer;
         private Source.Galaxy.POI.SpaceStation _lastDockedShopStation;
         private Source.Galaxy.POI.SpaceStation _lastDockedAnyStation;
@@ -64,6 +66,7 @@ namespace EchoEnhanced
             _globalDepots = new GlobalDepotsEngine(_config, Paths.ConfigPath);
             _directLlm = new DirectLlmClient(Paths.ConfigPath);
             _nlRules = new NaturalLanguageRuleEngine(_directLlm, _autoFavorite, _autoSell, _autoBuy);
+            _shoppingTours = new ShoppingTourEngine(_config, _directLlm, _autoBuy, _autoExplorer);
 
             InventoryPatches.AutoFavorite = _autoFavorite;
             InventoryPatches.AutoSell = _autoSell;
@@ -72,9 +75,11 @@ namespace EchoEnhanced
             ExplorationPatches.Explorer = _autoExplorer;
             InventoryPatches.Aspects = _aspects;
             AspectExtractionPatches.Engine = _aspects;
+            ShoppingTourPatches.Engine = _shoppingTours;
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             InventoryPatches.Apply(_harmony);
+            ShoppingTourPatches.Apply(_harmony);
             DroneLoadoutPatches.Apply(_harmony);
             CrossSystemAutopilotPatches.Apply(_harmony);
             ExplorationPatches.Apply(_harmony);
@@ -102,7 +107,8 @@ namespace EchoEnhanced
                     { "exploration", EchoMonitor.Plugin.RunOnMainThread(() => _autoExplorer.GetStatusObject(), 5000) },
                     { "droneLoadouts", _droneLoadouts.GetStatusObject() },
                     { "globalDepots", _globalDepots.GetStatusObject() },
-                    { "aiSearch", _nlRules.GetStatusObject() }
+                    { "aiSearch", _nlRules.GetStatusObject() },
+                    { "shoppingTour", _shoppingTours.GetStatusObject() }
                 }.ToString();
             });
 
@@ -349,6 +355,21 @@ namespace EchoEnhanced
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/rule/cancel",
                 body => _nlRules.CancelDraftJson(body));
 
+            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/nl/tour",
+                _ => _shoppingTours.GetStatusJson());
+
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/tour/parse",
+                body => _shoppingTours.ParseTourJson(body));
+
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/tour/confirm",
+                body => _shoppingTours.ConfirmTourJson(body));
+
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/tour/cancel",
+                body => _shoppingTours.CancelTourJson(body));
+
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/nl/tour/abort",
+                _ => _shoppingTours.AbortTourJson("Aborted by user."));
+
             EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/globaldepots/rules",
                 _ => _globalDepots.GetRulesJson());
 
@@ -420,6 +441,7 @@ namespace EchoEnhanced
                 _autoSell?.ProcessPendingQueue();
                 _aspects?.Tick(UnityEngine.Time.unscaledDeltaTime);
                 _globalDepots?.Tick();
+                _shoppingTours?.Tick();
 
                 if (_autoExplorer != null)
                 {
@@ -552,6 +574,11 @@ namespace EchoEnhanced
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/rule/parse");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/rule/confirm");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/rule/cancel");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/nl/tour");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/parse");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/confirm");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/cancel");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/abort");
                 _harmony?.UnpatchSelf();
             }
             catch { }

@@ -65,7 +65,7 @@ namespace EchoEnhanced.Patches
 
         private static bool FindActivity_Prefix(IdleManager __instance)
         {
-            if (Explorer == null || !Explorer.IsDedicatedRunActive || _travelToPoiMethod == null)
+            if (Explorer == null || !Explorer.IsDedicatedRunActive || _travelToPoiMethod == null || ShoppingTourPatches.TourActive)
             {
                 return true;
             }

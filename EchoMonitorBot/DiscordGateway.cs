@@ -323,6 +323,7 @@ public sealed class DiscordGateway : IDisposable
             MakeCommand("empire", "Show outpost storage, refining output, depot backlog, and refined products."),
             MakeDepotCommand(),
             MakeRuleCommand(),
+            MakeShopCommand(),
             MakeCommand("recover", "Open an ephemeral recovery control panel."),
             MakeCommand("reset_session", "Reset the EchoMonitor session baseline (allowed users only).")
         };
@@ -369,6 +370,39 @@ public sealed class DiscordGateway : IDisposable
                     new JsonObject { ["name"] = "Auto-Sell", ["value"] = "autosell" },
                     new JsonObject { ["name"] = "Auto-Buy", ["value"] = "autobuy" }
                 }
+            }
+        }
+    };
+
+    private static JsonObject MakeShopCommand() => new()
+    {
+        ["name"] = "shop",
+        ["type"] = 1,
+        ["description"] = "Plan an ECHO shopping tour from plain English. Shows a route preview; nothing runs until you confirm.",
+        ["options"] = new JsonArray
+        {
+            new JsonObject
+            {
+                ["name"] = "instruction",
+                ["description"] = "What to buy (e.g. Buy 20 warp fuel cells and an Exotic large railgun)",
+                ["type"] = 3,
+                ["required"] = true
+            },
+            new JsonObject
+            {
+                ["name"] = "cap",
+                ["description"] = "Credit cap for the whole tour (default: from the instruction or EchoEnhanced config)",
+                ["type"] = 4,
+                ["required"] = false,
+                ["min_value"] = 1
+            },
+            new JsonObject
+            {
+                ["name"] = "max_jumps",
+                ["description"] = "Furthest stop, in jumps (default: EchoEnhanced config maximum)",
+                ["type"] = 4,
+                ["required"] = false,
+                ["min_value"] = 0
             }
         }
     };
