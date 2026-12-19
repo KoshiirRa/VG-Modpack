@@ -39,15 +39,20 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
 
 ---
 
-### Milestone 20 (Planned — FleetSkills) ⏳ — Dual Fleet Progression Trees (Empire Doctrine & Wing Commander)
+### Milestone 20 (In Progress — FleetSkills) 🚧 — Dual Fleet Progression Trees (Empire Doctrine & Wing Commander)
 - Issues: Phase 1 [#11](../../issues/11), Phase 2 [#12](../../issues/12).
 - Full retool of `mods/FleetSkills/` into two complementary, non-competing fleet progression trees (spec: `docs/superpowers/specs/2026-12-08-fleet-skills-retool-design.md`), delivered in two phases:
-- **Phase 1 — Empire Doctrine (`EmpireWindow` Tab)**:
-  - Powered by **Empire Level (1–20)** at **2 Doctrine Points per level (40 total)** with credit-based respec, points-in-branch tier gating (0 / 5 / 10 / 15 pts), and vanilla-like balance across three branches (**Bastion** for siege defense & station hulls, **Armada** for fleet slots/budget/shipyard discounts/replacements, and **Admiralty** for offensive projection, logistics, and Ship Captain academy).
+- **Phase 1 — Empire Doctrine (`EmpireWindow` Tab)** ✅ *(implemented in `FleetSkills/`; see [FleetSkills/README.md](FleetSkills/README.md))*:
+  - Powered by **Empire Level (1–20)** at **2 Doctrine Points per level (40 total)**, with points-in-branch tier gating (0 / 5 / 10 / 15 pts) across three branches: **Bastion** for siege defense and station hulls, **Armada** for fleet slots, budget, shipyard discounts and reinforcement delivery, and **Admiralty** for offensive projection, logistics and the Ship Captain academy.
+  - Respec (agreed in [#11](../../issues/11)) costs `3M × spent points × CostMultiplier(player level) / CostMultiplier(60)` credits plus 50 Vanguard Marks per point. It is free while 10 or fewer points are spent, and it only works while docked at a station in your empire or an outpost you control.
+  - **Grand Admiral** grants +15% battle strength only. Empire Fleets can't seat Ship Captains, so the planned Captain XP line was dropped.
+  - With **CustomOutposts**, Officer Academy captain slots add and promotion discounts multiply.
+  - Armada Tier 3 is **Rapid Deployment** (up to -50% travel time for ships heading to Empire Fleets). It replaced *Standing Reserves*, because vanilla replenishment and loadouts are switched off in the current build. **Provisional:** revisit once vanilla reinforcements settle.
+  - Engagement bonuses are snapshotted when a battle or intercept starts.
 - **Phase 2 — Wing Commander (`CaptainSkillTree` Tree)**:
   - Native Commander skill tree auto-unlocking at Level 10 with Personal Fleet, earning Mastery XP from active Personal Fleet wingmen and carrier-deployed Hangar Bay fighters (`isCarrierFighter = true`).
   - 11 focused nodes covering personal fleet budget/ships, wingman & hangar fighter combat/defense/warp/logistics, flagship aura synergy, Ship Captain XP, boarding reinforcements, and **Keystone: Commander's Oversight** (inheriting 50% of the Commander's Mining & Salvaging tree stat boosts and special procs on wingmen and hangar fighters lacking a matching Ship Captain).
-- **Save Safety & Config**: Namespaced inline JSON keys (`fleetSkillsDoctrine` / `fleetSkillsWingCommander`) ignored safely by vanilla if uninstalled, soft-cap grandfathering on respec, and BepInEx config for feature toggles, global scale multiplier, and respec cost.
+- **Save Safety & Config**: Namespaced inline JSON keys (`fleetSkillsDoctrine` / `fleetSkillsWingCommander`) that vanilla ignores if the mod is uninstalled, soft-cap grandfathering on respec, and BepInEx config for feature toggles, the global scale multiplier and respec cost. The Phase 1 part ships as `fleetSkillsDoctrine` with `EnableEmpireDoctrine`, `GlobalScaleMultiplier`, `DoctrineRespecCostMultiplier` and `DebugLogging` in `FleetSkills.cfg`.
 
 ---
 
