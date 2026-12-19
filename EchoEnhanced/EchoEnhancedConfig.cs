@@ -34,6 +34,14 @@ namespace EchoEnhanced
         public ConfigEntry<bool> AutoBuyVerboseLog { get; }
         public ConfigEntry<KeyboardShortcut> AutoBuyScanHotkey { get; }
 
+        public ConfigEntry<bool> ShoppingToursEnabled { get; }
+        public ConfigEntry<long> ShoppingTourMaxCreditCap { get; }
+        public ConfigEntry<long> ShoppingTourDefaultCreditCap { get; }
+        public ConfigEntry<int> ShoppingTourMaxJumps { get; }
+        public ConfigEntry<long> ShoppingTourMinCreditsReserve { get; }
+        public ConfigEntry<float> ShoppingTourStopTimeoutMinutes { get; }
+        public ConfigEntry<bool> ShoppingTourDiscordAlert { get; }
+
         public ConfigEntry<bool> DroneLoadoutsEnabled { get; }
         public ConfigEntry<float> DroneLoadoutUiScale { get; }
         public ConfigEntry<KeyboardShortcut> DroneLoadoutUiHotkey { get; }
@@ -441,6 +449,21 @@ namespace EchoEnhanced
             ExploreUnlockGatesWithPass = config.Bind("Exploration", "UnlockGatesWithPass", true, "When true, also fly to locked jumpgates whose pass is already in your Data Inventory to unlock them and explore beyond.");
             ExploreToggleHotkey = config.Bind("Exploration", "ToggleDedicatedRunHotkey", new KeyboardShortcut(UnityEngine.KeyCode.E, UnityEngine.KeyCode.LeftAlt), "Hotkey to start or stop a Dedicated Exploration Run.");
             ExploreVerboseLog = config.Bind("Exploration", "VerboseLog", false, "Log detailed exploration routing and warp fuel top-off decisions to BepInEx/LogOutput.log.");
+
+            ShoppingToursEnabled = config.Bind("ShoppingTours", "Enabled", true,
+                "Allow freeform ECHO shopping tours (parsed by the BYO LLM from the Web UI or Discord /shop). Nothing travels or buys until a previewed tour is confirmed.");
+            ShoppingTourMaxCreditCap = config.Bind("ShoppingTours", "MaxCreditCap", 10000000L,
+                "Hard ceiling on a tour's credit cap. Instructions or requests asking for more are rejected.");
+            ShoppingTourDefaultCreditCap = config.Bind("ShoppingTours", "DefaultCreditCap", 1000000L,
+                "Credit cap used when neither the instruction nor the request names one (0 = always require a cap).");
+            ShoppingTourMaxJumps = config.Bind("ShoppingTours", "MaxJumps", 5,
+                "Furthest a tour may travel from the current system, in jumps (0 = current system only).");
+            ShoppingTourMinCreditsReserve = config.Bind("ShoppingTours", "MinCreditsReserve", 0L,
+                "Never let a tour purchase drop your credits below this amount.");
+            ShoppingTourStopTimeoutMinutes = config.Bind("ShoppingTours", "StopTimeoutMinutes", 20f,
+                "Abort the tour if ECHO cannot reach and dock at the next stop within this many minutes.");
+            ShoppingTourDiscordAlert = config.Bind("ShoppingTours", "DiscordAlert", true,
+                "Broadcast a Discord alert via EchoMonitor SSE when a shopping tour finishes or is aborted.");
 
             GlobalDepotsEnabled = config.Bind(
                 "GlobalDepots",

@@ -26,6 +26,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - **Fleet Drone Loadouts & Auto-Swapping**: Save and apply fleet-wide drone presets via in-game overlay (`Alt+D`), quick-apply hotkeys (`Alt+1`/`2`/`3`), and automatic mission-type drone swapping.
 - **Auto-Favorite, Auto-Sell & Auto-Buy**: Hot-reloading JSON rules with rarity, item level, equipment size (`Small`/`Medium`/`Large`), aspect count (`minAspects`/`maxAspects`), conditional type sub-pills (`Module`, `Turret`, `Booster`, `Mining`, `Usable`), main-stat-excluded Workshop reroll-aware substat matching, and optional **Fav Only Matching** strict sync; safe Auto-Sell protecting favorites/mission items; Auto-Buy for unknown blueprints, Officer Upgrade Items, and qualifying gear with credit-reserve & rep guards.
 - **Natural Language Rule Generation (BYO LLM)**: Describe Auto-Favorite, Auto-Sell, or Auto-Buy rules in plain English from the Web UI or Discord `/rule` (presets for Ollama, OpenAI, Gemini, Groq) with interactive Draft Preview and Confirm/Discard.
+- **Freeform Shopping Tours (BYO LLM)**: Describe a shopping list in plain English from the Web UI or Discord `/shop`. ECHO shows a route preview with a credit cap and travels or buys nothing until you confirm. See [`EchoEnhanced/README.md`](EchoEnhanced/README.md#freeform-shopping-tours-milestone-5).
 - **Automated Exploration**: Dedicated Exploration Run mode + optional Passive Fallback that plots routes through unvisited systems, docks safely to top off warp fuel, and unlocks locked JumpGates automatically using stored Data inventory passes.
 - **Auto-Extract Aspects**: Periodically visits the nearest Salvage Workshop to extract target aspects from non-favorited Armory gear (lowest item level first).
 - **Cross-System Autopilot & Artificial Global Depots**: Breadth-first cross-system POI fallback for Mining, Salvage, and Combat; automated galaxy-wide resource consolidation via self-cleaning one-off `CargoRoute`s with in-flight cargo accounting and EchoMonitor Web UI controls.
@@ -58,7 +59,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 ### `EchoMonitorBot/` — Standalone C# / .NET 8 Companion Discord Bot
 - Zero third-party NuGet dependencies (native `ClientWebSocket`, `HttpClient`, `System.Text.Json`), publishes as a self-contained single-file `win-x64` `EchoMonitorBot.exe`.
 - Connects to EchoMonitor's `/api/events` SSE stream with **Crash vs. Clean Shutdown** detection (`event: shutdown`).
-- Real-time Discord alert embeds with interactive recovery buttons (`[Warp Safe Station]`, `[Abandon Mission]`, `[Warp to Defend]`, `[Reset ECHO]`, `[Dismiss]`), rare loot (with equipment size) & ready blueprint alerts, periodic session digests, and slash commands (`/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` — powered by EchoEnhanced's BYO LLM Natural Language Rule Engine, `/recover`, `/reset_session`).
+- Real-time Discord alert embeds with interactive recovery buttons (`[Warp Safe Station]`, `[Abandon Mission]`, `[Warp to Defend]`, `[Reset ECHO]`, `[Dismiss]`), rare loot (with equipment size) & ready blueprint alerts, periodic session digests, and slash commands (`/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` — powered by EchoEnhanced's BYO LLM Natural Language Rule Engine, `/shop` shopping tours, `/recover`, `/reset_session`).
 - Optional `AutoLaunchBot = true` in `EchoMonitor.cfg` launches `EchoMonitorBot.exe` automatically when the game starts.
 
 ## Installation
@@ -137,6 +138,7 @@ dotnet build MainMenuMods.Preloader/MainMenuMods.Preloader.csproj -c Release -p:
 # Run unit tests
 dotnet test MainMenuMods.Tests/MainMenuMods.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test CustomOutposts.Tests/CustomOutposts.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test EchoEnhanced.Tests/EchoEnhanced.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 
 # Publish the standalone Discord bot (Windows or Linux)
 cd ../EchoMonitorBot

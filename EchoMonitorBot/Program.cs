@@ -385,6 +385,33 @@ public static class Program
                 0x10B981);
             await _discord.PostChannelMessageAsync(embed, ct: ct);
         }
+        else if (string.Equals(kind, "shoppingtour", StringComparison.OrdinalIgnoreCase))
+        {
+            string status = GetStr(root, "status", "Finished");
+            string message = GetStr(root, "message");
+            long spent = GetLong(root, "spent");
+            long cap = GetLong(root, "creditCap");
+            var lines = new List<string>
+            {
+                $"**{status}** — spent **${FmtNum(spent)}** of a ${FmtNum(cap)} cap. {message}"
+            };
+            if (TryGetArr(root, "results", out var results))
+            {
+                int shown = 0;
+                foreach (var r in results.EnumerateArray())
+                {
+                    if (shown++ >= 15) break;
+                    string note = GetStr(r, "note");
+                    lines.Add($"- **{GetStr(r, "stationName")}**: {GetInt(r, "bought")}/{GetInt(r, "planned")} {GetStr(r, "displayName")} — ${FmtNum(GetLong(r, "spent"))}{(string.IsNullOrEmpty(note) ? "" : $" *({note})*")}");
+                }
+            }
+            bool completed = string.Equals(status, "Completed", StringComparison.OrdinalIgnoreCase);
+            var embed = MakeEmbed(
+                $"Shopping Tour {status}",
+                Truncate(string.Join("\n", lines), 4000),
+                completed ? 0x22C55E : 0xF59E0B);
+            await _discord.PostChannelMessageAsync(embed, ct: ct);
+        }
         else if (string.Equals(kind, "globaldepot", StringComparison.OrdinalIgnoreCase))
         {
             string ruleName = GetStr(root, "ruleName", "Global Depot");
@@ -914,6 +941,48 @@ public static class Program
                 await _discord.EditDeferredReplyAsync(interaction, "", embed: embed, components: comps);
                 break;
             }
+            case "shop":
+            {
+                if (!_config.IsAllowed(interaction.UserId))
+                {
+                    await _discord.ReplyInteractionAsync(interaction, text: "You are not authorized to plan ECHO shopping tours.", ephemeral: true);
+                    break;
+                }
+                interaction.Options.TryGetValue("instruction", out var shopInstruction);
+                if (string.IsNullOrWhiteSpace(shopInstruction))
+                {
+                    await _discord.ReplyInteractionAsync(interaction, text: "Please describe what to buy.", ephemeral: true);
+                    break;
+                }
+                await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+                var tourReq = new JsonObject
+                {
+                    ["instruction"] = shopInstruction.Trim(),
+                    ["source"] = "Discord"
+                };
+                if (interaction.Options.TryGetValue("cap", out var capStr) && long.TryParse(capStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out long capVal) && capVal > 0)
+                    tourReq["creditCap"] = capVal;
+                if (interaction.Options.TryGetValue("max_jumps", out var jumpsStr) && int.TryParse(jumpsStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int jumpsVal) && jumpsVal >= 0)
+                    tourReq["maxJumps"] = jumpsVal;
+
+                var tourRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/parse", tourReq.ToJsonString(), TimeSpan.FromSeconds(60));
+                if (!tourRes.Ok || !tourRes.RawData.HasValue)
+                {
+                    await _discord.EditDeferredReplyAsync(interaction, $"**[REJECTED] Shopping Tour**: {tourRes.Message}\nNothing was planned or started.");
+                    break;
+                }
+                var td = tourRes.RawData.Value;
+                string tourDraftId = GetStr(td, "draftId", "");
+                var tourEmbed = BuildTourPreviewEmbed(td);
+                var tourComps = new JsonArray
+                {
+                    DiscordGateway.MakeActionRow(
+                        DiscordGateway.MakeButton("Confirm & Start Tour", $"em:tour_confirm:{tourDraftId}", 3),
+                        DiscordGateway.MakeButton("Discard", $"em:tour_cancel:{tourDraftId}", 2))
+                };
+                await _discord.EditDeferredReplyAsync(interaction, "", embed: tourEmbed, components: tourComps);
+                break;
+            }
             case "recover":
             {
                 if (!_config.IsAllowed(interaction.UserId))
@@ -988,6 +1057,44 @@ public static class Program
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var xRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/cancel", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
             await _discord.EditDeferredReplyAsync(interaction, $"**[Discarded]**: {xRes.Message}");
+            return;
+        }
+
+        if (interaction.CustomId.StartsWith("em:tour_confirm:", StringComparison.OrdinalIgnoreCase))
+        {
+            string draftId = interaction.CustomId["em:tour_confirm:".Length..];
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var tcRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/confirm", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(20));
+            if (tcRes.Ok)
+            {
+                var abortRow = new JsonArray
+                {
+                    DiscordGateway.MakeActionRow(DiscordGateway.MakeButton("Abort Tour", "em:tour_abort", 4))
+                };
+                await _discord.EditDeferredReplyAsync(interaction, $"**[OK] Shopping Tour**: {tcRes.Message}", components: abortRow);
+            }
+            else
+            {
+                await _discord.EditDeferredReplyAsync(interaction, $"**[FAILED] Shopping Tour**: {tcRes.Message}");
+            }
+            return;
+        }
+
+        if (interaction.CustomId.StartsWith("em:tour_cancel:", StringComparison.OrdinalIgnoreCase))
+        {
+            string draftId = interaction.CustomId["em:tour_cancel:".Length..];
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var tdRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/cancel", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
+            await _discord.EditDeferredReplyAsync(interaction, $"**[Discarded]**: {tdRes.Message}");
+            return;
+        }
+
+        if (string.Equals(interaction.CustomId, "em:tour_abort", StringComparison.OrdinalIgnoreCase))
+        {
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var taRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/abort", "{}", TimeSpan.FromSeconds(15));
+            string taTag = taRes.Ok ? "OK" : "FAILED";
+            await _discord.EditDeferredReplyAsync(interaction, $"**[{taTag}] Abort Tour**: {taRes.Message}");
             return;
         }
 
@@ -1593,6 +1700,45 @@ public static class Program
                 : $"Showing {fields.Count} of {stationsWithHits} matching station(s) • Sort: `{sort}`");
 
         return MakeEmbed(title, desc, 0x38BDF8, fields);
+    }
+
+    private static JsonObject BuildTourPreviewEmbed(JsonElement draft)
+    {
+        var lines = new List<string>();
+        long totalCost = 0, cap = 0;
+        int totalJumps = 0, totalUnits = 0;
+        if (TryGetObj(draft, "plan", out var plan))
+        {
+            totalCost = GetLong(plan, "totalCost");
+            cap = GetLong(plan, "creditCap");
+            totalJumps = GetInt(plan, "totalJumps");
+            totalUnits = GetInt(plan, "totalUnits");
+            if (TryGetArr(plan, "stops", out var stops))
+            {
+                int i = 0;
+                foreach (var stop in stops.EnumerateArray())
+                {
+                    i++;
+                    int leg = GetInt(stop, "legJumps");
+                    string legTag = leg == 0 ? "same system" : $"{leg} jump{(leg == 1 ? "" : "s")}";
+                    string restock = GetBool(stop, "stockMayRefresh") ? " · may restock" : string.Empty;
+                    lines.Add($"**{i}. {GetStr(stop, "stationName")}** ({GetStr(stop, "systemName")}, {legTag}{restock})");
+                    if (TryGetArr(stop, "purchases", out var buys))
+                    {
+                        foreach (var b in buys.EnumerateArray())
+                            lines.Add($"  - {GetInt(b, "quantity")}× {GetStr(b, "displayName")} @ ${FmtNum(GetLong(b, "unitCost"))} = ${FmtNum(GetLong(b, "total"))}");
+                    }
+                }
+            }
+            if (TryGetArr(plan, "warnings", out var warns))
+            {
+                foreach (var w in warns.EnumerateArray())
+                    if (w.ValueKind == JsonValueKind.String) lines.Add($"⚠ {w.GetString()}");
+            }
+        }
+        lines.Insert(0, $"**{totalUnits} item(s)** · **{totalJumps} jump(s)** · **${FmtNum(totalCost)}** of a **${FmtNum(cap)}** cap · you have ${FmtNum(GetLong(draft, "credits"))}");
+        lines.Add("*Nothing travels or buys until you press Confirm. The draft expires in 10 minutes.*");
+        return MakeEmbed($"Shopping Tour Preview — {Truncate(GetStr(draft, "summary", "Shopping tour"), 200)}", Truncate(string.Join("\n", lines), 4000), 0x38BDF8);
     }
 
     private static JsonObject MakeEmbed(string title, string? description, int color, JsonArray? fields = null)

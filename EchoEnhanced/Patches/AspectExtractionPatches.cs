@@ -26,6 +26,7 @@ namespace EchoEnhanced.Patches
         // Returning false skips the original FindActivity for this cycle.
         private static bool FindActivity_Prefix(IdleManager __instance)
         {
+            if (ShoppingTourPatches.TourActive) return true;
             try
             {
                 if (Engine != null && Engine.TryHandleIdleCycle(__instance)) return false;

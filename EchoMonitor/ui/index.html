@@ -1822,6 +1822,34 @@
           </div>
         </div>
 
+        <!-- AI Shopping Tour (Milestone 5) -->
+        <div class="card" style="margin-bottom:14px;padding:12px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+            <div style="font-weight:600;font-size:12px">AI Shopping Tour <span class="mono muted" style="font-weight:400;margin-left:6px">Preview first. Nothing travels or buys until you confirm.</span></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input id="inp-tour-instruction" class="filter-input" type="text" maxlength="600" style="flex:1;min-width:240px" placeholder="e.g. Buy 20 warp fuel cells and an Exotic large railgun, max 2M credits">
+            <input id="inp-tour-cap" class="filter-input" type="number" min="1" step="1" style="width:130px" placeholder="Credit cap" title="Credit cap for this tour (overrides the instruction; blank = instruction or default)">
+            <input id="inp-tour-jumps" class="filter-input" type="number" min="0" step="1" style="width:90px" placeholder="Max jumps" title="Furthest stop, in jumps (blank = configured maximum)">
+            <button id="btn-tour-parse" class="btn" type="button" style="font-weight:600">Preview Tour</button>
+          </div>
+          <div id="tour-status" class="mono hidden" style="margin-top:10px;font-size:11px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span id="tour-status-text"></span>
+            <button id="btn-tour-abort" class="btn hidden" type="button" style="font-size:11px;padding:2px 8px">Abort Tour</button>
+          </div>
+          <div id="tour-draft-panel" class="hidden" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:rgba(56,189,248,0.06)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <div><strong id="tour-draft-summary"></strong><div id="tour-draft-totals" class="mono muted" style="font-size:11px;margin-top:2px"></div></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button id="btn-tour-confirm" class="btn" type="button" style="font-weight:600;background:rgba(34,197,94,0.18);border-color:rgba(34,197,94,0.45);color:#4ade80">Confirm &amp; Start Tour</button>
+                <button id="btn-tour-cancel" class="btn" type="button">Discard</button>
+              </div>
+            </div>
+            <div id="tour-draft-route" style="font-size:12px"></div>
+            <div id="tour-draft-warnings" class="muted" style="font-size:11px;margin-top:6px"></div>
+          </div>
+        </div>
+
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px">
           <button type="button" class="btn enhanced-subtab active" data-subtab="autofav" style="font-weight:600">Auto-Favorite <span id="subcount-autofav" class="mono muted" style="margin-left:4px">0/0</span></button>
           <button type="button" class="btn enhanced-subtab" data-subtab="autosell" style="font-weight:600">Auto-Sell <span id="subcount-autosell" class="mono muted" style="margin-left:4px">0/0</span></button>
@@ -4652,6 +4680,7 @@
       $("enhanced-missing").classList.add("hidden");
       $("enhanced-content").classList.remove("hidden");
       loadNlLlmConfig(data.aiSearch);
+      renderTourStatus(data.shoppingTour);
 
       const af = data.autoFavorite || {};
       const asell = data.autoSell || {};
@@ -5949,6 +5978,104 @@
     await fetch("/api/enhanced/nl/rule/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: currentNlDraft.draftId }) });
     showNlDraft(null);
     showToast("Discarded rule draft.");
+  });
+
+  // ---------------------------------------------------------------- AI Shopping Tour
+  let currentTourDraft = null;
+  let tourPollTimer = null;
+  function tourRouteHtml(plan) {
+    const stops = (plan && plan.stops) || [];
+    return stops.map((s, i) => {
+      const leg = s.legJumps === 0 ? (i === 0 ? "this system" : "same system") : (s.legJumps + " jump" + (s.legJumps === 1 ? "" : "s"));
+      const buys = (s.purchases || []).map((p) =>
+        "<li>" + esc(p.quantity) + "× " + esc(p.displayName) + (p.rarity && p.rarity !== "Standard" ? " <span class=\"muted\">[" + esc(p.rarity) + "]</span>" : "") +
+        " — " + fmtNum(p.unitCost) + " cr each = <strong>" + fmtNum(p.total) + " cr</strong></li>").join("");
+      return "<div style=\"margin:6px 0\"><strong>" + (i + 1) + ". " + esc(s.stationName) + "</strong> <span class=\"muted\">(" + esc(s.systemName) + ", " + esc(leg) + ")</span>" +
+        (s.stockMayRefresh ? " <span class=\"pill pill-state\">may restock</span>" : "") +
+        "<ul style=\"margin:2px 0 0 18px;padding:0\">" + buys + "</ul></div>";
+    }).join("");
+  }
+  function showTourDraft(d) {
+    currentTourDraft = d;
+    const panel = $("tour-draft-panel");
+    if (!d) { panel.classList.add("hidden"); return; }
+    const plan = d.plan || {};
+    $("tour-draft-summary").textContent = d.summary || "Shopping tour";
+    $("tour-draft-totals").textContent = (plan.stops || []).length + " stop(s) · " + (plan.totalJumps || 0) + " jump(s) · " + (plan.totalUnits || 0) + " item(s) · " +
+      fmtNum(plan.totalCost) + " / " + fmtNum(plan.creditCap) + " cr cap · you have " + fmtNum(d.credits) + " cr";
+    $("tour-draft-route").innerHTML = tourRouteHtml(plan);
+    const warns = (plan.warnings || []);
+    $("tour-draft-warnings").innerHTML = warns.map((w) => "⚠ " + esc(w)).join("<br>");
+    panel.classList.remove("hidden");
+  }
+  function renderTourStatus(st) {
+    const box = $("tour-status");
+    if (!box) return;
+    const t = st && st.tour;
+    if (!t || !t.id) { box.classList.add("hidden"); return; }
+    const stopTxt = t.active ? (" · stop " + Math.min((t.stopIndex || 0) + 1, t.stopCount || 0) + "/" + (t.stopCount || 0)) : "";
+    $("tour-status-text").textContent = "Tour " + t.id + " — " + t.status + stopTxt + " · spent " + fmtNum(t.spent) + " / " + fmtNum(t.creditCap) + " cr · " + (t.message || "");
+    $("btn-tour-abort").classList.toggle("hidden", !t.active);
+    box.classList.remove("hidden");
+    if (t.active && !tourPollTimer) {
+      tourPollTimer = setInterval(refreshTourStatus, 4000);
+    } else if (!t.active && tourPollTimer) {
+      clearInterval(tourPollTimer);
+      tourPollTimer = null;
+    }
+  }
+  async function refreshTourStatus() {
+    try {
+      const r = await fetch("/api/enhanced/nl/tour", { cache: "no-store" });
+      if (r.ok) { const res = await r.json(); renderTourStatus(res.shoppingTour); }
+    } catch (_) {}
+  }
+  $("btn-tour-parse")?.addEventListener("click", async () => {
+    const instruction = ($("inp-tour-instruction").value || "").trim();
+    if (!instruction) { showToast("Enter a shopping instruction first.", true); return; }
+    const body = { instruction, source: "Web UI" };
+    const cap = Number($("inp-tour-cap").value);
+    if ($("inp-tour-cap").value !== "" && cap > 0) body.creditCap = Math.floor(cap);
+    const jumps = Number($("inp-tour-jumps").value);
+    if ($("inp-tour-jumps").value !== "" && jumps >= 0) body.maxJumps = Math.floor(jumps);
+    const btn = $("btn-tour-parse");
+    btn.disabled = true;
+    btn.textContent = "Planning...";
+    try {
+      const r = await fetch("/api/enhanced/nl/tour/parse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await r.json();
+      if (!res.ok) { showTourDraft(null); showToast(res.error || "Failed to plan shopping tour.", true); return; }
+      showTourDraft(res);
+    } catch (e) {
+      showToast("Shopping tour request failed: " + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Preview Tour";
+    }
+  });
+  $("inp-tour-instruction")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("btn-tour-parse")?.click();
+  });
+  $("btn-tour-confirm")?.addEventListener("click", async () => {
+    if (!currentTourDraft) return;
+    const r = await fetch("/api/enhanced/nl/tour/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: currentTourDraft.draftId }) });
+    const res = await r.json();
+    showToast(res.ok ? (res.message || "Shopping tour started.") : (res.error || "Confirm failed."), !res.ok);
+    showTourDraft(null);
+    if (res.ok) $("inp-tour-instruction").value = "";
+    refreshTourStatus();
+  });
+  $("btn-tour-cancel")?.addEventListener("click", async () => {
+    if (!currentTourDraft) return;
+    await fetch("/api/enhanced/nl/tour/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draftId: currentTourDraft.draftId }) });
+    showTourDraft(null);
+    showToast("Discarded shopping tour.");
+  });
+  $("btn-tour-abort")?.addEventListener("click", async () => {
+    const r = await fetch("/api/enhanced/nl/tour/abort", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const res = await r.json();
+    showToast(res.ok ? (res.message || "Shopping tour aborted.") : (res.error || "Abort failed."), !res.ok);
+    refreshTourStatus();
   });
 
   function summarizeGenericRule(r) {

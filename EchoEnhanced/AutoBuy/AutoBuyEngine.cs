@@ -220,7 +220,7 @@ namespace EchoEnhanced.AutoBuy
             }
         }
 
-        private bool? IsBlueprintAlreadyKnown(GamePlayer gp, InventoryItemType item)
+        internal bool? IsBlueprintAlreadyKnown(GamePlayer gp, InventoryItemType item)
         {
             if (gp == null || item == null || item.itemCategory != ItemCategory.Blueprint) return false;
 
@@ -258,7 +258,7 @@ namespace EchoEnhanced.AutoBuy
             return false;
         }
 
-        private static bool CanPurchaseStoreEntry(GamePlayer gp, SpaceStation station, Inventory.InventoryItem entry, long minReserve)
+        internal static bool CanPurchaseStoreEntry(GamePlayer gp, SpaceStation station, Inventory.InventoryItem entry, long minReserve)
         {
             if (gp == null || station == null || entry == null || entry.item == null || entry.count <= 0) return false;
 
@@ -394,7 +394,7 @@ namespace EchoEnhanced.AutoBuy
             return res;
         }
 
-        private static bool ExecuteStoreBuy(GamePlayer gp, SpaceStation station, Inventory.InventoryItem entry, long unitCost)
+        internal static bool ExecuteStoreBuy(GamePlayer gp, SpaceStation station, Inventory.InventoryItem entry, long unitCost)
         {
             if (gp == null || station?.shopInventory == null || entry?.item == null || entry.count <= 0) return false;
 
