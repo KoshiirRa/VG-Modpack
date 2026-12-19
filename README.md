@@ -46,6 +46,11 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - Reusable `CustomEquipmentDefinition` / `CustomEquipmentRegistry` framework for cloning and scaling vanilla turrets, modules, and boosters with General Shop, loot, Forge Blueprint, and vanilla-safe save fallback support.
 - Ships the Size 3 **Large Microcell Swarm Launcher** (`LargeMicrocellMissileTurretBuilder` + `RecipeLargeMicrocellSwarm`), falling back cleanly to zero-ammo `LargeCombatLaser` / `RecipeLargeLaser` if uninstalled.
 
+### `WingCommander/` — Wing Commander Skill Tree (`netstandard2.1`)
+- Milestone 20 Phase 2 (FleetSkills): a native **Wing Commander** Commander skill tree for Personal Fleet play. It unlocks at Level 10, spends normal Commander skill points and earns its own Mastery XP from wingmen and carrier-deployed fighters.
+- 11 nodes (46 ranks) for fleet budget and ship cap, wingman and fighter combat, defense, warp and logistics, flagship aura, Ship Captain XP, boarding reinforcements, and the **Commander's Oversight** keystone.
+- A separate plugin from the Phase 1 FleetSkills plugin, with its own `WingCommander.cfg`. It is save-safe: the tree is stored under `fleetSkillsWingCommander`, so the save loads in vanilla if the plugin is removed. See [`WingCommander/README.md`](WingCommander/README.md).
+
 ### `MainMenuMods/` — Mod Manager (`netstandard2.1`)
 
 - **Installed** lists BepInEx plugin DLLs in the plugins directory, including DLLs disabled by the manager. Select a DLL to queue an enable or disable for the next launch. Cancel queued changes from the same row.
@@ -64,7 +69,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 ## Installation
 
 1. Install **BepInEx 5 (x64)** into your Vanguard Galaxy game folder.
-2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
+2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, `WingCommander.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
 3. For Mod Manager controls, copy `MainMenuMods.Preloader.dll` into `BepInEx/patchers/`. Launch Vanguard Galaxy and look for the side panel or **Mods** button on the main menu.
 4. If you installed EchoMonitor, the first launch generates `BepInEx/config/EchoMonitor.cfg`. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
@@ -131,12 +136,14 @@ dotnet build EchoEnhanced/EchoEnhanced.csproj -c Release -p:GameManagedDir="/pat
 dotnet build CustomOutposts/CustomOutposts.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build OutpostLeasing/OutpostLeasing.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build CustomEquipment/CustomEquipment.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet build WingCommander/WingCommander.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build MainMenuMods/MainMenuMods.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet build MainMenuMods.Preloader/MainMenuMods.Preloader.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 
 # Run unit tests
 dotnet test MainMenuMods.Tests/MainMenuMods.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test CustomOutposts.Tests/CustomOutposts.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test WingCommander.Tests/WingCommander.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 
 # Publish the standalone Discord bot (Windows or Linux)
 cd ../EchoMonitorBot
