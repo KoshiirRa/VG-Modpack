@@ -3,7 +3,7 @@
 Fleet progression for Vanguard Galaxy, delivered in two phases (Milestone 20 in [ROADMAP.md](../ROADMAP.md)):
 
 - **Phase 1: Empire Doctrine** (this release). A tab in the Empire window, powered by Empire Level.
-- **Phase 2: Wing Commander** (planned, [#12](../../../issues/12)). A Commander skill tree for Personal Fleet play.
+- **Phase 2: Wing Commander** ([separate plugin](../WingCommander/README.md)). A Commander skill tree for Personal Fleet play.
 
 This build replaces the retired FleetSkills v1 (Commander Mining tree sharing). Vanilla Ship Captains superseded v1, and game version 0.8.3.13 broke it.
 
