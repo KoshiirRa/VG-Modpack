@@ -65,9 +65,15 @@ public sealed class PatchTargetTests
     }
 
     [Fact]
-    public void FleetReplacementsTick_HasRetryConstant()
+    public void WarshipDeliveriesStartLeg_SetsTravelTotalFromTravelDuration()
     {
-        Assert.Equal(1, CountLdcR4(AccessTools.Method(typeof(FleetReplacements), nameof(FleetReplacements.Tick)), FleetReplacements.RetrySeconds));
+        // The Rapid Deployment postfix scales travelTotal after StartLeg; it relies on StartLeg writing it.
+        var startLeg = AccessTools.Method(typeof(WarshipDeliveries), "StartLeg");
+        Assert.NotNull(startLeg);
+        Assert.Equal(typeof(bool), startLeg.ReturnType);
+        Assert.Equal(30f + 30f * 2, WarshipDeliveries.TravelDuration(2));
+        Assert.NotNull(AccessTools.Field(typeof(WarshipDelivery), nameof(WarshipDelivery.travelTotal)));
+        Assert.NotNull(AccessTools.Field(typeof(WarshipDelivery), nameof(WarshipDelivery.travelRemaining)));
     }
 
     [Theory]
@@ -82,46 +88,31 @@ public sealed class PatchTargetTests
     // HarmonyX 2.7 cannot read or patch IL under .NET 9 (its MonoMod build predates it), so the transpilers
     // run on synthetic instruction lists here; the tests above confirm the real IL holds each constant once.
     [Theory]
-    [InlineData(typeof(DoctrineArmadaPatches), "FleetReplacements_Tick_Transpiler", "ReplacementRetrySeconds", false)]
-    [InlineData(typeof(DoctrineHopsPatches), "EmpireFleets_IsReachable_Transpiler", "AdjustHops", true)]
-    [InlineData(typeof(DoctrineHopsPatches), "EmpireFleets_GetReturnTrip_Transpiler", "AdjustHops", true)]
-    [InlineData(typeof(DoctrineHopsPatches), "EmpireFleets_FindNearestHeldSystem_Transpiler", "AdjustHops", true)]
-    public void Transpilers_InsertTheirHookOnce(Type patchClass, string transpiler, string hookName, bool hops)
+    [InlineData("EmpireFleets_IsReachable_Transpiler")]
+    [InlineData("EmpireFleets_GetReturnTrip_Transpiler")]
+    [InlineData("EmpireFleets_FindNearestHeldSystem_Transpiler")]
+    public void Transpilers_InsertTheirHookOnce(string transpiler)
     {
-        var target = new CodeInstruction(hops ? OpCodes.Ldc_I4_S : OpCodes.Ldc_R4, hops ? (object)(sbyte)EmpireFleets.MaxOrderHops : FleetReplacements.RetrySeconds);
-        var decoy = new CodeInstruction(hops ? OpCodes.Ldc_I4_S : OpCodes.Ldc_R4, hops ? (object)(sbyte)29 : 59f);
+        var target = new CodeInstruction(OpCodes.Ldc_I4_S, (sbyte)EmpireFleets.MaxOrderHops);
+        var decoy = new CodeInstruction(OpCodes.Ldc_I4_S, (sbyte)29);
         var input = new System.Collections.Generic.List<CodeInstruction>
         {
             new CodeInstruction(OpCodes.Ldarg_0), decoy, new CodeInstruction(OpCodes.Pop), target, new CodeInstruction(OpCodes.Ret)
         };
 
-        var method = AccessTools.Method(patchClass, transpiler);
+        var method = AccessTools.Method(typeof(DoctrineHopsPatches), transpiler);
         var args = method.GetParameters().Length == 2 ? new object[] { input, null } : new object[] { input };
         var output = ((System.Collections.Generic.IEnumerable<CodeInstruction>)method.Invoke(null, args)).ToList();
 
-        Assert.Equal(1, output.Count(i => i.opcode == OpCodes.Call && i.operand is MethodInfo m && m.Name == hookName));
+        Assert.Equal(1, output.Count(i => i.opcode == OpCodes.Call && i.operand is MethodInfo m && m.Name == "AdjustHops"));
         Assert.Contains(output, i => ReferenceEquals(i, decoy));
-        if (hops)
-        {
-            // Constant kept, then fleet + destination pushed and AdjustHops(base, fleet, destination) called.
-            int at = output.IndexOf(target);
-            Assert.True(at >= 0);
-            Assert.Equal(OpCodes.Ldarg_0, output[at + 1].opcode);
-            Assert.Equal(OpCodes.Call, output[at + 3].opcode);
-            Assert.Equal(3, ((MethodInfo)output[at + 3].operand).GetParameters().Length);
-        }
-        else
-        {
-            Assert.DoesNotContain(output, i => ReferenceEquals(i, target));
-        }
-    }
 
-    private static int CountLdcR4(MethodBase method, float value)
-    {
-        Assert.NotNull(method);
-        byte[] il = method.GetMethodBody().GetILAsByteArray();
-        byte[] pattern = new byte[] { (byte)OpCodes.Ldc_R4.Value }.Concat(BitConverter.GetBytes(value)).ToArray();
-        return CountPattern(il, pattern);
+        // Constant kept, then fleet + destination pushed and AdjustHops(base, fleet, destination) called.
+        int at = output.IndexOf(target);
+        Assert.True(at >= 0);
+        Assert.Equal(OpCodes.Ldarg_0, output[at + 1].opcode);
+        Assert.Equal(OpCodes.Call, output[at + 3].opcode);
+        Assert.Equal(3, ((MethodInfo)output[at + 3].operand).GetParameters().Length);
     }
 
     private static int CountLdcI4(MethodBase method, int value)

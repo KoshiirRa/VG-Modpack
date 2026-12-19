@@ -59,7 +59,10 @@ public static class DoctrineCatalog
     public const string Shipyards = "armada_shipyards";
     public const string AcceleratedSlots = "armada_accelerated_slots";
     public const string YardSpeed = "armada_yard_speed";
-    public const string StandingReserves = "armada_replenish_cadence";
+    // Rapid Deployment replaced the spec's Standing Reserves effect (vanilla replenishment and loadouts are
+    // switched off in this game build). The node ID is kept so saved ranks carry over. Provisional: to be
+    // revisited once vanilla reinforcements settle.
+    public const string RapidDeployment = "armada_replenish_cadence";
     public const string CombinedArms = "armada_keystone_combined_arms";
 
     public const string OfficerAcademy = "admiralty_officer_academy";
@@ -91,8 +94,8 @@ public static class DoctrineCatalog
             (r, s) => $"+{DoctrineEffects.ScaledCount(r, 1f, s)} Empire Fleet slot(s), once your first slot is unlocked."),
         new(YardSpeed, DoctrineBranch.Armada, DoctrineTier.Tier2, 3, "Rapid Drydocks",
             (r, s) => $"+{Pct(DoctrineEffects.YardSpeedPerRank * r * s)} Construction Yard ship build speed."),
-        new(StandingReserves, DoctrineBranch.Armada, DoctrineTier.Tier3, 5, "Standing Reserves",
-            (r, s) => $"Fleet replacement retry interval: {DoctrineEffects.ReplacementRetrySeconds(r, s):0}s (base {DoctrineEffects.BaseReplacementRetrySeconds:0}s)."),
+        new(RapidDeployment, DoctrineBranch.Armada, DoctrineTier.Tier3, 5, "Rapid Deployment",
+            (r, s) => $"-{Pct(DoctrineEffects.ClampedReduction(DoctrineEffects.DeliveryTimePerRank * r * s, DoctrineEffects.MinDeliveryTimeFactor))} travel time for new and assigned ships heading to your Empire Fleets."),
         new(CombinedArms, DoctrineBranch.Armada, DoctrineTier.Keystone, 1, "Keystone: Combined Arms",
             (r, s) => $"+{Pct(DoctrineEffects.CombinedArmsPerRank * s)} Fleet Mix bonus for each ship size class in an Empire Fleet (x2 at 1x scale)."),
 

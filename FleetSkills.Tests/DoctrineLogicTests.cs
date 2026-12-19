@@ -202,7 +202,7 @@ public sealed class DoctrineLogicTests
         AssertClose(0.75f, v.ShipyardCostFactor);
         Assert.Equal(2, v.ExtraFleetSlots);
         AssertClose(1.30f, v.YardSpeedMultiplier);
-        AssertClose(30f, v.ReplacementRetrySeconds);
+        AssertClose(0.50f, v.DeliveryTimeFactor);
         AssertClose(2f, v.CombinedArmsMultiplier);
         AssertClose(0.60f, v.PromoteCostFactor);
         Assert.Equal(5, v.ExtraShipCaptains);
@@ -221,6 +221,7 @@ public sealed class DoctrineLogicTests
         AssertClose(1.25f, half.StationHullMultiplier);
         AssertClose(0.075f, half.GrandAdmiralBonus);
         AssertClose(1.5f, half.CombinedArmsMultiplier);
+        AssertClose(0.75f, half.DeliveryTimeFactor);
         Assert.Equal(1, half.ExtraFleetSlots);       // round(2 * 0.5)
         Assert.Equal(3, half.ExtraShipCaptains);     // round(2.5) away from zero
         Assert.Equal(13, half.ExtraOrderHops);       // round(12.5) away from zero
@@ -234,12 +235,11 @@ public sealed class DoctrineLogicTests
         Assert.True(v.GarrisonDamageFactor > 0f);
         Assert.True(v.ShipyardCostFactor > 0f);
         Assert.True(v.UpkeepFactor > 0f);
-        Assert.True(v.ReplacementRetrySeconds >= DoctrineEffects.MinReplacementRetrySeconds);
-        Assert.True(v.ReplacementRetrySeconds > 0f);
+        Assert.True(v.DeliveryTimeFactor > 0f);
         Assert.True(v.PromoteCostFactor >= 0f);
 
-        // Standing Reserves would be a 150% reduction at 3x; it clamps at the 5s order tick.
-        AssertClose(DoctrineEffects.MinReplacementRetrySeconds, v.ReplacementRetrySeconds);
+        // Rapid Deployment would be a 150% reduction at 3x; travel time clamps at 10% of vanilla.
+        AssertClose(DoctrineEffects.MinDeliveryTimeFactor, v.DeliveryTimeFactor);
         // Officer Academy would be a 120% discount at 3x; the price clamps at 1 credit.
         Assert.Equal(1L, DoctrineEffects.ApplyCostFactor(2_500_000L, v.PromoteCostFactor));
         Assert.Equal(1L, DoctrineEffects.ApplyCostFactor(2L, 0f));
@@ -284,7 +284,7 @@ public sealed class DoctrineLogicTests
         Assert.Equal(0, v.ExtraFleetSlots);
         Assert.Equal(0, v.ExtraShipCaptains);
         Assert.Equal(0, v.ExtraOrderHops);
-        Assert.Equal(DoctrineEffects.BaseReplacementRetrySeconds, v.ReplacementRetrySeconds);
+        Assert.Equal(1f, v.DeliveryTimeFactor);
         Assert.Equal(1f, v.PromoteCostFactor);
         Assert.Equal(0f, v.GrandAdmiralBonus);
     }

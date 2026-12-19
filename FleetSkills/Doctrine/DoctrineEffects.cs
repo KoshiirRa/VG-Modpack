@@ -24,7 +24,7 @@ public static class DoctrineEffects
     public const float FleetBudgetPerRank = 0.05f;
     public const float ShipyardPerRank = 0.05f;
     public const float YardSpeedPerRank = 0.10f;
-    public const float ReplacementPerRank = 0.10f;
+    public const float DeliveryTimePerRank = 0.10f;
     public const float CombinedArmsPerRank = 1.0f;
 
     // Admiralty
@@ -35,14 +35,8 @@ public static class DoctrineEffects
     public const float SpoilsPerRank = 0.05f;
     public const float GrandAdmiralBonus = 0.15f;
 
-    /// <summary>Vanilla <c>FleetReplacements.RetrySeconds</c>.</summary>
-    public const float BaseReplacementRetrySeconds = 60f;
-
-    /// <summary>
-    /// <c>FleetReplacements.Tick</c> is driven from <c>EmpireFleets.Tick</c>, which runs every
-    /// <c>EmpireFleets.OrderCheckSeconds</c> (5s). A shorter interval can never fire sooner.
-    /// </summary>
-    public const float MinReplacementRetrySeconds = 5f;
+    /// <summary>Smallest travel-time factor kept for Rapid Deployment (90% max reduction).</summary>
+    public const float MinDeliveryTimeFactor = 0.10f;
 
     /// <summary>Smallest cost factor kept for credit-cost reductions (shipyards, upkeep).</summary>
     public const float MinCostFactor = 0.05f;
@@ -98,12 +92,6 @@ public static class DoctrineEffects
         return (int)Math.Min(int.MaxValue, ApplyCostFactor((long)cost, factor));
     }
 
-    public static float ReplacementRetrySeconds(int ranks, float scale)
-    {
-        float reduced = BaseReplacementRetrySeconds * (1f - ReplacementPerRank * ranks * scale);
-        return Math.Max(MinReplacementRetrySeconds, Math.Min(BaseReplacementRetrySeconds, reduced));
-    }
-
     public static DoctrineEffectValues Compute(DoctrineState state, float scale)
     {
         scale = ClampScale(scale);
@@ -117,7 +105,7 @@ public static class DoctrineEffects
             v.RapidResponseSpeedMultiplier = 1f;
             v.ShipyardCostFactor = 1f;
             v.YardSpeedMultiplier = 1f;
-            v.ReplacementRetrySeconds = BaseReplacementRetrySeconds;
+            v.DeliveryTimeFactor = 1f;
             v.CombinedArmsMultiplier = 1f;
             v.PromoteCostFactor = 1f;
             v.UpkeepFactor = 1f;
@@ -140,7 +128,7 @@ public static class DoctrineEffects
         v.ShipyardCostFactor = ReductionFactor(ShipyardPerRank * R(DoctrineCatalog.Shipyards) * scale, MinCostFactor);
         v.ExtraFleetSlots = ScaledCount(R(DoctrineCatalog.AcceleratedSlots), 1f, scale);
         v.YardSpeedMultiplier = 1f + YardSpeedPerRank * R(DoctrineCatalog.YardSpeed) * scale;
-        v.ReplacementRetrySeconds = ReplacementRetrySeconds(R(DoctrineCatalog.StandingReserves), scale);
+        v.DeliveryTimeFactor = ReductionFactor(DeliveryTimePerRank * R(DoctrineCatalog.RapidDeployment) * scale, MinDeliveryTimeFactor);
         v.CombinedArmsMultiplier = R(DoctrineCatalog.CombinedArms) > 0 ? 1f + CombinedArmsPerRank * scale : 1f;
 
         // Promotion cost clamps at the 1-credit minimum in ApplyCostFactor, so the factor itself may reach 0.
@@ -173,7 +161,7 @@ public sealed class DoctrineEffectValues
     public float ShipyardCostFactor { get; internal set; }
     public int ExtraFleetSlots { get; internal set; }
     public float YardSpeedMultiplier { get; internal set; }
-    public float ReplacementRetrySeconds { get; internal set; }
+    public float DeliveryTimeFactor { get; internal set; }
     public float CombinedArmsMultiplier { get; internal set; }
 
     public float PromoteCostFactor { get; internal set; }

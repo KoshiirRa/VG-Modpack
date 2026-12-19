@@ -43,7 +43,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - Includes native `OutpostLeasingPopup` from station Airlocks, **Leased Outposts** section in the Empire window, `EchoMonitor` Empire tab badges, and `OutpostLeasingApi` for custom outpost mods.
 
 ### `FleetSkills/` — Empire Doctrine Fleet Progression (`netstandard2.1`)
-- Adds an **Empire Doctrine** tab to the Empire window. Empire Level 1–20 grants **2 Doctrine Points per level** (40 total) to spend across three branches: **Bastion** (siege defense and station hulls), **Armada** (fleet slots, budget, shipyards and replacements) and **Admiralty** (offense, logistics and Ship Captains). A tier unlocks after you spend 0 / 5 / 10 / 15 points in its branch.
+- Adds an **Empire Doctrine** tab to the Empire window. Empire Level 1–20 grants **2 Doctrine Points per level** (40 total) to spend across three branches: **Bastion** (siege defense and station hulls), **Armada** (fleet slots, budget, shipyards and reinforcement delivery) and **Admiralty** (offense, logistics and Ship Captains). A tier unlocks after you spend 0 / 5 / 10 / 15 points in its branch.
 - Respec costs credits that scale with player level, plus 50 Vanguard Marks per point. It is free while 10 or fewer points are spent, and it works only while docked at a station in your empire or at an outpost you control.
 - Ranks are saved inline under `fleetSkillsDoctrine` in the save. The vanilla game ignores that key, so uninstalling the mod leaves the save loadable. Wing Commander (Phase 2) is still planned. See [FleetSkills/README.md](FleetSkills/README.md).
 

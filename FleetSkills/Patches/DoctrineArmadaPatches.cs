@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection.Emit;
 using FleetSkills.Doctrine;
 using HarmonyLib;
 using Source.Galaxy;
@@ -13,7 +12,7 @@ using UnityEngine;
 namespace FleetSkills.Patches;
 
 /// <summary>
-/// Armada branch: Empire Fleet caps, slots, shipyard cost and speed, and the replacement retry cadence.
+/// Armada branch: Empire Fleet caps, slots, shipyard cost and speed, and delivery travel time.
 /// Caps are read by vanilla whenever a fleet is formed, a ship is assigned, a build is ordered or a queued
 /// replacement is retried, so a lower cap after respec blocks new additions while existing ships stay
 /// (decision 4). Nothing here disbands or removes ships.
@@ -87,29 +86,20 @@ internal static class DoctrineArmadaPatches
         return false;
     }
 
-    // Standing Reserves: replace the 60s retry constant in FleetReplacements.Tick with the doctrine interval.
-    [HarmonyPatch(typeof(FleetReplacements), nameof(FleetReplacements.Tick))]
-    [HarmonyTranspiler]
-    private static IEnumerable<CodeInstruction> FleetReplacements_Tick_Transpiler(IEnumerable<CodeInstruction> instructions)
+    // Rapid Deployment: shorten each delivery leg of a ship heading to a player Empire Fleet (built at a
+    // yard or assigned from the player's ships). Vanilla sets travelTotal = TravelDuration(hops) here and
+    // saves it, so each leg is scaled exactly once; garrison and AI deliveries are left alone.
+    [HarmonyPatch(typeof(WarshipDeliveries), "StartLeg")]
+    [HarmonyPostfix]
+    private static void WarshipDeliveries_StartLeg_Postfix(WarshipDelivery delivery, bool __result)
     {
-        var getter = AccessTools.Method(typeof(DoctrineArmadaPatches), nameof(ReplacementRetrySeconds));
-        int replaced = 0;
-        foreach (var ins in instructions)
-        {
-            if (ins.opcode == OpCodes.Ldc_R4 && ins.operand is float f && Mathf.Approximately(f, FleetReplacements.RetrySeconds))
-            {
-                replaced++;
-                yield return new CodeInstruction(OpCodes.Call, getter).MoveLabelsFrom(ins).MoveBlocksFrom(ins);
-                continue;
-            }
-            yield return ins;
-        }
-        if (replaced == 0)
-            Plugin.Log?.LogWarning("Standing Reserves: FleetReplacements.Tick retry constant not found; the node has no effect on this game build.");
-    }
+        if (!__result || !DoctrineRuntime.Enabled || delivery == null) return;
+        float factor = DoctrineRuntime.Live.DeliveryTimeFactor;
+        if (factor >= 1f || delivery.travelTotal <= 0f) return;
+        if (delivery.garrisonStationGuid != null) return;
+        if (!delivery.isPlayerShip && EmpireFleets.GetFleet(delivery.fleetGuid) == null) return;
 
-    private static float ReplacementRetrySeconds()
-    {
-        return DoctrineRuntime.Enabled ? DoctrineRuntime.Live.ReplacementRetrySeconds : FleetReplacements.RetrySeconds;
+        delivery.travelTotal *= factor;
+        delivery.travelRemaining = delivery.travelTotal;
     }
 }
