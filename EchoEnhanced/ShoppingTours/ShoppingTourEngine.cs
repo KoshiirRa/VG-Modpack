@@ -367,12 +367,7 @@ namespace EchoEnhanced.ShoppingTours
                 return Fail("Shop stock, prices or reachability changed since the preview. Nothing was started; parse the instruction again for a fresh preview.");
             if (livePlan.TotalCost > draft.Spec.CreditCap) return Fail("Planned cost is over the credit cap. Nothing was started.");
 
-            bool needsTravel = false;
-            foreach (var stop in livePlan.Stops)
-            {
-                if (!string.Equals(stop.Station.Id, catalog.CurrentStationId, StringComparison.Ordinal)) { needsTravel = true; break; }
-            }
-            if (needsTravel && gp.autopilotSettings != null && gp.autopilotSettings.noTravel)
+            if (gp.autopilotSettings?.noTravel == true)
                 return Fail("ECHO 'No Travel' is enabled in-game. Disable it before starting a shopping tour.");
 
             var run = new TourRun
@@ -445,6 +440,12 @@ namespace EchoEnhanced.ShoppingTours
             var gp = GamePlayer.current;
             if (gp == null || !ReferenceEquals(gp, run.Player) || !gp.autoPlay) return false;
 
+            if (gp.autopilotSettings != null && gp.autopilotSettings.noTravel)
+            {
+                Finish("Aborted", "ECHO 'No Travel' was enabled.");
+                return false;
+            }
+
             Invoke(mgr, SetActivityDelayMethod);
 
             var stop = run.Plan.Stops[run.StopIndex];
@@ -504,11 +505,6 @@ namespace EchoEnhanced.ShoppingTours
                 return true;
             }
 
-            if (gp.autopilotSettings != null && gp.autopilotSettings.noTravel)
-            {
-                Finish("Aborted", "ECHO 'No Travel' was enabled.");
-                return false;
-            }
             if (!travel.CanWeTravel(station))
             {
                 run.Message = $"Waiting to travel to {stationName}.";

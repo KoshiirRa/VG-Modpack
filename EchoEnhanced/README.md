@@ -119,7 +119,7 @@ It uses the same BYO LLM client (`llm.json`) as the rule compiler, and each line
 
 **Confirmation and execution**
 - Drafts are single-use and expire after 10 minutes.
-- On confirm, the plan is rebuilt from live shop data. If anything changed (you moved system, the save changed, or stock, prices or reachability differ from the preview), the tour is refused and nothing starts.
+- On confirm, the plan is rebuilt from live shop data. If anything changed (you moved system, the save changed, or stock, prices or reachability differ from the preview), the tour is refused and nothing starts. Turn off No Travel before confirming a tour.
 - A confirmed tour turns ECHO on and drives the autopilot one stop at a time: travel, dock, buy, next stop. Aspect Extraction and Exploration stand down while it runs.
 - At each stop it buys only the previewed item (same item, rarity and level, still matching the line) at no more than the previewed unit price. It stops at the credit cap and at `ShoppingTours.MinCreditsReserve`. Purchases go to the Armory, then ship cargo.
 - The tour aborts, keeping what it already bought, if you turn ECHO off, enable No Travel, load another save, a stop becomes unsafe, or a stop is not reached within `StopTimeoutMinutes`. You can also abort from the Web UI or Discord.

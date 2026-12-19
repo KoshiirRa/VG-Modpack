@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-08
 **Target Game Version**: Vanguard Galaxy Beta `0.8.3.13` (Unity `6000.4.7f1` Mono, `netstandard2.1`, BepInEx 5 + HarmonyX)
-**Mod Directory**: `mods/FleetSkills/`
+**Mod Directory**: `mods/FleetSkills/` (Phase 1). Phase 2 ships as the separate `WingCommander/` plugin (see §5).
 **Delivery Sequence**: Two-phase implementation — **Phase 1: Empire Doctrine** (`EmpireWindow` tab), followed by **Phase 2: Wing Commander** (`CaptainSkillTree` tree)
 
 ---
@@ -107,32 +107,35 @@ All numeric effects are multiplied by `Config.GlobalScaleMultiplier` (default `1
 
 ## 5. Phase 2 — Wing Commander (`CaptainSkillTree` Tree)
 
+> **Agreed spec for #12 (2026-12-19).** Phase 2 ships as a **separate BepInEx plugin**, `WingCommander` (`WingCommander/`, GUID `WingCommander`, config `BepInEx/config/WingCommander.cfg`), with no dependency on the Phase 1 `FleetSkills.dll` and no shared code or config. The tree has **11 nodes and 46 ranks** (*Expanded Escort Wing* 4 ranks, *Boarding Support* 5 ranks), gated by points spent in the tree: **0** (T1–T2), **5** (T3–T4), **10** (T5–T6), **20** (keystones). Mastery XP is **additive** (the same amount as vanilla awards). Respec is vanilla's free respec only. Where this section and the issue's agreed spec differ, the issue wins; the implemented behaviour is documented in `WingCommander/README.md`.
+
 ### 5.1 Unlock, Economy & Mastery XP
 - **Unlock**: Auto-unlocks at **Player Level 10** (`PersonalFleet.IsUnlocked(player)`), immediately unlocked on existing Lv 10+ saves.
 - **Point Pool**: Normal Commander skill points; integrates with `ResetSkilltrees` and Commander skill loadouts.
 - **Eligible Escort Ships**: Wing Commander's wingman combat/defense/speed/logistics perks, Mastery XP, and `Commander's Oversight` apply to **both** active Personal Fleet wingmen (`shipData.IsInPersonalFleet`) **and** carrier-deployed Hangar Bay fighters (`shipData.isCarrierFighter == true` / `IsCarrierAssigned`), which are full `SpaceShip` instances that receive no benefits from the vanilla Drones tree.
 - **Mastery XP (Lv 0–100)**:
-  - Earned whenever active Personal Fleet wingmen or carrier-deployed Hangar Bay fighters deal combat damage, score kills, mine ore, or salvage wrecks.
-  - **Mastery Passive**: `+0.25%` per Mastery level (**+25% at Mastery 100**) to Personal Fleet point budget (`FleetLevelSteps.PersonalPoints`) and wingman/fighter hull & shield defense.
+  - Earned whenever active Personal Fleet wingmen or carrier-deployed Hangar Bay fighters deal combat damage, score kills, mine ore, or salvage wrecks. Implemented as a postfix on `SpaceShipData.AddCrewExperience`: escort XP is added to Wing Commander mastery on top of the vanilla tree's share. Flagship activity earns none.
+  - **Mastery Passive**: `+0.25%` per Mastery level (**+25% at Mastery 100**) to Personal Fleet point budget (applied to `PersonalFleet.MaxPoints` together with *Wingman Command Budget*, never to `FleetLevelSteps.PersonalPoints`) and wingman/fighter hull & shield defense.
 
 ### 5.2 Node Design (11 Focused Nodes + Legacy Mining/Salvaging Keystone)
-Kept focused at **11 high-impact nodes** (46 total ranks) across Tiers 1–6 plus Tier 7–8 keystones — no filler padding `[Builder Call]`:
+Kept focused at **11 high-impact nodes** (**46 total ranks** after the agreed rank changes below) across Tiers 1–6 plus Tier 7–8 keystones — no filler padding `[Builder Call]`:
 - **Core Coordination & Budget (Tiers 1–4)**:
-  - *Wingman Command Budget* (5 ranks): +5% / rank (**+25%**) `FleetLevelSteps.PersonalPoints`
-  - *Expanded Escort Wing* (3 ranks): +1 / rank (**+3**) `FleetLevelSteps.PersonalShips`
+  - *Wingman Command Budget* (5 ranks): +5% / rank (**+25%**) Personal Fleet points (applied to `PersonalFleet.MaxPoints`, which wraps `FleetLevelSteps.PersonalPoints`. The raw step table also drives enemy threat (`MapPointOfInterest.ThreatPointsAt`), the Ship Captain cap and rift restrictions, so it is never patched, and nothing in this tree raises enemy threat. Agreed with the owner on PR #28, replacing the acceptance wording `FleetLevelSteps.*`.)
+  - *Expanded Escort Wing* (**4 ranks**): +1 / rank (**+4**) Personal Fleet ships (applied to `PersonalFleet.MaxShips`, which wraps `FleetLevelSteps.PersonalShips`; the raw table is not patched)
   - *Formation Drives* (5 ranks): +6% / rank (**+30%**) wingman & hangar fighter thrust/warp speed
   - *Fleet Shield Harmonics* (5 ranks): +5% / rank (**+25%**) wingman & hangar fighter shield & armor HP
   - *Coordinated Fire* (5 ranks): +4% / rank (**+20%**) wingman & hangar fighter weapon damage, plus an additional +2% / rank (**+10%**) when firing on the flagship's current target `[Builder Call]`
   - *Field Logistics* (5 ranks): +5% / rank (**+25%**) wingman & hangar fighter passive hull/shield repair rate & cargo capacity
 - **Synergy, Captains & Boarding (Tiers 5–6)**:
-  - *Flagship Presence* (5 ranks): Flagship gains +2% / rank (**+10%**) damage & defenses per active Personal Fleet wingman or deployed hangar fighter (capped at 5 ships)
+  - *Flagship Presence* (5 ranks): Flagship gains a flat +2% / rank (**+10%**) damage & defenses while at least one non-flagship Personal Fleet wingman or carrier fighter is deployed and alive. It does not scale with the number of escorts (owner decision on PR #28).
   - *Officer Mentorship* (5 ranks): +8% / rank (**+40%**) XP earned by Ship Captains flying in your Personal Fleet
-  - *Boarding Support* (3 ranks): +15% / rank (**+45%**) marine reinforcement chance and +10% / rank (**+30%**) reinforcement strength from Personal Fleet during boarding (`BoardingHomeShips`) `[Builder Call]`
+  - *Boarding Support* (**5 ranks**): +9 percentage points / rank (**+45**, capped at 95%) on vanilla's Personal Fleet boarding reinforcement chance (`DungeonOperation.GetFleetReinforcementChance`, 20%, or 30% with enemy reinforcements), and +6% / rank (**+30%**, at least 1 more, limited to the marines aboard) on the marines that ship sends (`DispatchFleetReinforcer`, vanilla `clamp(size tier, 3, 8)`) `[Builder Call]`
 - **High-Tier Keystones (Tiers 7–8)**:
   - *Keystone: Task Force Doctrine* (1 rank): Personal Fleet wingmen and hangar fighters operating in the **same active POI** as the flagship gain **+15% weapon, mining, and salvage speed** `[Builder Call]`.
   - *Keystone: Commander's Oversight* (1 rank): **Legacy FleetSkills successor** — non-flagship Personal Fleet wingmen **and carrier-deployed Hangar Bay fighters** that do **not** have a Mining or Salvaging Ship Captain assigned inherit **50%** (`CommandersOversightSharePct`, rounded up, min 1 rank) of your Commander's activated **Mining** and **Salvaging** skill tree **stat boosts AND special procs/behaviors** (e.g., `MiningSkills` / `AbstractMiningTurret` and equivalent Salvaging hooks). Ships with a dedicated Mining or Salvaging Ship Captain use their own full tree instead.
 
 ### 5.3 `CaptainSkillTree` Integration
+- Tier gates: points spent in the tree, 0 / 5 / 10 / 20 (`requiredPointsInTree`), no `requiredNode` chains. Vanilla story gates on Tier 4+ and Tier 7+ columns still apply.
 - Clone a vanilla `Skilltree` prefab at runtime after `Skilltree.LoadAll()` and register `"WingCommander"` into `Skilltree.allTrees`.
 - Populate localized strings via `Translation.Get` Harmony postfix (`@SkillTreeWingCommander`, node names/descriptions) so no game assets are modified.
 - Ensure `CaptainSkillTree.badgesContainer` cleanly accommodates 10 badges (adjust spacing/layout if needed so nothing clips).
@@ -146,13 +149,17 @@ Kept focused at **11 high-impact nodes** (46 total ranks) across Tiers 1–6 plu
   - Patch `EmpireLevel.ToJson()` (postfix) to attach `"fleetSkillsDoctrine": { "version": 1, "ranks": { "<nodeId>": <int>, ... } }`.
   - Patch `EmpireLevel.FromJson(JsonValue)` (postfix) to hydrate the in-memory doctrine state for the loaded save; reset to empty on new game / missing key.
   - If `FleetSkills.dll` is uninstalled, vanilla `EmpireLevel.FromJson` ignores `"fleetSkillsDoctrine"` with zero errors.
-- **Wing Commander**:
+- **Wing Commander** (agreed spec, decision 1a: the tree is stripped from **both** `skillTrees` and every `loadouts[].skillTrees[]` entry, because vanilla also dereferences unknown tree names in loadouts; per-loadout ranks are stored under the same key):
   - Patch `CaptainData.ToJson()` (or `SkillTreeData` serialization) so `"WingCommander"` is **excluded** from vanilla `skillTrees` array and saved under `"fleetSkillsWingCommander": { "version": 1, "masteryLevel": ..., "masteryXp": ..., "nodes": { ... } }` instead (refunding its spent points cleanly in the vanilla point math if the mod is ever removed!).
   - On load, rehydrate `"WingCommander"` into `CaptainData.skillTrees` from `"fleetSkillsWingCommander"`. If `EnableWingCommander = false`, leave the saved JSON untouched on disk and treat its points as unspent; if re-enabled later and available points are short, clamp/refund cleanly on load so skill points never go negative `[Builder Call]`.
 - **Over-Cap Grandfathering `[Builder Call]`**:
   - Respeccing Empire Doctrine, switching Commander skill loadouts, or lowering `GlobalScaleMultiplier` while over base caps (Empire Fleets, Ship Captains, Personal Fleet ships/points) **grandfathers** existing fleets/captains/ships (soft cap — nothing is ever force-disbanded; only *new* creation, promotion, or assignment is blocked until back under cap).
 
-### 6.2 BepInEx Configuration (`BepInEx/config/com.vanguardgalaxy.fleetskills.cfg`)
+### 6.2 BepInEx Configuration
+
+> **Agreed split (2026-12-19).** Each phase has its own plugin and config file. Phase 1 (`FleetSkills.cfg`): `EnableEmpireDoctrine`, `GlobalScaleMultiplier`, `DoctrineRespecCostMultiplier`, `DebugLogging`. Phase 2 (`WingCommander.cfg`): `EnableWingCommander` (`bool`, `true`), its own `GlobalScaleMultiplier` (`float`, `1.0`, `0.25–3.0`, also scaling the mastery passive and the Oversight share), `CommandersOversightSharePct` (`float`, `0.5`) and `DebugLogging` (`bool`, `false`). There is no Wing Commander respec cost. The original single-file list follows for reference.
+
+Original list (`BepInEx/config/com.vanguardgalaxy.fleetskills.cfg`):
 - `EnableEmpireDoctrine` (`bool`, default `true`)
 - `EnableWingCommander` (`bool`, default `true`)
 - `GlobalScaleMultiplier` (`float`, default `1.0`, range `0.25–3.0`)
