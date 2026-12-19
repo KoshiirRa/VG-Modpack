@@ -75,7 +75,15 @@ internal static class WingCommanderMasteryPatches
     }
 }
 
-/// <summary>Boarding Support: Personal Fleet marine reinforcement chance and strength.</summary>
+/// <summary>
+/// Boarding Support modifies vanilla's Personal Fleet boarding reinforcements (<c>DungeonOperation</c>). When a
+/// boarding starts and a Personal Fleet ship within 200 units carries at least <c>clamp(size tier, 3, 8)</c>
+/// marines, vanilla rolls <c>GetFleetReinforcementChance</c> (20%, or 30% with enemy reinforcements). On a
+/// success the nearest such ship flies over at 30% of the estimated duration and sends that many marines
+/// through <c>DispatchFleetReinforcer</c>. This tree adds percentage points to the roll and raises the
+/// marine count at dispatch. <c>GetFleetReinforcementMarines</c> is not patched because it also sets the
+/// eligibility threshold, so raising it would make fewer ships eligible.
+/// </summary>
 internal static class WingCommanderBoardingPatches
 {
     [HarmonyPatch(typeof(DungeonOperation), nameof(DungeonOperation.GetFleetReinforcementChance))]

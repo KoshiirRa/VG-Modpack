@@ -72,7 +72,7 @@ public static class WingCommanderStrings
             {
                 float perRank = WingCommanderMath.Pct(1, WingCommanderMath.BoardingStrengthPerRank, s);
                 float max = WingCommanderMath.Pct(5, WingCommanderMath.BoardingStrengthPerRank, s);
-                return $"During your boardings, the chance that a Personal Fleet wingman sends marine reinforcements rises by {{0}} (relative, up to {FormatPct(WingCommanderMath.MaxReinforcementChance)}), and it sends #{FormatPct(perRank)}# more marines per rank (#{FormatPct(max)}# at max rank, limited to the marines it carries).";
+                return $"During your boardings, the chance that a nearby Personal Fleet wingman stands by with marine reinforcements rises by {{0}} (added to the base #{FormatPct(WingCommanderMath.VanillaReinforcementChance)}#, or #{FormatPct(WingCommanderMath.VanillaReinforcementChanceWithEnemyReinforcements)}# when enemy reinforcements are coming; at most #{FormatPct(WingCommanderMath.MaxReinforcementChance)}#), and the wingman sends #{FormatPct(perRank)}# more marines per rank (#{FormatPct(max)}# at max rank, at least 1 more, limited to the marines it carries).";
             }
             case WingCommanderCatalog.TaskForceDoctrine:
                 return "Wingmen and carrier fighters in space with your flagship gain {0} attack speed, mining power and salvage power.";

@@ -35,6 +35,10 @@ public static class WingCommanderMath
     // Mastery passive: +0.25% per level, +25% at level 100.
     public const float MasteryPerLevel = 0.0025f;
 
+    /// <summary>Vanilla <c>DungeonOperation.GetFleetReinforcementChance</c>: 20%, or 30% when enemy reinforcements are coming.</summary>
+    public const float VanillaReinforcementChance = 0.2f;
+    public const float VanillaReinforcementChanceWithEnemyReinforcements = 0.3f;
+
     /// <summary>Reinforcement chance never rises above this, so a boarding still has a roll.</summary>
     public const float MaxReinforcementChance = 0.95f;
 
@@ -108,22 +112,28 @@ public static class WingCommanderMath
         return Pct(ranks, FlagshipPresencePerRank, scale);
     }
 
-    /// <summary>Boarding Support: the vanilla reinforcement chance raised by <c>+9%</c> per rank (relative), capped at 95%.</summary>
+    /// <summary>
+    /// Boarding Support: vanilla's Personal Fleet reinforcement chance (20%, or 30% with enemy reinforcements)
+    /// plus <c>+9</c> percentage points per rank (<c>+45</c> at max rank, times scale), capped at 95%.
+    /// A chance already above the cap is left alone.
+    /// </summary>
     public static float ReinforcementChance(float baseChance, int ranks, float scale)
     {
-        if (baseChance <= 0f || ranks <= 0) return baseChance;
-        float boosted = baseChance * (1f + Pct(ranks, BoardingChancePerRank, scale));
-        return Math.Max(baseChance, Math.Min(MaxReinforcementChance, boosted));
+        if (baseChance <= 0f || float.IsNaN(baseChance) || ranks <= 0) return baseChance;
+        if (baseChance >= MaxReinforcementChance) return baseChance;
+        return Math.Min(MaxReinforcementChance, baseChance + Pct(ranks, BoardingChancePerRank, scale));
     }
 
     /// <summary>
-    /// Boarding Support: marines sent by a reinforcing wingman, raised by <c>+6%</c> per rank and limited to the
-    /// marines the ship carries. Never fewer than vanilla's count.
+    /// Boarding Support: marines a reinforcing wingman sends (vanilla <c>clamp(size tier, 3, 8)</c>), raised by
+    /// <c>+6%</c> per rank (<c>+30%</c> at max rank, times scale), rounded half away from zero and at least 1 more
+    /// when any rank is invested. Limited to the marines the ship carries and never fewer than vanilla's count.
     /// </summary>
     public static int ReinforcementMarines(int baseMarines, int ranks, float scale, int availableMarines)
     {
         if (baseMarines <= 0 || ranks <= 0) return baseMarines;
-        int boosted = (int)Math.Round(baseMarines * (1.0 + Pct(ranks, BoardingStrengthPerRank, scale)), MidpointRounding.AwayFromZero);
+        double scaled = Math.Round(baseMarines * (1.0 + Pct(ranks, BoardingStrengthPerRank, scale)), MidpointRounding.AwayFromZero);
+        int boosted = (int)Math.Min(int.MaxValue, Math.Max(baseMarines + 1L, (long)scaled));
         return Math.Max(baseMarines, Math.Min(boosted, availableMarines));
     }
 

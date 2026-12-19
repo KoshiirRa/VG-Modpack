@@ -69,14 +69,25 @@ public sealed class MathTests
     }
 
     [Fact]
-    public void BoardingSupport_RaisesChanceAndMarinesWithinLimits()
+    public void BoardingSupport_AddsPercentagePointsToTheVanillaChance()
     {
-        Assert.Equal(0.29f, WingCommanderMath.ReinforcementChance(0.2f, 5, 1f), 5);
-        Assert.Equal(0.435f, WingCommanderMath.ReinforcementChance(0.3f, 5, 1f), 5);
-        Assert.Equal(0.95f, WingCommanderMath.ReinforcementChance(0.9f, 5, 3f), 5);
+        Assert.Equal(0.29f, WingCommanderMath.ReinforcementChance(0.2f, 1, 1f), 5);
+        Assert.Equal(0.65f, WingCommanderMath.ReinforcementChance(0.2f, 5, 1f), 5);   // 20% + 45 points
+        Assert.Equal(0.75f, WingCommanderMath.ReinforcementChance(0.3f, 5, 1f), 5);   // 30% + 45 points
+        Assert.Equal(0.3125f, WingCommanderMath.ReinforcementChance(0.2f, 5, 0.25f), 5);
+        Assert.Equal(0.95f, WingCommanderMath.ReinforcementChance(0.2f, 5, 3f), 5);   // capped
+        Assert.Equal(0.98f, WingCommanderMath.ReinforcementChance(0.98f, 5, 1f), 5);  // never lowered
         Assert.Equal(0.2f, WingCommanderMath.ReinforcementChance(0.2f, 0, 3f));
+        Assert.Equal(0f, WingCommanderMath.ReinforcementChance(0f, 5, 1f));
+    }
 
+    [Fact]
+    public void BoardingSupport_RaisesMarinesWithinLimits()
+    {
         Assert.Equal(10, WingCommanderMath.ReinforcementMarines(8, 5, 1f, 50));   // 8 * 1.3 = 10.4
+        Assert.Equal(4, WingCommanderMath.ReinforcementMarines(3, 5, 1f, 50));    // 3 * 1.3 = 3.9
+        Assert.Equal(4, WingCommanderMath.ReinforcementMarines(3, 1, 1f, 50));    // at least 1 more
+        Assert.Equal(15, WingCommanderMath.ReinforcementMarines(8, 5, 3f, 50));   // 8 * 1.9 = 15.2
         Assert.Equal(9, WingCommanderMath.ReinforcementMarines(8, 5, 1f, 9));     // limited by marines aboard
         Assert.Equal(8, WingCommanderMath.ReinforcementMarines(8, 5, 1f, 2));     // never below vanilla
         Assert.Equal(3, WingCommanderMath.ReinforcementMarines(3, 0, 1f, 50));
