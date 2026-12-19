@@ -10,11 +10,13 @@ using SpaceShipUnit = Behaviour.Unit.SpaceShip;
 namespace WingCommander.Patches;
 
 /// <summary>
-/// Personal Fleet budget (Wingman Command Budget, Expanded Escort Wing, mastery passive) and fleet warp
-/// speed (Formation Drives). The budget is applied to <c>PersonalFleet.MaxPoints / MaxShips</c>, which wrap
-/// <c>FleetLevelSteps.PersonalPoints / PersonalShips</c> for the player; the raw step table also drives
-/// enemy threat and the Ship Captain cap, which this tree leaves alone. Ships above a lowered cap stay in
-/// the fleet (vanilla only checks the cap for new assignments).
+/// Personal Fleet budget (Wingman Command Budget, Expanded Escort Wing and the mastery passive's budget bonus)
+/// and fleet warp speed (Formation Drives). The budget is applied only to <c>PersonalFleet.MaxPoints / MaxShips</c>,
+/// which wrap <c>FleetLevelSteps.PersonalPoints / PersonalShips</c> for the player and are read only by the
+/// Personal Fleet cap checks and UI. The raw <c>FleetLevelSteps</c> table is never patched: it also drives enemy
+/// threat (<c>MapPointOfInterest.ThreatPointsAt</c>), the Ship Captain cap (<c>ShipCaptains.MaxCaptains</c>) and
+/// rift restrictions (<c>RiftRestrictionRoll.ShipCap</c>), which therefore never see Wing Commander bonuses.
+/// Ships above a lowered cap stay in the fleet (vanilla only checks the cap for new assignments).
 /// </summary>
 internal static class WingCommanderFleetPatches
 {
