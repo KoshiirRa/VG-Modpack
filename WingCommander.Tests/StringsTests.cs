@@ -33,6 +33,7 @@ public sealed class StringsTests
         Assert.Contains("#6%# per rank", WingCommanderStrings.Describe(WingCommanderCatalog.CoordinatedFire, 3f, 0.5f));
         Assert.Contains("#10%# at max rank", WingCommanderStrings.Describe(WingCommanderCatalog.CoordinatedFire, 1f, 0.5f));
         Assert.Contains("#30%# at max rank", WingCommanderStrings.Describe(WingCommanderCatalog.BoardingSupport, 1f, 0.5f));
+        Assert.DoesNotContain("for each", WingCommanderStrings.Describe(WingCommanderCatalog.FlagshipPresence, 1f, 0.5f));
     }
 
     [Fact]

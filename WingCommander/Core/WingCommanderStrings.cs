@@ -65,7 +65,7 @@ public static class WingCommanderStrings
             case WingCommanderCatalog.FieldLogistics:
                 return "Wingmen and carrier fighters gain {0} hull and shield regeneration and cargo capacity.";
             case WingCommanderCatalog.FlagshipPresence:
-                return $"Your flagship gains {{0}} combat power and hull, armor and shield capacity for each wingman or carrier fighter in space with it (up to {WingCommanderMath.FlagshipPresenceMaxShips} ships).";
+                return "Your flagship gains {0} combat power and hull, armor and shield capacity while at least one wingman or carrier fighter is deployed and alive.";
             case WingCommanderCatalog.OfficerMentorship:
                 return "Ship Captains flying in your Personal Fleet earn {0} more experience.";
             case WingCommanderCatalog.BoardingSupport:

@@ -25,7 +25,6 @@ public static class WingCommanderMath
 
     // Synergy, captains and boarding (tiers 5-6)
     public const float FlagshipPresencePerRank = 0.02f;
-    public const int FlagshipPresenceMaxShips = 5;
     public const float OfficerMentorshipPerRank = 0.08f;
     public const float BoardingChancePerRank = 0.09f;
     public const float BoardingStrengthPerRank = 0.06f;
@@ -99,11 +98,14 @@ public static class WingCommanderMath
         return (int)Math.Min(int.MaxValue, total);
     }
 
-    /// <summary>Flagship Presence: <c>+2%</c> per rank for each active escort, counting at most 5 escorts.</summary>
-    public static float FlagshipPresence(int ranks, int activeEscorts, float scale)
+    /// <summary>
+    /// Flagship Presence: a flat <c>+2%</c> per rank (<c>+10%</c> at max rank, times scale) while at least one
+    /// wingman or carrier fighter is deployed and alive. The number of escorts does not matter.
+    /// </summary>
+    public static float FlagshipPresence(int ranks, bool escortDeployed, float scale)
     {
-        if (activeEscorts <= 0) return 0f;
-        return Pct(ranks, FlagshipPresencePerRank, scale) * Math.Min(activeEscorts, FlagshipPresenceMaxShips);
+        if (!escortDeployed) return 0f;
+        return Pct(ranks, FlagshipPresencePerRank, scale);
     }
 
     /// <summary>Boarding Support: the vanilla reinforcement chance raised by <c>+9%</c> per rank (relative), capped at 95%.</summary>

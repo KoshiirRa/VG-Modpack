@@ -194,7 +194,7 @@ internal static class WingCommanderEffects
         if (ship == player.currentSpaceShip)
         {
             int presence = WingCommanderState.Rank(data, WingCommanderCatalog.FlagshipPresence);
-            float bonus = WingCommanderMath.FlagshipPresence(presence, CountEscortsInSpace(player), scale);
+            float bonus = presence > 0 ? WingCommanderMath.FlagshipPresence(presence, AnyEscortInSpace(player), scale) : 0f;
             if (bonus > 0f)
             {
                 string name = NodeName(WingCommanderCatalog.FlagshipPresence);
@@ -266,12 +266,12 @@ internal static class WingCommanderEffects
             AddMasteryStatBoosts.Invoke(ship, new object[] { tree, stacks, SourcePrefix + "oversight-mastery" });
     }
 
-    private static int CountEscortsInSpace(GamePlayer player)
+    /// <summary>Flagship Presence condition: at least one wingman or carrier fighter is deployed and alive.</summary>
+    private static bool AnyEscortInSpace(GamePlayer player)
     {
-        int count = 0;
         foreach (var ship in player.spaceShips)
-            if (IsEscort(player, ship) && InSpace(ship)) count++;
-        return count;
+            if (IsEscort(player, ship) && InSpace(ship)) return true;
+        return false;
     }
 
     /// <summary>The flagship's current combat target, looked up once per frame.</summary>

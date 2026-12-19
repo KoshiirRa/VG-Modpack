@@ -58,13 +58,14 @@ public sealed class MathTests
     }
 
     [Fact]
-    public void FlagshipPresence_CountsAtMostFiveEscorts()
+    public void FlagshipPresence_IsFlatWhileAnyEscortIsDeployed()
     {
-        Assert.Equal(0f, WingCommanderMath.FlagshipPresence(5, 0, 1f));
-        Assert.Equal(0.10f, WingCommanderMath.FlagshipPresence(5, 1, 1f), 5);
-        Assert.Equal(0.50f, WingCommanderMath.FlagshipPresence(5, 5, 1f), 5);
-        Assert.Equal(0.50f, WingCommanderMath.FlagshipPresence(5, 12, 1f), 5);
-        Assert.Equal(0.06f, WingCommanderMath.FlagshipPresence(1, 3, 1f), 5);
+        Assert.Equal(0f, WingCommanderMath.FlagshipPresence(5, false, 1f));   // nothing deployed, no aura
+        Assert.Equal(0.02f, WingCommanderMath.FlagshipPresence(1, true, 1f), 5);
+        Assert.Equal(0.10f, WingCommanderMath.FlagshipPresence(5, true, 1f), 5); // +10% at max rank
+        Assert.Equal(0.30f, WingCommanderMath.FlagshipPresence(5, true, 3f), 5);
+        Assert.Equal(0.025f, WingCommanderMath.FlagshipPresence(5, true, 0.25f), 5);
+        Assert.Equal(0f, WingCommanderMath.FlagshipPresence(0, true, 1f));
     }
 
     [Fact]
@@ -118,7 +119,7 @@ public sealed class MathTests
         Assert.True(WingCommanderMath.PersonalShips(2, 4, s) > 2);
         Assert.True(WingCommanderMath.ReinforcementChance(0.3f, 5, s) is > 0.3f and <= 0.95f);
         Assert.True(WingCommanderMath.ReinforcementMarines(3, 5, s, 100) >= 3);
-        Assert.True(1f + WingCommanderMath.FlagshipPresence(5, 5, s) > 1f);
+        Assert.True(1f + WingCommanderMath.FlagshipPresence(5, true, s) > 1f);
         Assert.True(WingCommanderMath.OversightRanks(1, 0.5f, s) >= 1);
         Assert.True(WingCommanderMath.ScaleCap(int.MaxValue - 1, 2f) > 0); // no overflow
     }
