@@ -133,3 +133,14 @@ Late-game personal empire expansion powered by the **Anomaly Generator** (T5).
     - **Quiet Industrial** (safe/low-threat system optimized for Forges, Refineries, Depots, and Hubs)
   - Each charted system is owned by `Faction.player` (`2` fresh outpost slots), scales from host system / Commander level, and integrates natively into `GalaxyMapData`, `SupplyNetwork`, and `JumpPathCache`.
 - **Engine Hooks**: `GalaxyMapData.AddSector`, `SectorMapData.AddSystem`, `SectorMapData.isPlayerSector`, `SystemMapData`, `ConquestSystem` storyteller, `JumpGate`, `PlayerSectorPurchase`.
+
+## Future Work
+
+### Mod Manager — Browse, Install, Update, and Uninstall
+
+- Browse the [VG-Mod-Registry](https://github.com/KoshiirRa/VG-Mod-Registry) catalog in the main menu. Show publisher, release version, game compatibility, and dependencies.
+- Download and verify selected packages, then apply queued installs, updates, and uninstalls before BepInEx discovers plugins on restart.
+- Track files installed by the manager in a local ownership manifest. Preserve enable/disable state on update and leave manually installed files, configuration, and saves in place.
+- Support reviewed community packages when the registry can validate releases from third-party publishers.
+
+See the [package registry and local ownership design](registry/README.md).
