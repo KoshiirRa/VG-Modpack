@@ -221,22 +221,27 @@ namespace MainMenuMods
                 _open = side != PanelSide.Compact;
             }
 
-            float panelWidth = side == PanelSide.Compact ? Mathf.Min(500, width - 2 * PanelLayout.Margin) : PanelLayout.Width;
+            bool compact = side == PanelSide.Compact;
+            float panelScale = compact ? 1f : PanelLayout.DockedScale;
+            float panelWidth = compact ? Mathf.Min(500, width - 2 * PanelLayout.Margin) : PanelLayout.Width;
+            float displayedWidth = panelWidth * panelScale;
+            const float panelHeight = DesignHeight - 2 * 94f;
+            float panelTop = (DesignHeight - panelHeight * panelScale) / 2;
             float panelX = side switch
             {
                 PanelSide.Left => PanelLayout.Margin,
-                PanelSide.Right => width - panelWidth - PanelLayout.Margin,
-                _ => (width - panelWidth) / 2
+                PanelSide.Right => width - displayedWidth - PanelLayout.Margin,
+                _ => (width - displayedWidth) / 2
             };
-            const float panelTop = 94f;
-            Place(_panel, new Rect(panelX, panelTop, panelWidth, DesignHeight - 2 * panelTop));
-            Rect tabBounds = side == PanelSide.Compact
+            _panel.localScale = new Vector3(panelScale, panelScale, 1f);
+            Place(_panel, new Rect(panelX, panelTop, panelWidth, panelHeight));
+            Rect tabBounds = compact
                 ? FindTabSpace(width)
                 : new Rect(side == PanelSide.Right ? width - TabWidth - PanelLayout.Margin : PanelLayout.Margin,
                     panelTop, TabWidth, TabHeight);
             Place((RectTransform)_tab.transform, tabBounds);
 
-            float entryX = _open ? panelX + panelWidth / 2 : tabBounds.center.x;
+            float entryX = _open ? panelX + displayedWidth / 2 : tabBounds.center.x;
             float entryY = _open ? DesignHeight / 2 : tabBounds.center.y;
             SetMenuEntry(new Vector2(entryX, entryY));
             UpdateVisibility();

@@ -122,9 +122,9 @@ namespace MainMenuMods.Tests
         [Theory]
         [InlineData(1280, 450, 450, (int)PanelSide.Compact)]
         [InlineData(1359, 450, 450, (int)PanelSide.Compact)]
-        [InlineData(1360, 0, 378, (int)PanelSide.Right)]
-        [InlineData(1422, 378, 377, (int)PanelSide.Left)]
-        [InlineData(1422, 377, 377, (int)PanelSide.Compact)]
+        [InlineData(1360, 0, 293, (int)PanelSide.Right)]
+        [InlineData(1422, 293, 292, (int)PanelSide.Left)]
+        [InlineData(1422, 292, 292, (int)PanelSide.Compact)]
         [InlineData(1422, 500, 500, (int)PanelSide.Right)]
         public void ChoosesASideOnlyWhenThereIsSpace(float width, float left, float right, int expected) =>
             Assert.Equal((PanelSide)expected, PanelLayout.Choose(width, left, right));

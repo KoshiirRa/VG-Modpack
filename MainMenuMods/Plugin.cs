@@ -4,7 +4,7 @@ using System;
 
 namespace MainMenuMods
 {
-    [BepInPlugin(ModStore.ManagerGuid, "VG Mod Manager", "0.2.0")]
+    [BepInPlugin(ModStore.ManagerGuid, "VG Mod Manager", "0.2.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private StartupCapture _capture;
