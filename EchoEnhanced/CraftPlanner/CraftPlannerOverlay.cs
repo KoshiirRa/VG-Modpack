@@ -38,6 +38,27 @@ namespace EchoEnhanced.CraftPlanner.Game
         private CraftPlan _plan;
         private string _status = string.Empty;
 
+        // IMGUI calls the window several times per frame (layout, repaint, input). All text is built once and reused:
+        // the plan when it changes, the order and queue at most once a second (on a layout pass only, so the layout
+        // and repaint passes of one frame always see the same controls).
+        private const float OrderTextSeconds = 1f;
+        private const int MaxBlockChars = 3000;
+        private CraftPlan _planTextFor;
+        private string _planHeadline = string.Empty;
+        private string _planTotals = string.Empty;
+        private readonly List<KeyValuePair<string, bool>> _planBlocks = new List<KeyValuePair<string, bool>>();
+        private float _orderTextDue;
+        private CraftOrder _orderTextFor;
+        private CraftOrderState _orderTextState;
+        private string _orderSummary = string.Empty;
+        private string _orderTasks = string.Empty;
+        private string _lastOrderSummary = string.Empty;
+        private readonly List<KeyValuePair<string, string>> _queueRows = new List<KeyValuePair<string, string>>();
+        private string _pickerFor;
+        private CraftPlannerCatalog _pickerCatalog;
+        private readonly List<KeyValuePair<string, string>> _pickerRows = new List<KeyValuePair<string, string>>();
+        private bool _pickerMore;
+
         public bool Visible { get; set; }
 
         public CraftPlannerOverlay(CraftPlannerEngine engine, EchoEnhancedConfig config, CraftOrderEngine orders = null)
@@ -283,31 +304,48 @@ namespace EchoEnhanced.CraftPlanner.Game
             else
             {
                 string q = (_search ?? string.Empty).Trim();
-                int shown = 0;
-                foreach (var g in _catalog.Recipes)
+                if (!string.Equals(q, _pickerFor, StringComparison.Ordinal) || !ReferenceEquals(_catalog, _pickerCatalog))
                 {
-                    if (q.Length > 0 && g.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && g.ParentId.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    if (q.Length == 0 && !g.Variants.Any(v => v.Unlocked)) continue;
-                    foreach (var v in g.Variants)
+                    if (Event.current.type == EventType.Layout) BuildPickerRows(q);
+                }
+                foreach (var row in _pickerRows)
+                {
+                    if (GUILayout.Button(row.Value, GUILayout.ExpandWidth(true)))
                     {
-                        if (GUILayout.Button(VariantLabel(g, v), GUILayout.ExpandWidth(true)))
-                        {
-                            _recipeId = v.Id;
-                            _recipeLabel = VariantLabel(g, v);
-                            _pickerOpen = false;
-                            RunPlan();
-                        }
-                        if (++shown >= 60) break;
-                    }
-                    if (shown >= 60)
-                    {
-                        GUILayout.Label("More matches: refine the search.", _wrap);
+                        _recipeId = row.Key;
+                        _recipeLabel = row.Value;
+                        _pickerOpen = false;
+                        RunPlan();
                         break;
                     }
                 }
-                if (shown == 0) GUILayout.Label(q.Length > 0 ? "No recipe matches." : "Type to search all recipes (unlocked ones are listed first).", _wrap);
+                if (_pickerMore) GUILayout.Label("More matches: refine the search.", _wrap);
+                if (_pickerRows.Count == 0) GUILayout.Label(q.Length > 0 ? "No recipe matches." : "Type to search all recipes (unlocked ones are listed first).", _wrap);
             }
             GUILayout.EndScrollView();
+        }
+
+        private void BuildPickerRows(string q)
+        {
+            _pickerFor = q;
+            _pickerCatalog = _catalog;
+            _pickerRows.Clear();
+            _pickerMore = false;
+            if (_catalog == null || !_catalog.Ok) return;
+            foreach (var g in _catalog.Recipes)
+            {
+                if (q.Length > 0 && g.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && g.ParentId.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (q.Length == 0 && !g.Variants.Any(v => v.Unlocked)) continue;
+                foreach (var v in g.Variants)
+                {
+                    if (_pickerRows.Count >= 60)
+                    {
+                        _pickerMore = true;
+                        return;
+                    }
+                    _pickerRows.Add(new KeyValuePair<string, string>(v.Id, VariantLabel(g, v)));
+                }
+            }
         }
 
         private void DrawPlan()
@@ -318,10 +356,32 @@ namespace EchoEnhanced.CraftPlanner.Game
                 GUILayout.Label("Pick a Forge and recipe, then press Plan.", _wrap);
                 return;
             }
-            GUILayout.Label(CraftPlanText.Headline(plan), _bold);
+            if (!ReferenceEquals(plan, _planTextFor)) BuildPlanText(plan);
+            GUILayout.Label(_planHeadline, _bold);
             if (!plan.Ok) return;
-            GUILayout.Label(CraftPlanText.TotalsLine(plan), _wrap);
+            GUILayout.Label(_planTotals, _wrap);
             DrawStartButton(plan);
+            foreach (var block in _planBlocks)
+            {
+                if (block.Value)
+                {
+                    GUILayout.Space(6);
+                    GUILayout.Label(block.Key, _bold);
+                }
+                else
+                {
+                    GUILayout.Label(block.Key, _wrap);
+                }
+            }
+        }
+
+        private void BuildPlanText(CraftPlan plan)
+        {
+            _planTextFor = plan;
+            _planBlocks.Clear();
+            _planHeadline = CraftPlanText.Headline(plan);
+            _planTotals = plan.Ok ? CraftPlanText.TotalsLine(plan) : string.Empty;
+            if (!plan.Ok) return;
             var name = CraftPlanText.NameLookup(plan);
 
             Section("Shortages", plan.Shortages.Count == 0 ? new[] { "None." } : plan.Shortages.Select(s => CraftPlanText.ShortageLine(s) + " — " + s.Detail));
@@ -398,84 +458,127 @@ namespace EchoEnhanced.CraftPlanner.Game
             GUILayout.EndHorizontal();
         }
 
+        private void RefreshOrderText(CraftOrder order)
+        {
+            _orderTextFor = order;
+            _orderTextState = order?.State ?? CraftOrderState.Completed;
+            _orderTextDue = Time.unscaledTime + OrderTextSeconds;
+            _orderSummary = order != null ? CraftOrderText.Summary(order) : string.Empty;
+            var sb = new System.Text.StringBuilder();
+            if (order != null)
+            {
+                foreach (var t in order.Tasks)
+                {
+                    string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
+                    if (sb.Length > 0) sb.Append('\n');
+                    sb.Append("  [").Append(CraftOrderText.TaskStateLabel(t.State)).Append("] ").Append(t.Name);
+                    if (!string.IsNullOrEmpty(detail)) sb.Append(" — ").Append(detail);
+                }
+            }
+            _orderTasks = sb.ToString();
+            var last = order == null ? _orders.History.FirstOrDefault() : null;
+            _lastOrderSummary = last != null ? CraftOrderText.Summary(last) : string.Empty;
+            _queueRows.Clear();
+            int n = 0;
+            foreach (var q in _orders.Queue.Items)
+                _queueRows.Add(new KeyValuePair<string, string>(q.Id, $"  {++n}. {q.Label} (quoted {CraftPlanText.Credits(q.PreviewFees)})"));
+        }
+
         private void DrawOrder()
         {
             if (_orders == null) return;
             var order = _orders.Active;
             var queue = _orders.Queue;
-            if (order == null)
+            if (Event.current.type == EventType.Layout
+                && (Time.unscaledTime >= _orderTextDue || !ReferenceEquals(order, _orderTextFor) || (order != null && order.State != _orderTextState) || _queueRows.Count != queue.Items.Count))
             {
-                var last = _orders.History.FirstOrDefault();
-                if (last != null)
+                RefreshOrderText(order);
+            }
+            if (_orderTextFor == null)
+            {
+                if (_lastOrderSummary.Length > 0)
                 {
                     GUILayout.Label("Last order", _bold);
-                    GUILayout.Label(CraftOrderText.Summary(last), _wrap);
+                    GUILayout.Label(_lastOrderSummary, _wrap);
                     GUILayout.Space(6);
                 }
             }
             else
             {
+                var shown = _orderTextFor;
                 GUILayout.Label("Active order", _bold);
-                GUILayout.Label(CraftOrderText.Summary(order), _wrap);
+                GUILayout.Label(_orderSummary, _wrap);
                 GUILayout.BeginHorizontal();
-                if (order.State == CraftOrderState.Paused && GUILayout.Button("Resume", GUILayout.Width(90)))
+                if (_orderTextState == CraftOrderState.Paused && GUILayout.Button("Resume", GUILayout.Width(90)))
                 {
                     _orders.Resume(out string message);
                     _status = message;
+                    _orderTextDue = 0f;
                 }
-                if (order.IsActive && GUILayout.Button("Stop order", GUILayout.Width(100)))
+                if ((_orderTextState == CraftOrderState.Running || _orderTextState == CraftOrderState.Paused) && GUILayout.Button("Stop order", GUILayout.Width(100)))
                 {
                     _orders.Stop(out string message);
                     _status = message;
+                    _orderTextDue = 0f;
                 }
                 GUILayout.EndHorizontal();
-                foreach (var t in order.Tasks)
-                {
-                    string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
-                    GUILayout.Label($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Name}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap);
-                }
+                if (_orderTasks.Length > 0) GUILayout.Label(_orderTasks, _wrap);
             }
 
-            if (queue.Items.Count > 0 || queue.IsHeld)
+            bool queueHeld = queue.IsHeld;
+            if (_queueRows.Count > 0 || queueHeld)
             {
                 GUILayout.Space(4);
-                GUILayout.Label($"Queue ({queue.Items.Count}/{CraftOrderQueue.MaxQueued}){(queue.IsHeld ? ", paused" : string.Empty)}", _bold);
-                if (queue.IsHeld)
+                GUILayout.Label($"Queue ({_queueRows.Count}/{CraftOrderQueue.MaxQueued}){(queueHeld ? ", paused" : string.Empty)}", _bold);
+                if (queueHeld)
                 {
                     GUILayout.Label(queue.HoldReason, _wrap);
-                    bool orderNeedsResume = order != null && order.State == CraftOrderState.Paused;
+                    bool orderNeedsResume = _orderTextFor != null && _orderTextState == CraftOrderState.Paused;
                     if (!orderNeedsResume && GUILayout.Button(queue.HeldFees >= 0 ? "Resume queue (accept new fees)" : "Resume queue", GUILayout.ExpandWidth(false)))
                     {
                         _orders.Resume(out string message);
                         _status = message;
+                        _orderTextDue = 0f;
                     }
                 }
                 else if (GUILayout.Button("Pause queue", GUILayout.ExpandWidth(false)))
                 {
                     _orders.PauseQueue(out string message);
                     _status = message;
+                    _orderTextDue = 0f;
                 }
-                int n = 0;
-                foreach (var q in queue.Items.ToList())
+                foreach (var row in _queueRows)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label($"  {++n}. {q.Label} (quoted {CraftPlanText.Credits(q.PreviewFees)})", _wrap);
+                    GUILayout.Label(row.Value, _wrap);
                     if (GUILayout.Button("Remove", GUILayout.Width(80)))
                     {
-                        _orders.RemoveQueued(q.Id, out string message);
+                        _orders.RemoveQueued(row.Key, out string message);
                         _status = message;
+                        _orderTextDue = 0f;
                     }
                     GUILayout.EndHorizontal();
                 }
             }
-            if (order != null || queue.Items.Count > 0) GUILayout.Space(8);
+            if (_orderTextFor != null || _queueRows.Count > 0) GUILayout.Space(8);
         }
 
+        /// <summary>A heading plus its lines as a few large labels (one wrapped label is far cheaper than one per line).</summary>
         private void Section(string title, IEnumerable<string> lines)
         {
-            GUILayout.Space(6);
-            GUILayout.Label(title, _bold);
-            foreach (var l in lines) GUILayout.Label(l, _wrap);
+            _planBlocks.Add(new KeyValuePair<string, bool>(title, true));
+            var sb = new System.Text.StringBuilder();
+            foreach (var l in lines)
+            {
+                if (sb.Length > 0 && sb.Length + l.Length + 1 > MaxBlockChars)
+                {
+                    _planBlocks.Add(new KeyValuePair<string, bool>(sb.ToString(), false));
+                    sb.Clear();
+                }
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(l);
+            }
+            if (sb.Length > 0) _planBlocks.Add(new KeyValuePair<string, bool>(sb.ToString(), false));
         }
     }
 }
