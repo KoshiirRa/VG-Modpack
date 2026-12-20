@@ -146,8 +146,8 @@ It uses the same BYO LLM client (`llm.json`) as the rule compiler, and each line
 
 Limits: only credit-priced items in each station's main shop are bought (never Vanguard Marks or other currency items). Your other spending, such as Auto-Buy, does not count toward the tour cap.
 
-### Craft Planner (read-only, Phase 1)
-Pick a Forge outpost, an exact recipe variant (rarity and level) and a quantity, and the planner works backwards through the recipe tree. It lists what you already have, what must be crafted or refined first and where, what the Global Depots would have to ship, and what is missing. **It never changes the game**: nothing is crafted, refined, shipped or bought, no Global Depots route is created and no credits are spent.
+### Craft Planner
+Pick a Forge outpost, an exact recipe variant (rarity and level) and a quantity, and the planner works backwards through the recipe tree. It lists what you already have, what must be crafted or refined first and where, what the Global Depots would have to ship, and what is missing. **Planning never changes the game**: nothing is crafted, refined, shipped or bought, no Global Depots route is created and no credits are spent. Only an order you confirm (see [Craft Orders](#craft-orders)) does that.
 
 **Where to open it**
 - **Forge window**: a **Plan craft** button in the vanilla Forge popup (just left of the result icon; shown only at your own Forge outposts and also when the quantity slider is at zero) opens the in-game overlay for the selected recipe. If the button is missing (for example after a game update), use the hotkey.
@@ -168,13 +168,58 @@ All three use the same planner and the same wording, so the same inputs give the
 
 **Config (`[CraftPlanner]`)**: `Enabled` (true), `ForgeButton` (true; adds the Plan craft button to the Forge window), `OverlayHotkey` (`LeftAlt + P`), `MaxJumps` (0 = unlimited; same default as a Global Depots rule), `MaxFeePerLeg` (0 = no cap; same default as a Global Depots rule's `MaxFeePerRoute`), `MinCreditReserve` (100000; same default as `[GlobalDepots] MinCreditReserve`), `MaxExpansionDepth` (8; range 1–32, deepest recipe level expanded), `UiScale` (0 = automatic). The limits can also be edited from the Web UI tab.
 
-**HTTP API** (all read-only)
+**HTTP API** (read-only)
 - `GET /api/enhanced/craftplanner/catalog`: your Forge outposts and every recipe group with its variants (`unlocked`, `custom`).
-- `POST /api/enhanced/craftplanner/plan`: Body `{"forgeGuid": "...", "recipeId": "...", "quantity": 1}` or, by name, `{"forge": "...", "recipe": "...", "rarity": "Exotic", "quantity": 2}`. Returns the full plan plus `summary {headline, totalsLine, lines}`, or `{ok: false, error}`.
+- `POST /api/enhanced/craftplanner/plan`: Body `{"forgeGuid": "...", "recipeId": "...", "quantity": 1}` or, by name, `{"forge": "...", "recipe": "...", "rarity": "Exotic", "quantity": 2}`. Returns the full plan plus `summary {headline, totalsLine, lines}`, `canStart` and a `draftId` for starting an order, or `{ok: false, error}`.
 - `POST /api/enhanced/craftplanner/config`: Body with any of `maxJumps`, `maxFeePerLeg`, `minCreditReserve`, `maxExpansionDepth`, `enabled`, `forgeButton`.
 - Status is also included in `/api/enhanced/status` as `craftPlanner`.
 
-Out of scope for this phase: starting crafts or refines, dispatching freight, buying, mining, recycling and saving plans.
+The planner itself never buys, mines or recycles. To carry a plan out, start a craft order (below).
+
+### Craft Orders
+A craft order carries out a plan with no shortages: it ships the inputs, starts the intermediate crafts and refines in order, sends their outputs back to the selected Forge and finally crafts the item you asked for. Orders advance whenever the game is running, even when ECHO is off.
+
+**Starting, stopping and resuming**
+- **Forge window / `Alt+P` overlay**: a plan with no shortages shows **Start order** (or **Queue order** while another order is active). Click it, then **Confirm**. The overlay then shows the order's progress with **Resume** and **Stop**, and the queue with **Remove**, **Pause queue** and **Resume queue**.
+- **EchoMonitor Web UI**: *Enhanced → Craft Planner* shows a **Start order** / **Queue order** button under a plan with no shortages, an order card with progress, the log and **Resume** / **Stop**, and a queue card.
+- **Discord**: `/craftplan` adds a **Start order (N cr fees)** button (**Queue order** while another order is active) when the plan can be started. `/craftorder` shows the active order (or the last one) and the queue, with **Resume** / **Stop**, **Pause queue** / **Resume queue** and **Remove #n** buttons. When `DiscordAlert` is on, the bot also posts when an order pauses, completes or is stopped, when the next queued order starts, and when the queue pauses.
+
+Starting re-plans with live data first. It refuses if the plan now has shortages, if the fees are higher than the preview you confirmed, or if they would take your credits below `MinCreditReserve`. The last 5 finished orders are kept.
+
+**Queue**
+- Only one order runs at a time. Confirming a plan while an order is active (or while others are waiting) adds it to the queue instead, up to 10 orders. Queued orders start one after another, in order, when the active one completes.
+- A queued order is **planned again with live stock when its turn comes**: orders ahead of it may have used stock it was previewed with. It must still have no shortages, stay within `MinCreditReserve` and cost no more than the fees you confirmed.
+- If it can't start as confirmed, **the queue pauses** on it (nothing is skipped) and alerts you. **Resume queue** retries it; when only the fees rose, Resume accepts the new total shown for that order. Or **Remove** it to let the rest continue.
+- **Stop** on the running order also pauses the queue, so Stop never starts something new. **Resume queue** continues with the next order once the stopped order's paid jobs finish. **Pause queue** holds the queue without touching the running order.
+- The queue is saved with the game, like the active order.
+
+**What an order does**
+- Each step of the plan becomes a task: a Global Depots shipment (a one-off route named `ECHO Craft <order>.<task>`), a Forge craft, a refine, or the final craft. A task starts only when everything it needs has been made or delivered, a job slot is free, and its inputs are actually there (the Forge's own depot draw counts, as in the vanilla Forge).
+- Fees are charged by the game when each job or shipment starts, exactly as if you started it yourself. The finished item is delivered by the game: to your docked ship's cargo, the Armory or station storage, and the order tells you where.
+- **Never twice**: every task records the job or route it started, and the order is stored in your save game next to those jobs. After a reload it carries on from the same point and never starts or pays for a task a second time. A job that disappears counts as finished; it is never recreated.
+
+**When an order pauses** (it never retries on its own; fix the cause, then **Resume**)
+- You cancel one of its jobs or shipments in the game. Resume starts that task again.
+- A job's fee is higher than quoted, or the final item's level changed (Resume accepts the new value for that task).
+- Starting the next task would take your credits below `MinCreditReserve`.
+- Inputs are still missing `StallMinutes` after everything they depend on has finished (for example, a vanilla Supply Export, Auto-Refine or another route took them).
+- A site is no longer usable (outpost lost, recipe no longer available at the Forge, trade routes locked, item can no longer be shipped) or the game refused to start a job.
+- While an outpost recovers from a raid, or its storage is full, the order waits instead of pausing.
+- A shipment that has already started but cannot load its items or pay its freight fee stays waiting (its progress says why) until you fix it or cancel the route.
+
+**Stop** drops every task that has not started yet. Jobs and shipments that were already paid for keep running and are not cancelled or refunded; the order ends once they finish.
+
+Limits: items in a ship's hold, the Armory or data items at other outposts are not moved by an order (move them yourself before starting). Other automation (vanilla exports, Auto-Refine, other Global Depots rules) can take inputs and make an order pause.
+
+**Config (`[CraftPlanner]`)**: `Orders` (true; false keeps plans preview only), `StallMinutes` (3; range 1–120, how long missing inputs may wait before the order pauses), `DiscordAlert` (true; post Discord alerts when an order pauses or ends). `MinCreditReserve` above also applies to orders. Orders need `Enabled` = true.
+
+**HTTP API**
+- `GET /api/enhanced/craftorders`: the active order with its tasks, progress and recent log, plus the last finished orders.
+- `GET /api/enhanced/craftorders` also returns `queue {count, max, paused, hold, holdReason, canAcceptFees, heldFees, items}`.
+- `POST /api/enhanced/craftorders/start`: Body `{"draftId": "..."}` (the `draftId` returned by `/api/enhanced/craftplanner/plan` when `canStart` is true; valid for 10 minutes; `startMode` says whether it would start now or be queued) or `{"forgeGuid": "...", "recipeId": "...", "quantity": 1, "maxFees": 12345}`. Optional `source` is recorded in the order log. Returns `queued: true` when the order was queued.
+- `POST /api/enhanced/craftorders/stop` (stops the active order and pauses the queue) and `POST /api/enhanced/craftorders/resume` (resumes a paused order, or else the paused queue).
+- `POST /api/enhanced/craftorders/queue/pause` and `POST /api/enhanced/craftorders/queue/remove` with `{"id": "..."}`.
+- Status is also included in `/api/enhanced/status` as `craftOrder` (with `queued` and `queuePaused`).
 
 ## Building (via `dev-vm`)
 

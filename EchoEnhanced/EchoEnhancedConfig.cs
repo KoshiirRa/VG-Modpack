@@ -106,6 +106,9 @@ namespace EchoEnhanced
         public ConfigEntry<long> CraftPlannerMinCreditReserve { get; }
         public ConfigEntry<int> CraftPlannerMaxExpansionDepth { get; }
         public ConfigEntry<float> CraftPlannerUiScale { get; }
+        public ConfigEntry<bool> CraftOrdersEnabled { get; }
+        public ConfigEntry<int> CraftOrdersStallMinutes { get; }
+        public ConfigEntry<bool> CraftOrdersDiscordAlert { get; }
 
         public EchoEnhancedConfig(ConfigFile config)
         {
@@ -515,7 +518,7 @@ namespace EchoEnhanced
             // Craft planner (read-only). The freight limits start from the Global Depots defaults: a new GlobalDepotRule has
             // MaxJumps = 0 (unlimited) and MaxFeePerRoute = 0 (no cap), and GlobalDepots.MinCreditReserve defaults to 100,000.
             CraftPlannerEnabled = config.Bind("CraftPlanner", "Enabled", true,
-                "Allow the read-only craft planner (Forge window button, Alt+P overlay, Web UI tab and Discord /craftplan). It never starts jobs, creates routes or spends credits.");
+                "Allow the craft planner (Forge window button, Alt+P overlay, Web UI tab and Discord /craftplan). Planning itself never starts jobs, creates routes or spends credits; see Orders.");
             CraftPlannerForgeButton = config.Bind("CraftPlanner", "ForgeButton", true,
                 "Add a 'Plan craft' button to the vanilla Forge window at your own Forge outposts. Turn off if it clashes with the game UI; the overlay hotkey still works.");
             CraftPlannerOverlayHotkey = config.Bind("CraftPlanner", "OverlayHotkey", new KeyboardShortcut(UnityEngine.KeyCode.P, UnityEngine.KeyCode.LeftAlt),
@@ -530,6 +533,13 @@ namespace EchoEnhanced
                 "Deepest ingredient chain the planner expands below the chosen recipe (1-32, default 8). Deeper parts are reported as not expanded.");
             CraftPlannerUiScale = config.Bind("CraftPlanner", "UiScale", 0f,
                 "Scale of the in-game craft planner overlay (0 = auto from screen height, otherwise 0.75-3.0).");
+            CraftOrdersEnabled = config.Bind("CraftPlanner", "Orders", true,
+                "Allow confirming a feasible plan as a craft order. ECHO then starts the Forge and Refinery jobs and Global Depots shipments for it, one at a time as inputs arrive, " +
+                "and the game charges each fee once. Orders advance whenever the game is running, even with ECHO off. False = plans are preview only.");
+            CraftOrdersStallMinutes = config.Bind("CraftPlanner", "StallMinutes", 3,
+                "Pause an order when a step's inputs are still missing this many minutes after everything it waits for has finished (1-120, default 3).");
+            CraftOrdersDiscordAlert = config.Bind("CraftPlanner", "DiscordAlert", true,
+                "Post a Discord alert through EchoMonitor when a craft order pauses, finishes or is stopped.");
         }
     }
 }

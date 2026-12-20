@@ -8,7 +8,8 @@ namespace EchoEnhanced.CraftPlanner.Game
 {
     /// <summary>
     /// In-game craft plan window (IMGUI, like the drone loadout overlay). Opened from the Forge window's "Plan craft"
-    /// button or the overlay hotkey. It only shows plans; there is nothing here that starts, ships or buys anything.
+    /// button or the overlay hotkey. Planning changes nothing; a feasible plan can be confirmed as a craft order (two
+    /// clicks), and the active order can be stopped or resumed here.
     /// </summary>
     public sealed class CraftPlannerOverlay
     {
@@ -16,6 +17,8 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         private readonly CraftPlannerEngine _engine;
         private readonly EchoEnhancedConfig _config;
+        private readonly CraftOrderEngine _orders;
+        private bool _confirmStart;
 
         private Rect _windowRect = new Rect(60f, 80f, 720f, 600f);
         private Vector2 _planScroll = Vector2.zero;
@@ -35,12 +38,51 @@ namespace EchoEnhanced.CraftPlanner.Game
         private CraftPlan _plan;
         private string _status = string.Empty;
 
+        // The result area (order, queue and plan) is drawn as a list of pre-built rows inside a plain GUI scroll view:
+        // texts are built when they change (the order and queue at most once a second), row heights are measured
+        // once per width, and only the rows inside the visible part of the scroll view are drawn. IMGUI calls the
+        // window several times per frame, so drawing every line of a large plan each time is what made it stutter.
+        private const float OrderTextSeconds = 1f;
+        private const float RowGap = 2f;
+        private CraftPlan _planTextFor;
+        private bool _planRowsDirty = true;
+        private bool _planRowsWouldQueue;
+        private int _planRowsQueueCount = -1;
+        private float _orderTextDue;
+        private CraftOrder _orderTextFor;
+        private CraftOrderState _orderTextState;
+        private int _orderTextQueueCount = -1;
+        private bool _orderTextQueueHeld;
+        private readonly List<Row> _orderRows = new List<Row>();
+        private readonly List<Row> _planRows = new List<Row>();
+        private float _rowsWidth = -1f;
+        private float _buttonHeight = -1f;
+        private Action _pendingAction;
+
+        private sealed class Row
+        {
+            public string Text = string.Empty;
+            /// <summary>Null = an empty spacer of <see cref="Space"/> pixels.</summary>
+            public GUIStyle Style;
+            public float Space;
+            public string[] Buttons;
+            public Action[] Actions;
+            public float[] ButtonWidths;
+            public float Height = -1f;
+        }
+
+        private string _pickerFor;
+        private CraftPlannerCatalog _pickerCatalog;
+        private readonly List<KeyValuePair<string, string>> _pickerRows = new List<KeyValuePair<string, string>>();
+        private bool _pickerMore;
+
         public bool Visible { get; set; }
 
-        public CraftPlannerOverlay(CraftPlannerEngine engine, EchoEnhancedConfig config)
+        public CraftPlannerOverlay(CraftPlannerEngine engine, EchoEnhancedConfig config, CraftOrderEngine orders = null)
         {
             _engine = engine;
             _config = config;
+            _orders = orders;
         }
 
         /// <summary>Open for a Forge and exact recipe variant (from the Forge window button), planning quantity 1.</summary>
@@ -147,6 +189,8 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
             _plan = _engine.Plan(forge.Guid, _recipeId, Quantity);
             _planScroll = Vector2.zero;
+            _confirmStart = false;
+            _planRowsDirty = true;
         }
 
         // ------------------------------------------------------------------ drawing
@@ -186,6 +230,11 @@ namespace EchoEnhanced.CraftPlanner.Game
         public void Draw()
         {
             if (!Visible) return;
+            using (CraftPerf.Measure("overlay.draw")) DrawScaled();
+        }
+
+        private void DrawScaled()
+        {
             EnsureStyles();
             float scale = Scale();
             Matrix4x4 prev = GUI.matrix;
@@ -194,7 +243,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             {
                 _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width / scale - _windowRect.width));
                 _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height / scale - _windowRect.height));
-                _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "Craft Planner (read-only)", _windowStyle);
+                _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "Craft Planner", _windowStyle);
             }
             finally
             {
@@ -218,7 +267,9 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         private void DrawWindowContents()
         {
-            GUILayout.Label("Preview only: nothing is crafted, shipped, reserved or bought.", _wrap);
+            GUILayout.Label(_orders != null && _orders.OrdersEnabled
+                ? "Planning changes nothing. Start order lets ECHO run the jobs and shipments for a feasible plan."
+                : "Preview only: nothing is crafted, shipped, reserved or bought.", _wrap);
             if (!string.IsNullOrEmpty(_status)) GUILayout.Label(_status, _wrap);
 
             // Forge
@@ -256,9 +307,20 @@ namespace EchoEnhanced.CraftPlanner.Game
             GUILayout.EndHorizontal();
 
             GUILayout.Space(4);
-            _planScroll = GUILayout.BeginScrollView(_planScroll, GUILayout.Height(_pickerOpen ? 260f : 400f));
-            DrawPlan();
-            GUILayout.EndScrollView();
+            float viewHeight = _pickerOpen ? 260f : 400f;
+            Rect view = GUILayoutUtility.GetRect(10f, viewHeight, GUILayout.ExpandWidth(true), GUILayout.Height(viewHeight));
+            if (Event.current.type == EventType.Layout)
+            {
+                RefreshRows();
+                return;
+            }
+            DrawRows(view);
+            if (_pendingAction != null)
+            {
+                var action = _pendingAction;
+                _pendingAction = null;
+                action();
+            }
         }
 
         private void DrawPicker()
@@ -275,44 +337,244 @@ namespace EchoEnhanced.CraftPlanner.Game
             else
             {
                 string q = (_search ?? string.Empty).Trim();
-                int shown = 0;
-                foreach (var g in _catalog.Recipes)
+                if (!string.Equals(q, _pickerFor, StringComparison.Ordinal) || !ReferenceEquals(_catalog, _pickerCatalog))
                 {
-                    if (q.Length > 0 && g.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && g.ParentId.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    if (q.Length == 0 && !g.Variants.Any(v => v.Unlocked)) continue;
-                    foreach (var v in g.Variants)
+                    if (Event.current.type == EventType.Layout) BuildPickerRows(q);
+                }
+                foreach (var row in _pickerRows)
+                {
+                    if (GUILayout.Button(row.Value, GUILayout.ExpandWidth(true)))
                     {
-                        if (GUILayout.Button(VariantLabel(g, v), GUILayout.ExpandWidth(true)))
-                        {
-                            _recipeId = v.Id;
-                            _recipeLabel = VariantLabel(g, v);
-                            _pickerOpen = false;
-                            RunPlan();
-                        }
-                        if (++shown >= 60) break;
-                    }
-                    if (shown >= 60)
-                    {
-                        GUILayout.Label("More matches: refine the search.", _wrap);
+                        _recipeId = row.Key;
+                        _recipeLabel = row.Value;
+                        _pickerOpen = false;
+                        RunPlan();
                         break;
                     }
                 }
-                if (shown == 0) GUILayout.Label(q.Length > 0 ? "No recipe matches." : "Type to search all recipes (unlocked ones are listed first).", _wrap);
+                if (_pickerMore) GUILayout.Label("More matches: refine the search.", _wrap);
+                if (_pickerRows.Count == 0) GUILayout.Label(q.Length > 0 ? "No recipe matches." : "Type to search all recipes (unlocked ones are listed first).", _wrap);
             }
             GUILayout.EndScrollView();
         }
 
-        private void DrawPlan()
+        private void BuildPickerRows(string q)
         {
-            var plan = _plan;
-            if (plan == null)
+            _pickerFor = q;
+            _pickerCatalog = _catalog;
+            _pickerRows.Clear();
+            _pickerMore = false;
+            if (_catalog == null || !_catalog.Ok) return;
+            foreach (var g in _catalog.Recipes)
             {
-                GUILayout.Label("Pick a Forge and recipe, then press Plan.", _wrap);
+                if (q.Length > 0 && g.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && g.ParentId.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (q.Length == 0 && !g.Variants.Any(v => v.Unlocked)) continue;
+                foreach (var v in g.Variants)
+                {
+                    if (_pickerRows.Count >= 60)
+                    {
+                        _pickerMore = true;
+                        return;
+                    }
+                    _pickerRows.Add(new KeyValuePair<string, string>(v.Id, VariantLabel(g, v)));
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ result rows
+
+        private static Row Text(string text, GUIStyle style) => new Row { Text = text ?? string.Empty, Style = style };
+        private static Row Gap(float px) => new Row { Space = px };
+
+        private static Row Buttons(string text, GUIStyle style, params (string Label, Action Action)[] buttons)
+            => new Row
+            {
+                Text = text ?? string.Empty,
+                Style = style,
+                Buttons = buttons.Select(b => b.Label).ToArray(),
+                Actions = buttons.Select(b => b.Action).ToArray()
+            };
+
+        /// <summary>Layout pass only: rebuild whatever changed, so every pass of one frame draws the same rows.</summary>
+        private void RefreshRows()
+        {
+            if (_orders != null)
+            {
+                var order = _orders.Active;
+                var queue = _orders.Queue;
+                if (Time.unscaledTime >= _orderTextDue || !ReferenceEquals(order, _orderTextFor) || (order != null && order.State != _orderTextState)
+                    || queue.Items.Count != _orderTextQueueCount || queue.IsHeld != _orderTextQueueHeld)
+                {
+                    BuildOrderRows(order);
+                }
+            }
+            bool wouldQueue = _orders != null && _orders.WouldQueue;
+            int queueCount = _orders?.Queue.Items.Count ?? 0;
+            if (_planRowsDirty || !ReferenceEquals(_plan, _planTextFor) || wouldQueue != _planRowsWouldQueue || queueCount != _planRowsQueueCount)
+            {
+                BuildPlanRows(_plan);
+                _planRowsWouldQueue = wouldQueue;
+                _planRowsQueueCount = queueCount;
+            }
+        }
+
+        private void DrawRows(Rect view)
+        {
+            if (_buttonHeight < 0f) _buttonHeight = Mathf.Max(20f, GUI.skin.button.CalcHeight(new GUIContent("Xy"), 100f));
+            float width = Mathf.Max(100f, view.width - 20f); // room for the vertical scrollbar
+            if (Mathf.Abs(width - _rowsWidth) > 0.5f)
+            {
+                _rowsWidth = width;
+                foreach (var r in _orderRows) r.Height = -1f;
+                foreach (var r in _planRows) r.Height = -1f;
+            }
+            float total = 0f;
+            foreach (var r in _orderRows) total += Measure(r, width) + RowGap;
+            foreach (var r in _planRows) total += Measure(r, width) + RowGap;
+
+            _planScroll = GUI.BeginScrollView(view, _planScroll, new Rect(0f, 0f, width, Mathf.Max(total, 1f)));
+            float top = _planScroll.y - 4f, bottom = _planScroll.y + view.height + 4f;
+            float y = 0f;
+            foreach (var list in new[] { _orderRows, _planRows })
+            {
+                foreach (var r in list)
+                {
+                    if (y + r.Height >= top && y <= bottom) DrawRow(r, new Rect(0f, y, width, r.Height));
+                    y += r.Height + RowGap;
+                }
+            }
+            GUI.EndScrollView();
+        }
+
+        private float Measure(Row r, float width)
+        {
+            if (r.Height >= 0f) return r.Height;
+            if (r.Style == null)
+            {
+                r.Height = r.Space;
+                return r.Height;
+            }
+            float buttons = 0f;
+            if (r.Buttons != null)
+            {
+                r.ButtonWidths = r.Buttons.Select(b => Mathf.Ceil(GUI.skin.button.CalcSize(new GUIContent(b)).x) + 12f).ToArray();
+                buttons = r.ButtonWidths.Sum() + 6f * r.ButtonWidths.Length;
+            }
+            float textHeight = r.Text.Length == 0 ? 0f : r.Style.CalcHeight(new GUIContent(r.Text), Mathf.Max(60f, width - buttons));
+            r.Height = Mathf.Ceil(Mathf.Max(textHeight, r.Buttons != null ? _buttonHeight : 0f));
+            return r.Height;
+        }
+
+        private void DrawRow(Row r, Rect rect)
+        {
+            if (r.Style == null) return;
+            if (r.Buttons == null)
+            {
+                GUI.Label(rect, r.Text, r.Style);
                 return;
             }
-            GUILayout.Label(CraftPlanText.Headline(plan), _bold);
+            float x;
+            if (r.Text.Length == 0)
+            {
+                x = rect.x; // buttons only: left-aligned
+            }
+            else
+            {
+                float buttons = r.ButtonWidths.Sum() + 6f * r.ButtonWidths.Length;
+                GUI.Label(new Rect(rect.x, rect.y, rect.width - buttons, rect.height), r.Text, r.Style);
+                x = rect.xMax - buttons + 6f;
+            }
+            for (int i = 0; i < r.Buttons.Length; i++)
+            {
+                if (GUI.Button(new Rect(x, rect.y, r.ButtonWidths[i], _buttonHeight), r.Buttons[i]) && r.Actions[i] != null) _pendingAction = r.Actions[i];
+                x += r.ButtonWidths[i] + 6f;
+            }
+        }
+
+        private void AfterOrderAction(string message)
+        {
+            _status = message;
+            _orderTextDue = 0f;
+            _planRowsDirty = true;
+        }
+
+        private void BuildOrderRows(CraftOrder order)
+        {
+            _orderTextFor = order;
+            _orderTextState = order?.State ?? CraftOrderState.Completed;
+            _orderTextDue = Time.unscaledTime + OrderTextSeconds;
+            var queue = _orders.Queue;
+            _orderTextQueueCount = queue.Items.Count;
+            _orderTextQueueHeld = queue.IsHeld;
+            _orderRows.Clear();
+
+            if (order == null)
+            {
+                var last = _orders.History.FirstOrDefault();
+                if (last != null)
+                {
+                    _orderRows.Add(Text("Last order", _bold));
+                    _orderRows.Add(Text(CraftOrderText.Summary(last), _wrap));
+                    _orderRows.Add(Gap(6f));
+                }
+            }
+            else
+            {
+                _orderRows.Add(Text("Active order", _bold));
+                _orderRows.Add(Text(CraftOrderText.Summary(order), _wrap));
+                var actions = new List<(string, Action)>();
+                if (order.State == CraftOrderState.Paused)
+                    actions.Add(("Resume", () => { _orders.Resume(out string m); AfterOrderAction(m); }));
+                if (order.IsActive)
+                    actions.Add(("Stop order", () => { _orders.Stop(out string m); AfterOrderAction(m); }));
+                if (actions.Count > 0) _orderRows.Add(Buttons(string.Empty, _wrap, actions.ToArray()));
+                foreach (var t in order.Tasks)
+                {
+                    string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
+                    _orderRows.Add(Text($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Name}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap));
+                }
+            }
+
+            if (queue.Items.Count > 0 || queue.IsHeld)
+            {
+                _orderRows.Add(Gap(4f));
+                _orderRows.Add(Text($"Queue ({queue.Items.Count}/{CraftOrderQueue.MaxQueued}){(queue.IsHeld ? ", paused" : string.Empty)}", _bold));
+                if (queue.IsHeld)
+                {
+                    _orderRows.Add(Text(queue.HoldReason, _wrap));
+                    bool orderNeedsResume = order != null && order.State == CraftOrderState.Paused;
+                    if (!orderNeedsResume)
+                        _orderRows.Add(Buttons(string.Empty, _wrap, (queue.HeldFees >= 0 ? "Resume queue (accept new fees)" : "Resume queue", () => { _orders.Resume(out string m); AfterOrderAction(m); })));
+                }
+                else
+                {
+                    _orderRows.Add(Buttons(string.Empty, _wrap, ("Pause queue", () => { _orders.PauseQueue(out string m); AfterOrderAction(m); })));
+                }
+                int n = 0;
+                foreach (var q in queue.Items)
+                {
+                    string id = q.Id;
+                    _orderRows.Add(Buttons($"  {++n}. {q.Label} (quoted {CraftPlanText.Credits(q.PreviewFees)})", _wrap,
+                        ("Remove", () => { _orders.RemoveQueued(id, out string m); AfterOrderAction(m); })));
+                }
+            }
+            if (order != null || queue.Items.Count > 0) _orderRows.Add(Gap(8f));
+        }
+
+        private void BuildPlanRows(CraftPlan plan)
+        {
+            _planTextFor = plan;
+            _planRowsDirty = false;
+            _planRows.Clear();
+            if (plan == null)
+            {
+                _planRows.Add(Text("Pick a Forge and recipe, then press Plan.", _wrap));
+                return;
+            }
+            _planRows.Add(Text(CraftPlanText.Headline(plan), _bold));
             if (!plan.Ok) return;
-            GUILayout.Label(CraftPlanText.TotalsLine(plan), _wrap);
+            _planRows.Add(Text(CraftPlanText.TotalsLine(plan), _wrap));
+            AddStartRows(plan);
             var name = CraftPlanText.NameLookup(plan);
 
             Section("Shortages", plan.Shortages.Count == 0 ? new[] { "None." } : plan.Shortages.Select(s => CraftPlanText.ShortageLine(s) + " — " + s.Detail));
@@ -344,17 +606,58 @@ namespace EchoEnhanced.CraftPlanner.Game
             if (plan.Ambiguities.Count > 0)
             {
                 Section("More than one producer (default marked)", plan.Ambiguities.SelectMany(a =>
-                    new[] { a.Name + ":" }.Concat(a.Candidates.Select(c => $"      {(c.Default ? "[default] " : "")}{c.Name}{(c.Locked ? " (locked)" : "")}{(c.Cyclic ? " (circular)" : "")}{(c.Custom ? " (custom)" : "")}")))) ;
+                    new[] { a.Name + ":" }.Concat(a.Candidates.Select(c => $"      {(c.Default ? "[default] " : "")}{c.Name}{(c.Locked ? " (locked)" : "")}{(c.Cyclic ? " (circular)" : "")}{(c.Custom ? " (custom)" : "")}"))));
             }
             if (plan.Warnings.Count > 0) Section("Warnings", plan.Warnings);
             if (plan.Unknowns.Count > 0) Section("Unknowns (check in game)", plan.Unknowns);
         }
 
+        private void AddStartRows(CraftPlan plan)
+        {
+            if (_orders == null || !_orders.OrdersEnabled) return;
+            if (!plan.Feasible)
+            {
+                _planRows.Add(Text("This plan has shortages, so it can't be started as an order.", _wrap));
+                return;
+            }
+            bool queue = _orders.WouldQueue;
+            if (queue && _orders.Queue.Items.Count >= CraftOrderQueue.MaxQueued)
+            {
+                _planRows.Add(Text($"The queue is full ({CraftOrderQueue.MaxQueued} orders).", _wrap));
+                return;
+            }
+            if (!_confirmStart)
+            {
+                string label = $"{(queue ? "Queue order" : "Start order")} (quoted fees {CraftPlanText.Credits(plan.Totals.TotalFees)})";
+                _planRows.Add(Buttons(string.Empty, _wrap, (label, () => { _confirmStart = true; _planRowsDirty = true; })));
+                return;
+            }
+            _planRows.Add(Text(queue
+                ? $"Queue it as #{_orders.Queue.Items.Count + 1}? It's planned again with live stock when its turn comes, and the queue pauses if it can't start as shown."
+                : $"Start {plan.Steps.Count} step(s) and {plan.Pulls.Count} shipment(s)? The game charges each fee when it starts.", _wrap));
+            _planRows.Add(Buttons(string.Empty, _wrap,
+                ("Confirm", () => ConfirmStart(plan)),
+                ("Cancel", () => { _confirmStart = false; _planRowsDirty = true; })));
+        }
+
+        private void ConfirmStart(CraftPlan plan)
+        {
+            _confirmStart = false;
+            _planRowsDirty = true;
+            _orderTextDue = 0f;
+            var forge = CurrentForge;
+            if (forge == null) _status = "Could not start: pick a Forge.";
+            else if (_orders.TrySubmit(forge.Guid, _recipeId, Quantity, plan.Totals.TotalFees, "the in-game overlay", out var order, out var queued, out string error))
+                _status = queued != null ? $"Queued as #{_orders.Queue.Items.Count}: {queued.Label}." : $"Order started: {order.Quantity}× {order.TargetLabel}.";
+            else _status = "Could not start: " + error;
+        }
+
+        /// <summary>A heading plus one row per line.</summary>
         private void Section(string title, IEnumerable<string> lines)
         {
-            GUILayout.Space(6);
-            GUILayout.Label(title, _bold);
-            foreach (var l in lines) GUILayout.Label(l, _wrap);
+            _planRows.Add(Gap(4f));
+            _planRows.Add(Text(title, _bold));
+            foreach (var l in lines) _planRows.Add(Text(l, _wrap));
         }
     }
 }
