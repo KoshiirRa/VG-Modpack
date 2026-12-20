@@ -47,6 +47,7 @@ namespace EchoEnhanced.Patches
 
         private static void SetSelectedRecipe_Postfix(ForgeTabContents __instance)
         {
+            using var perf = EchoEnhanced.CraftPlanner.Game.CraftPerf.Measure("forge.button");
             try
             {
                 if (__instance == null) return;

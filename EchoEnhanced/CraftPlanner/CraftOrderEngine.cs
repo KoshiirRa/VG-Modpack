@@ -82,6 +82,7 @@ namespace EchoEnhanced.CraftPlanner.Game
                 _world.Refresh();
             }
 
+            using var perf = CraftPerf.Measure("orders.tick");
             var order = Active;
             if (order != null)
             {
@@ -103,6 +104,7 @@ namespace EchoEnhanced.CraftPlanner.Game
         private void AdvanceQueue()
         {
             if (!_queue.CanAdvance || !OrdersEnabled) return;
+            using var perf = CraftPerf.Measure("orders.queue");
             var next = _queue.Next;
             CraftOrder order = null;
             string reason;
@@ -595,6 +597,7 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public string OrdersJson()
         {
+            using var perf = CraftPerf.Measure("http.craftorders");
             var gp = GamePlayer.current;
             if (gp != null) EnsureOwner(gp);
             return new JsonObject

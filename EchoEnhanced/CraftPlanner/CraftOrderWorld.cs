@@ -335,6 +335,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             if (string.IsNullOrEmpty(guid)) return null;
             if (_stations == null)
             {
+                using var perf = CraftPerf.Measure("orders.stations");
                 _stations = new Dictionary<string, SpaceStation>(StringComparer.OrdinalIgnoreCase);
                 var gp = GamePlayer.current;
                 var map = GalaxyMapData.current;

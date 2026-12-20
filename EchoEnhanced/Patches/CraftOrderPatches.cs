@@ -111,6 +111,7 @@ namespace EchoEnhanced.Patches
         /// <summary>Mirrors the game's own delivery order: docked cargo (if opted in and it fits), then Armory, then storage.</summary>
         private static void ForgeJob_AddForgeItemToCargo_Prefix(ForgeJob __instance, InventoryItemType item, int amount)
         {
+            using var perf = EchoEnhanced.CraftPlanner.Game.CraftPerf.Measure("forge.delivery");
             try
             {
                 if (Engine?.Active == null || __instance == null || item == null) return;

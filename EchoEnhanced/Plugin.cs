@@ -496,6 +496,7 @@ namespace EchoEnhanced
                 _globalDepots?.Tick();
                 _shoppingTours?.Tick();
                 if (_config.CraftPlannerEnabled.Value) _craftOrders?.Tick();
+                EchoEnhanced.CraftPlanner.Game.CraftPerf.Report();
 
                 if (_autoExplorer != null)
                 {

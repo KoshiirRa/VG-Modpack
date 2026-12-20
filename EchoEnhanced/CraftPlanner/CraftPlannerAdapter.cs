@@ -94,6 +94,7 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public CraftPlannerCatalog BuildCatalog()
         {
+            using var perf = CraftPerf.Measure("planner.catalog");
             var cat = new CraftPlannerCatalog();
             if (!IsGameReady(out string reason))
             {
@@ -213,6 +214,7 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public CraftPlan Plan(string forgeGuid, string recipeId, int quantity)
         {
+            using var perf = CraftPerf.Measure("planner.plan");
             if (!IsGameReady(out string reason)) return CraftPlan.Failure(reason);
             var forge = GetOwnedForges().FirstOrDefault(f => string.Equals(f.guid, forgeGuid, StringComparison.OrdinalIgnoreCase));
             if (forge == null) return CraftPlan.Failure(string.IsNullOrWhiteSpace(forgeGuid) ? "Pick one of your Forge outposts." : $"'{forgeGuid}' is not one of your Forge outposts.");
