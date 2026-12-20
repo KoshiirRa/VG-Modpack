@@ -1722,7 +1722,13 @@ public static class Program
                     int leg = GetInt(stop, "legJumps");
                     string legTag = leg == 0 ? "same system" : $"{leg} jump{(leg == 1 ? "" : "s")}";
                     string restock = GetBool(stop, "stockMayRefresh") ? " · may restock" : string.Empty;
-                    lines.Add($"**{i}. {GetStr(stop, "stationName")}** ({GetStr(stop, "systemName")}, {legTag}{restock})");
+                    bool scout = GetBool(stop, "scout");
+                    bool enRoute = scout && GetBool(stop, "enRoute");
+                    lines.Add($"**{i}. {GetStr(stop, "stationName")}** ({GetStr(stop, "systemName")}, {legTag}{restock}{(enRoute ? " · on the way" : scout ? " · scout" : string.Empty)})");
+                    if (enRoute)
+                        lines.Add($"  - On the way: stock unknown; buys only at or below the planned price, then skips stops it no longer needs{(GetBool(stop, "seenBefore") ? " (seen here before)" : string.Empty)}");
+                    else if (scout)
+                        lines.Add($"  - Scouting: stock unknown; buys matching items under the cap{(GetBool(stop, "seenBefore") ? " (seen here before)" : string.Empty)}");
                     if (TryGetArr(stop, "purchases", out var buys))
                     {
                         foreach (var b in buys.EnumerateArray())
@@ -1736,7 +1742,10 @@ public static class Program
                     if (w.ValueKind == JsonValueKind.String) lines.Add($"⚠ {w.GetString()}");
             }
         }
-        lines.Insert(0, $"**{totalUnits} item(s)** · **{totalJumps} jump(s)** · **${FmtNum(totalCost)}** of a **${FmtNum(cap)}** cap · you have ${FmtNum(GetLong(draft, "credits"))}");
+        int scoutStops = plan.ValueKind == JsonValueKind.Object ? GetInt(plan, "scoutStops") : 0;
+        int enRouteStops = plan.ValueKind == JsonValueKind.Object ? GetInt(plan, "enRouteStops") : 0;
+        int shortfallScouts = scoutStops - enRouteStops;
+        lines.Insert(0, $"**{totalUnits} item(s) planned**{(shortfallScouts > 0 ? $" + **{shortfallScouts} scouting stop(s)**" : string.Empty)}{(enRouteStops > 0 ? $" + **{enRouteStops} check(s) on the way**" : string.Empty)} · **{totalJumps} jump(s)** · **${FmtNum(totalCost)}** of a **${FmtNum(cap)}** cap · you have ${FmtNum(GetLong(draft, "credits"))}");
         lines.Add("*Nothing travels or buys until you press Confirm. The draft expires in 10 minutes.*");
         return MakeEmbed($"Shopping Tour Preview — {Truncate(GetStr(draft, "summary", "Shopping tour"), 200)}", Truncate(string.Join("\n", lines), 4000), 0x38BDF8);
     }

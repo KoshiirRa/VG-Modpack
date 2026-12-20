@@ -35,12 +35,14 @@ namespace EchoEnhanced
         public ConfigEntry<KeyboardShortcut> AutoBuyScanHotkey { get; }
 
         public ConfigEntry<bool> ShoppingToursEnabled { get; }
-        public ConfigEntry<long> ShoppingTourMaxCreditCap { get; }
-        public ConfigEntry<long> ShoppingTourDefaultCreditCap { get; }
+        public ConfigEntry<long> ShoppingTourCreditCeiling { get; }
+        public ConfigEntry<long> ShoppingTourScoutingMargin { get; }
         public ConfigEntry<int> ShoppingTourMaxJumps { get; }
+        public ConfigEntry<int> ShoppingTourMaxJumpsLimit { get; }
         public ConfigEntry<long> ShoppingTourMinCreditsReserve { get; }
         public ConfigEntry<float> ShoppingTourStopTimeoutMinutes { get; }
         public ConfigEntry<bool> ShoppingTourDiscordAlert { get; }
+        public ConfigEntry<int> ShoppingTourMaxScoutStops { get; }
 
         public ConfigEntry<bool> DroneLoadoutsEnabled { get; }
         public ConfigEntry<float> DroneLoadoutUiScale { get; }
@@ -452,18 +454,24 @@ namespace EchoEnhanced
 
             ShoppingToursEnabled = config.Bind("ShoppingTours", "Enabled", true,
                 "Allow freeform ECHO shopping tours (parsed by the BYO LLM from the Web UI or Discord /shop). Nothing travels or buys until a previewed tour is confirmed.");
-            ShoppingTourMaxCreditCap = config.Bind("ShoppingTours", "MaxCreditCap", 10000000L,
-                "Hard ceiling on a tour's credit cap. Instructions or requests asking for more are rejected.");
-            ShoppingTourDefaultCreditCap = config.Bind("ShoppingTours", "DefaultCreditCap", 1000000L,
-                "Credit cap used when neither the instruction nor the request names one (0 = always require a cap).");
+            // New keys on purpose: older configs still hold MaxCreditCap = 10,000,000 / DefaultCreditCap, which are now ignored.
+            ShoppingTourCreditCeiling = config.Bind("ShoppingTours", "CreditCeiling", 0L,
+                "Optional hard ceiling on any tour's credit cap (0 = none; your credits and MinCreditsReserve still limit every purchase).");
+            // New key on purpose: older configs hold ScoutingMargin = 1,000,000, which capped unbudgeted scouting at 1M.
+            ShoppingTourScoutingMargin = config.Bind("ShoppingTours", "ScoutingBudget", 0L,
+                "When a request names no budget: 0 = scouting may spend up to your spendable credits (credits less MinCreditsReserve, under CreditCeiling); above 0 = the cap is the planned cost plus this much.");
             ShoppingTourMaxJumps = config.Bind("ShoppingTours", "MaxJumps", 5,
-                "Furthest a tour may travel from the current system, in jumps (0 = current system only).");
+                "How far a tour searches from the current system, in jumps, when the request names no limit (0 = current system only).");
+            ShoppingTourMaxJumpsLimit = config.Bind("ShoppingTours", "MaxJumpsLimit", 30,
+                "Furthest any tour may travel, even when the request asks for more (e.g. \"search 20 jumps\").");
             ShoppingTourMinCreditsReserve = config.Bind("ShoppingTours", "MinCreditsReserve", 0L,
                 "Never let a tour purchase drop your credits below this amount.");
             ShoppingTourStopTimeoutMinutes = config.Bind("ShoppingTours", "StopTimeoutMinutes", 20f,
                 "Abort the tour if ECHO cannot reach and dock at the next stop within this many minutes.");
             ShoppingTourDiscordAlert = config.Bind("ShoppingTours", "DiscordAlert", true,
                 "Broadcast a Discord alert via EchoMonitor SSE when a shopping tour finishes or is aborted.");
+            ShoppingTourMaxScoutStops = config.Bind("ShoppingTours", "MaxScoutStops", 8,
+                "Most unlogged stations a tour may scout for items no logged shop has (0 = only plan from shops ECHO docked at during their current restock).");
 
             GlobalDepotsEnabled = config.Bind(
                 "GlobalDepots",

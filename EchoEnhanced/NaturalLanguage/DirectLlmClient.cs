@@ -21,9 +21,11 @@ namespace EchoEnhanced.NaturalLanguage
     /// </summary>
     public sealed class DirectLlmClient
     {
+        private const int RequestTimeoutSeconds = 45;
+
         private static readonly HttpClient Http = new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(45)
+            Timeout = TimeSpan.FromSeconds(RequestTimeoutSeconds)
         };
 
         private readonly string _configPath;
@@ -168,6 +170,10 @@ namespace EchoEnhanced.NaturalLanguage
                 }
 
                 return new DirectLlmResult { Ok = false, Error = $"Unexpected LLM response shape: {Truncate(body, 300)}" };
+            }
+            catch (OperationCanceledException)
+            {
+                return new DirectLlmResult { Ok = false, Error = $"The LLM did not respond within {RequestTimeoutSeconds} seconds." };
             }
             catch (Exception ex)
             {

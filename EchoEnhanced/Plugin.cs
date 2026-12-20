@@ -476,6 +476,7 @@ namespace EchoEnhanced
                 var dockedAnyStation = SpaceStationInterior.instance != null
                     ? (Source.Galaxy.MapPointOfInterest.current as Source.Galaxy.POI.SpaceStation)
                     : null;
+                if (dockedAnyStation != null) _shoppingTours?.ObserveDockedStation(dockedAnyStation);
                 if (dockedAnyStation != null && !ReferenceEquals(dockedAnyStation, _lastDockedAnyStation))
                 {
                     _lastDockedAnyStation = dockedAnyStation;

@@ -7,6 +7,7 @@ using WingCommander.Runtime;
 namespace WingCommander.Patches;
 
 /// <summary>Registers the tree after vanilla loads its trees, and serves its strings.</summary>
+[HarmonyPatch]
 internal static class WingCommanderTreePatches
 {
     private static Dictionary<string, string> _strings = new Dictionary<string, string>();

@@ -14,6 +14,7 @@ namespace WingCommander.Patches;
 
 /// <summary>Stat boosts on escorts and the flagship (Formation Drives, Fleet Shield Harmonics, Coordinated Fire,
 /// Field Logistics, Flagship Presence, Task Force Doctrine, Commander's Oversight boosts, mastery passive).</summary>
+[HarmonyPatch]
 internal static class WingCommanderStatPatches
 {
     [HarmonyPatch(typeof(SpaceShipData), "AddSubclassDerivedStatBoosts")]
@@ -33,6 +34,7 @@ internal static class WingCommanderStatPatches
 }
 
 /// <summary>Coordinated Fire: extra damage from escorts against the flagship's current target.</summary>
+[HarmonyPatch]
 internal static class WingCommanderCombatPatches
 {
     [HarmonyPatch(typeof(AbstractUnit), "DamageResistMultiplier")]
@@ -49,6 +51,7 @@ internal static class WingCommanderCombatPatches
 }
 
 /// <summary>Wing Commander mastery XP (decision 2a) and Officer Mentorship.</summary>
+[HarmonyPatch]
 internal static class WingCommanderMasteryPatches
 {
     /// <summary>Escort activity adds the same XP to Wing Commander mastery; vanilla trees keep theirs.</summary>
@@ -84,6 +87,7 @@ internal static class WingCommanderMasteryPatches
 /// marine count at dispatch. <c>GetFleetReinforcementMarines</c> is not patched because it also sets the
 /// eligibility threshold, so raising it would make fewer ships eligible.
 /// </summary>
+[HarmonyPatch]
 internal static class WingCommanderBoardingPatches
 {
     [HarmonyPatch(typeof(DungeonOperation), nameof(DungeonOperation.GetFleetReinforcementChance))]
@@ -110,6 +114,7 @@ internal static class WingCommanderBoardingPatches
 /// <summary>Commander's Oversight (decision 5a): escorts without a matching Ship Captain inherit a share of
 /// the Commander's Mining and Salvaging ranks, judged per tree. Covers every proc that reads
 /// <c>SkilltreeNode.PointsFor(unit)</c>.</summary>
+[HarmonyPatch]
 internal static class WingCommanderOversightPatches
 {
     [HarmonyPatch(typeof(SpaceShipData), nameof(SpaceShipData.SkillPointsOn))]

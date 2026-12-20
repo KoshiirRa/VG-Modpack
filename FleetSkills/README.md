@@ -1,4 +1,6 @@
-# FleetSkills
+# Empire Doctrine
+
+Mod Manager lists this plugin as **Empire Doctrine**. It is distributed as `EmpireDoctrine.dll`.
 
 Fleet progression for Vanguard Galaxy, delivered in two phases (Milestone 20 in [ROADMAP.md](../ROADMAP.md)):
 
@@ -9,7 +11,7 @@ This build replaces the retired FleetSkills v1 (Commander Mining tree sharing). 
 
 - **Target game**: Vanguard Galaxy (Unity 6000.4.7f1 Mono, `netstandard2.1`)
 - **Framework**: BepInEx 5 (x64) + HarmonyX
-- **Plugin GUID / config file**: `FleetSkills` / `BepInEx/config/FleetSkills.cfg`
+- **Plugin GUID / config file**: `FleetSkills` / `BepInEx/config/EmpireDoctrine.cfg`
 
 ## Empire Doctrine
 
@@ -41,7 +43,7 @@ Every number below is shown at `GlobalScaleMultiplier = 1.0` and scales with it.
 | Armada | 2 | Rapid Drydocks | 3 | +30% Construction Yard build speed |
 | Armada | 3 | Rapid Deployment *(provisional)* | 5 | -50% travel time for ships heading to your Empire Fleets |
 | Armada | Keystone | Combined Arms | 1 | Doubles the Fleet Mix bonus of your Empire Fleets |
-| Admiralty | 1 | Officer Academy | 5 | -40% Ship Captain promotion cost and +5 max Ship Captains |
+| Admiralty | 1 | Officer Corps | 5 | -40% Ship Captain promotion cost and +5 max Ship Captains |
 | Admiralty | 1 | Forward Logistics | 5 | +25 Empire Fleet order hops and -25% empire upkeep |
 | Admiralty | 2 | Spearhead Doctrine | 5 | +25% Empire Fleet battle strength when attacking enemy systems |
 | Admiralty | 3 | Imperial Spoils | 5 | +25% raid payout and Empire XP from battles and conquest |
@@ -54,9 +56,11 @@ Notes:
 - **Garrison Readiness** reduces the incoming damage roll in proportion to the share of the defending side that your Empire Fleet ships make up.
 - **Rapid Deployment** shortens the trip of a newly built or assigned ship to its Empire Fleet. Each delivery leg takes `30s + 30s × hops` in vanilla. The cut applies when a leg starts, so ships already in transit keep their current time. Garrison and AI deliveries aren't affected. This node replaced the planned *Standing Reserves* effect (faster replacement retries), because vanilla replenishment and Empire Fleet loadouts are both switched off in the current game build. It is **provisional** and will be revisited once vanilla reinforcements settle. The saved node ID `armada_replenish_cadence` is unchanged.
 - **Respec below your caps**: Existing fleets, ships and captains stay in service, and nothing is disbanded. The lower caps apply to every new build, queued replacement, automatic replacement, fleet formation, assignment and promotion.
-- **With CustomOutposts**: Officer Academy outposts and this node stack. Captain slots add and promotion discounts multiply. At maximum, that is +11 slots and 70% off at 1× scale. Each mod works without the other.
+- **With CustomOutposts**: Officer Academy outposts and Officer Corps stack. Captain slots add and promotion discounts multiply. At maximum, that is +11 slots and 70% off at 1× scale. Each mod works without the other.
 
-## Configuration (`BepInEx/config/FleetSkills.cfg`)
+## Configuration (`BepInEx/config/EmpireDoctrine.cfg`)
+
+On first launch, the plugin copies an existing `FleetSkills.cfg` if `EmpireDoctrine.cfg` is missing. If both files exist, it uses `EmpireDoctrine.cfg`.
 
 | Key | Default | Description |
 | :--- | :--- | :--- |
@@ -73,7 +77,7 @@ Ranks are stored inside the vanilla `empireLevel` object:
 "fleetSkillsDoctrine": { "version": 1, "ranks": { "bastion_home_turf": 3 } }
 ```
 
-Vanilla `EmpireLevel.FromJson` ignores this key. If you remove `FleetSkills.dll`, the save still loads with no errors. A vanilla re-save may drop the key and its ranks. A new game, or a save without the key, starts with empty ranks.
+Vanilla `EmpireLevel.FromJson` ignores this key. If you remove `EmpireDoctrine.dll`, the save still loads with no errors. A vanilla re-save may drop the key and its ranks. A new game, or a save without the key, starts with empty ranks.
 
 ## Build
 
@@ -84,8 +88,10 @@ dotnet test FleetSkills.Tests/FleetSkills.Tests.csproj -c Release -p:GameManaged
 
 ## Install
 
-Copy `FleetSkills/bin/Release/netstandard2.1/FleetSkills.dll` to:
+When upgrading, remove or move the old `FleetSkills.dll` out of `BepInEx/plugins` before installing the renamed DLL. Both files use the same plugin ID.
+
+Copy `FleetSkills/bin/Release/netstandard2.1/EmpireDoctrine.dll` to:
 
 ```text
-<Vanguard Galaxy>/BepInEx/plugins/FleetSkills/FleetSkills.dll
+<Vanguard Galaxy>/BepInEx/plugins/EmpireDoctrine/EmpireDoctrine.dll
 ```

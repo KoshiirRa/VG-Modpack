@@ -2,8 +2,9 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>FleetSkills</AssemblyName>
-    <Product>FleetSkills</Product>
+    <AssemblyName>EmpireDoctrine</AssemblyName>
+    <BepInExPluginGuid>FleetSkills</BepInExPluginGuid>
+    <Product>Empire Doctrine</Product>
     <Version>0.2.0</Version>
     <Description>Fleet progression for Vanguard Galaxy. Phase 1 adds the Empire Doctrine tab to the Empire window: Empire Level 1-20 grants Doctrine Points to spend across the Bastion, Armada and Admiralty branches.</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

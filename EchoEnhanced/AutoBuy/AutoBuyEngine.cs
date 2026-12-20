@@ -414,7 +414,8 @@ namespace EchoEnhanced.AutoBuy
             InventoryItemType itemType = entry.item;
             gp.RemoveCredits(unitCost, itemType.GetCreditSpendCategory());
             targetInv.Add(itemType, 1);
-            station.shopInventory.Remove(entry, 1);
+            // A station can have several shops; take the unit from the one that listed it.
+            (entry.inventory ?? station.shopInventory).Remove(entry, 1);
             InventoryInteractionManager.Instance?.ReloadUI();
             return true;
         }

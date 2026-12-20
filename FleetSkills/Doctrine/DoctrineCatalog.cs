@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Source.Galaxy;
 
 namespace FleetSkills.Doctrine;
 
@@ -97,10 +98,15 @@ public static class DoctrineCatalog
         new(RapidDeployment, DoctrineBranch.Armada, DoctrineTier.Tier3, 5, "Rapid Deployment",
             (r, s) => $"-{Pct(DoctrineEffects.ClampedReduction(DoctrineEffects.DeliveryTimePerRank * r * s, DoctrineEffects.MinDeliveryTimeFactor))} travel time for new and assigned ships heading to your Empire Fleets."),
         new(CombinedArms, DoctrineBranch.Armada, DoctrineTier.Keystone, 1, "Keystone: Combined Arms",
-            (r, s) => $"+{Pct(DoctrineEffects.CombinedArmsPerRank * s)} Fleet Mix bonus for each ship size class in an Empire Fleet (x2 at 1x scale)."),
+            (r, s) => $"+{Pct(DoctrineEffects.CombinedArmsPerRank * s)} to the Fleet Mix bonus.\n\n"
+                + "Fleet Mix boosts Empire Fleet battle strength with at least 2 distinct ship sizes. "
+                + $"Each distinct size adds {Pct(FleetMixBonus.BaseRatePerSize)} at Empire Levels 1–4, "
+                + $"{Pct(FleetMixBonus.MidRatePerSize)} at Levels 5–9, and {Pct(FleetMixBonus.TopRatePerSize)} at Level 10+.\n"
+                + $"Example: 3 sizes at Level 10 go from +{Pct(3 * FleetMixBonus.TopRatePerSize)} to "
+                + $"+{Pct(3 * FleetMixBonus.TopRatePerSize * (1f + DoctrineEffects.CombinedArmsPerRank * s))} battle strength from Fleet Mix."),
 
         // Admiralty
-        new(OfficerAcademy, DoctrineBranch.Admiralty, DoctrineTier.Tier1, 5, "Officer Academy",
+        new(OfficerAcademy, DoctrineBranch.Admiralty, DoctrineTier.Tier1, 5, "Officer Corps",
             (r, s) => (DoctrineEffects.OfficerDiscountPerRank * r * s >= 1f
                 ? "Ship Captain promotions cost the 1-credit minimum"
                 : $"-{Pct(DoctrineEffects.OfficerDiscountPerRank * r * s)} Ship Captain promotion cost")

@@ -30,8 +30,8 @@ public static class WingCommanderStrings
         {
             [TreeNameKey] = "Wing Commander",
             [MasteryKey] = "Wing Commander Mastery",
-            [MasteryBudgetKey] = "Personal Fleet point budget",
-            [MasteryDefenseKey] = "Wingman and fighter hull and shield",
+            [MasteryBudgetKey] = "Fleet point cap",
+            [MasteryDefenseKey] = "Escort hull / shields",
             [LockedKey] = "Unlocks at Level 10, together with your Personal Fleet.",
         };
 

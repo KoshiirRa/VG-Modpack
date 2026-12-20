@@ -17,6 +17,13 @@ namespace EchoEnhanced.AutoFavorite
     {
         public string Name { get; set; } = "Unnamed Rule";
         public bool Enabled { get; set; } = true;
+        /// <summary>
+        /// Shopping tours set this: name patterns also match when spaces, punctuation and case are ignored, so plain
+        /// English ("warp fuel", "mk xx") finds item ids and names ("WarpFuel", "Mk.XX"). Saved rules keep exact matching.
+        /// </summary>
+        public bool LooseNameMatch { get; set; }
+        /// <summary>Shopping tours set this for named lines: with no category filter, match any category, not just equipment.</summary>
+        public bool AnyCategoryWhenUnset { get; set; }
         public List<ItemCategory> Categories { get; set; } = new List<ItemCategory>();
         public List<ModuleSize> Sizes { get; set; } = new List<ModuleSize>();
         public List<string> NameContains { get; set; } = new List<string>();
@@ -40,7 +47,7 @@ namespace EchoEnhanced.AutoFavorite
             {
                 if (!Categories.Contains(mod.Category)) return false;
             }
-            else if (!ModuleInspector.IsEquipmentCategory(mod.Category))
+            else if (!AnyCategoryWhenUnset && !ModuleInspector.IsEquipmentCategory(mod.Category))
             {
                 return false;
             }
@@ -66,7 +73,7 @@ namespace EchoEnhanced.AutoFavorite
                 for (int i = 0; i < NameContains.Count; i++)
                 {
                     string pat = NameContains[i];
-                    if (ContainsIgnoreCase(mod.DisplayName, pat) || ContainsIgnoreCase(mod.Identifier, pat))
+                    if (NameHas(mod.DisplayName, pat) || NameHas(mod.Identifier, pat))
                     {
                         anyName = true;
                         break;
@@ -81,7 +88,7 @@ namespace EchoEnhanced.AutoFavorite
                 for (int i = 0; i < NameExcludes.Count; i++)
                 {
                     string pat = NameExcludes[i];
-                    if (ContainsIgnoreCase(mod.DisplayName, pat) || ContainsIgnoreCase(mod.Identifier, pat))
+                    if (NameHas(mod.DisplayName, pat) || NameHas(mod.Identifier, pat))
                     {
                         return false;
                     }
@@ -157,6 +164,25 @@ namespace EchoEnhanced.AutoFavorite
                 if (ContainsIgnoreCase(substats[i], pattern)) return true;
             }
             return false;
+        }
+
+        private bool NameHas(string source, string value)
+            => LooseNameMatch ? LooseContains(source, value) : ContainsIgnoreCase(source, value);
+
+        /// <summary>Case-insensitive containment that also ignores spaces and punctuation ("Warp Fuel" in "WarpFuel").</summary>
+        public static bool LooseContains(string source, string value)
+        {
+            if (ContainsIgnoreCase(source, value)) return true;
+            string a = Squash(source), b = Squash(value);
+            return a.Length > 0 && b.Length > 0 && a.IndexOf(b, StringComparison.Ordinal) >= 0;
+        }
+
+        private static string Squash(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            var sb = new System.Text.StringBuilder(s.Length);
+            foreach (char c in s) if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
+            return sb.ToString();
         }
 
         private static bool ContainsIgnoreCase(string source, string value)

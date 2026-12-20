@@ -25,6 +25,8 @@ public sealed class PatchTargetTests
     [MemberData(nameof(PatchClasses))]
     public void EveryPatchTargetResolves_AndParametersMatch(Type patchClass)
     {
+        Assert.NotEmpty(patchClass.GetCustomAttributes<HarmonyPatch>());
+
         var patchMethods = patchClass.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
             .Where(m => m.GetCustomAttributes<HarmonyPatch>().Any())
             .ToList();
