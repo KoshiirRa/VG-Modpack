@@ -38,6 +38,7 @@ namespace EchoEnhanced
         public ConfigEntry<long> ShoppingTourCreditCeiling { get; }
         public ConfigEntry<long> ShoppingTourScoutingMargin { get; }
         public ConfigEntry<int> ShoppingTourMaxJumps { get; }
+        public ConfigEntry<int> ShoppingTourMaxJumpsLimit { get; }
         public ConfigEntry<long> ShoppingTourMinCreditsReserve { get; }
         public ConfigEntry<float> ShoppingTourStopTimeoutMinutes { get; }
         public ConfigEntry<bool> ShoppingTourDiscordAlert { get; }
@@ -460,7 +461,9 @@ namespace EchoEnhanced
             ShoppingTourScoutingMargin = config.Bind("ShoppingTours", "ScoutingBudget", 0L,
                 "When a request names no budget: 0 = scouting may spend up to your spendable credits (credits less MinCreditsReserve, under CreditCeiling); above 0 = the cap is the planned cost plus this much.");
             ShoppingTourMaxJumps = config.Bind("ShoppingTours", "MaxJumps", 5,
-                "Furthest a tour may travel from the current system, in jumps (0 = current system only).");
+                "How far a tour searches from the current system, in jumps, when the request names no limit (0 = current system only).");
+            ShoppingTourMaxJumpsLimit = config.Bind("ShoppingTours", "MaxJumpsLimit", 30,
+                "Furthest any tour may travel, even when the request asks for more (e.g. \"search 20 jumps\").");
             ShoppingTourMinCreditsReserve = config.Bind("ShoppingTours", "MinCreditsReserve", 0L,
                 "Never let a tour purchase drop your credits below this amount.");
             ShoppingTourStopTimeoutMinutes = config.Bind("ShoppingTours", "StopTimeoutMinutes", 20f,

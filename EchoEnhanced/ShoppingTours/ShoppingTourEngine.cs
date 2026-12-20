@@ -166,6 +166,17 @@ namespace EchoEnhanced.ShoppingTours
             return plan;
         }
 
+        private static readonly System.Text.RegularExpressions.Regex JumpsPattern =
+            new System.Text.RegularExpressions.Regex(@"\b(\d{1,3})\s*-?\s*jumps?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>A jump range typed in the instruction ("20 jump cap", "within 12 jumps"), or null.</summary>
+        public static int? JumpsInInstruction(string instruction)
+        {
+            if (string.IsNullOrEmpty(instruction)) return null;
+            var m = JumpsPattern.Match(instruction);
+            return m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : (int?)null;
+        }
+
         /// <summary>"2 scouting" or "1 scouting, 2 on the way" (en-route checks are scouting stops that add no jumps).</summary>
         private static string ScoutText(TourPlan plan)
         {
@@ -202,7 +213,8 @@ namespace EchoEnhanced.ShoppingTours
                 var limits = new ShoppingTourLimits
                 {
                     MaxCreditCap = Math.Max(0L, _config.ShoppingTourCreditCeiling.Value),
-                    MaxJumps = Math.Max(0, _config.ShoppingTourMaxJumps.Value)
+                    MaxJumps = Math.Max(0, _config.ShoppingTourMaxJumpsLimit.Value),
+                    DefaultJumps = Math.Max(0, _config.ShoppingTourMaxJumps.Value)
                 };
                 if (!req["creditCap"].IsNull)
                 {
@@ -224,8 +236,14 @@ namespace EchoEnhanced.ShoppingTours
                     return Fail($"No LLM provider configured. {cfgErr}");
                 }
 
+                // "search 20 jumps" in the instruction is an explicit limit too; don't rely on the model to copy it.
+                if (!limits.RequestedMaxJumps.HasValue)
+                {
+                    int? typed = JumpsInInstruction(instruction);
+                    if (typed.HasValue) limits.RequestedMaxJumps = typed.Value;
+                }
                 // An explicit jump limit bounds the catalog before it is sent to the model.
-                int catalogJumps = Math.Min(limits.RequestedMaxJumps ?? limits.MaxJumps, limits.MaxJumps);
+                int catalogJumps = Math.Min(limits.RequestedMaxJumps ?? limits.DefaultJumps ?? limits.MaxJumps, limits.MaxJumps);
                 string catalogError = null;
                 string startSystemId = null;
                 GamePlayer player = null;
@@ -264,9 +282,22 @@ namespace EchoEnhanced.ShoppingTours
 
                 var errors = new List<string>();
                 var spec = ShoppingTourSpecParser.Parse(parsed.AsJsonObject, limits, errors, instruction);
+                if (spec != null && spec.MaxJumps > catalogJumps)
+                {
+                    // The model read a wider range from the instruction than the catalog covered: re-read the shops.
+                    int wider = spec.MaxJumps;
+                    var widerCatalog = EchoMonitor.Plugin.RunOnMainThread(() =>
+                        ReferenceEquals(GamePlayer.current, player) && SystemMapData.current?.guid == startSystemId
+                            ? BuildCatalog(wider, out catalogError) : null, 10000);
+                    if (widerCatalog == null) return Fail(catalogError ?? "The game state changed while planning. Try again.");
+                    catalog = widerCatalog;
+                }
                 TourPlan plan = spec != null ? PlanTour(spec, catalog, errors) : null;
                 if (spec == null || plan == null || errors.Count > 0)
                 {
+                    // Keep the parser's notes (such as a clamped jump limit): they often explain the rejection.
+                    if (spec != null) foreach (var w in spec.Warnings) if (!errors.Contains(w)) errors.Add("Note: " + w);
+                    Plugin.Log?.LogInfo($"[ShoppingTour] Rejected ({source}, {modelName}): {string.Join(" | ", errors)}");
                     return FailList("The shopping tour was rejected. Nothing was planned.", errors, parsed.AsJsonObject);
                 }
 
@@ -373,6 +404,7 @@ namespace EchoEnhanced.ShoppingTours
                 { "maxCreditCap", (double)Math.Max(0L, _config.ShoppingTourCreditCeiling.Value) },
                 { "scoutingMargin", (double)Math.Max(0L, _config.ShoppingTourScoutingMargin.Value) },
                 { "maxJumps", _config.ShoppingTourMaxJumps.Value },
+                { "maxJumpsLimit", _config.ShoppingTourMaxJumpsLimit.Value },
                 { "pendingDrafts", pending },
                 { "active", IsTourActive },
                 { "tour", RunJson() }

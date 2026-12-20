@@ -44,6 +44,8 @@ namespace EchoEnhanced.ShoppingTours
         public long MaxCreditCap { get; set; }
         /// <summary>Hard ceiling on how far the tour may travel.</summary>
         public int MaxJumps { get; set; } = 5;
+        /// <summary>Range used when the request names no jump limit (null = <see cref="MaxJumps"/>).</summary>
+        public int? DefaultJumps { get; set; }
         /// <summary>Cap typed into the Web UI / Discord command, if any. Takes precedence over the instruction.</summary>
         public long? RequestedCreditCap { get; set; }
         /// <summary>Jump limit typed into the Web UI / Discord command, if any.</summary>
@@ -189,7 +191,7 @@ namespace EchoEnhanced.ShoppingTours
         private static void ResolveMaxJumps(ShoppingTourSpec spec, int? llmJumps, ShoppingTourLimits limits)
         {
             int ceiling = Math.Max(0, limits.MaxJumps);
-            int chosen = limits.RequestedMaxJumps ?? llmJumps ?? ceiling;
+            int chosen = limits.RequestedMaxJumps ?? llmJumps ?? Math.Min(ceiling, Math.Max(0, limits.DefaultJumps ?? ceiling));
             if (llmJumps.HasValue && limits.RequestedMaxJumps.HasValue)
             {
                 chosen = Math.Min(llmJumps.Value, limits.RequestedMaxJumps.Value);
@@ -197,7 +199,7 @@ namespace EchoEnhanced.ShoppingTours
             if (chosen < 0) chosen = 0;
             if (chosen > ceiling)
             {
-                spec.Warnings.Add($"Jump limit {chosen} is above the configured maximum; limited to {ceiling} (ShoppingTours.MaxJumps).");
+                spec.Warnings.Add($"Jump limit {chosen} is above the configured maximum; limited to {ceiling} (ShoppingTours.MaxJumpsLimit).");
                 chosen = ceiling;
             }
             spec.MaxJumps = chosen;

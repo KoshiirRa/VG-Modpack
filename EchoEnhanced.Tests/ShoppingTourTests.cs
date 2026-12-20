@@ -706,4 +706,25 @@ public sealed class ShoppingTourTests
         Assert.Equal(route, plan.RouteFingerprint);
         Assert.NotEqual(full, plan.Fingerprint);
     }
+
+    [Theory]
+    [InlineData("buy a level 107 mining laser, 20 jump cap", 20)]
+    [InlineData("search within 12 jumps for warp fuel", 12)]
+    [InlineData("buy 3 warp fuel", null)]
+    public void JumpsInInstruction_ReadsTypedRange(string instruction, int? expected)
+        => Assert.Equal(expected, ShoppingTourEngine.JumpsInInstruction(instruction));
+
+    [Fact]
+    public void Parse_DefaultRangeWhenUnnamed_LimitWhenAsked()
+    {
+        var json = @"{""items"":[{""label"":""a"",""quantity"":1,""nameContains"":[""Fuel""]}]}";
+        var limits = new ShoppingTourLimits { MaxJumps = 30, DefaultJumps = 5 };
+        Assert.Equal(5, ParseOk(json, limits).MaxJumps);
+        limits = new ShoppingTourLimits { MaxJumps = 30, DefaultJumps = 5, RequestedMaxJumps = 20 };
+        Assert.Equal(20, ParseOk(json, limits).MaxJumps);
+        limits = new ShoppingTourLimits { MaxJumps = 30, DefaultJumps = 5, RequestedMaxJumps = 50 };
+        var spec = ParseOk(json, limits);
+        Assert.Equal(30, spec.MaxJumps);
+        Assert.Contains(spec.Warnings, w => w.Contains("MaxJumpsLimit"));
+    }
 }
