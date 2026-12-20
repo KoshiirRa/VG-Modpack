@@ -18,6 +18,7 @@ namespace WingCommander.Patches;
 /// rift restrictions (<c>RiftRestrictionRoll.ShipCap</c>), which therefore never see Wing Commander bonuses.
 /// Ships above a lowered cap stay in the fleet (vanilla only checks the cap for new assignments).
 /// </summary>
+[HarmonyPatch]
 internal static class WingCommanderFleetPatches
 {
     [HarmonyPatch(typeof(PersonalFleet), nameof(PersonalFleet.MaxPoints))]

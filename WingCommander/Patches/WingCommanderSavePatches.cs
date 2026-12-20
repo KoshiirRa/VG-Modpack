@@ -11,6 +11,7 @@ namespace WingCommander.Patches;
 /// Save safety (agreed spec, decision 1a). Always installed, even with <c>EnableWingCommander = false</c>,
 /// so the saved key is kept untouched and vanilla JSON never contains the tree.
 /// </summary>
+[HarmonyPatch]
 internal static class WingCommanderSavePatches
 {
     [HarmonyPatch(typeof(CaptainData), nameof(CaptainData.ToJson))]

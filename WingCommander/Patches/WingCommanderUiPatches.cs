@@ -14,6 +14,7 @@ using SkilltreeType = Behaviour.Crew.Skilltree;
 namespace WingCommander.Patches;
 
 /// <summary>Captain window integration: badge icon and tooltip, unlock check, 10-badge fit and mastery tooltip.</summary>
+[HarmonyPatch]
 internal static class WingCommanderUiPatches
 {
     private const string BadgeIconTree = "Leadership";
