@@ -43,6 +43,7 @@ namespace EchoEnhanced
         private ShoppingTourEngine _shoppingTours;
         private CraftPlannerEngine _craftPlanner;
         private CraftPlannerOverlay _craftOverlay;
+        private CraftOrderEngine _craftOrders;
         private GamePlayer _lastScannedPlayer;
         private Source.Galaxy.POI.SpaceStation _lastDockedShopStation;
         private Source.Galaxy.POI.SpaceStation _lastDockedAnyStation;
@@ -71,7 +72,9 @@ namespace EchoEnhanced
             _nlRules = new NaturalLanguageRuleEngine(_directLlm, _autoFavorite, _autoSell, _autoBuy);
             _shoppingTours = new ShoppingTourEngine(_config, _directLlm, _autoBuy, _autoExplorer);
             _craftPlanner = new CraftPlannerEngine(_config);
-            _craftOverlay = new CraftPlannerOverlay(_craftPlanner, _config);
+            _craftOrders = new CraftOrderEngine(_config, _craftPlanner);
+            _craftPlanner.DraftFactory = plan => _craftOrders.CreateDraft(plan);
+            _craftOverlay = new CraftPlannerOverlay(_craftPlanner, _config, _craftOrders);
 
             InventoryPatches.AutoFavorite = _autoFavorite;
             InventoryPatches.AutoSell = _autoSell;
@@ -83,6 +86,7 @@ namespace EchoEnhanced
             ShoppingTourPatches.Engine = _shoppingTours;
             CraftPlannerPatches.Config = _config;
             CraftPlannerPatches.Overlay = _craftOverlay;
+            CraftOrderPatches.Engine = _craftOrders;
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             InventoryPatches.Apply(_harmony);
@@ -93,6 +97,7 @@ namespace EchoEnhanced
             AspectExtractionPatches.Apply(_harmony);
             GlobalDepotsPatches.Apply(_harmony);
             CraftPlannerPatches.Apply(_harmony);
+            CraftOrderPatches.Apply(_harmony);
 
             RegisterEchoMonitorRoutes();
 
@@ -117,7 +122,8 @@ namespace EchoEnhanced
                     { "globalDepots", _globalDepots.GetStatusObject() },
                     { "aiSearch", _nlRules.GetStatusObject() },
                     { "shoppingTour", _shoppingTours.GetStatusObject() },
-                    { "craftPlanner", _craftPlanner.GetStatusObject() }
+                    { "craftPlanner", _craftPlanner.GetStatusObject() },
+                    { "craftOrder", _craftOrders.StatusObject() }
                 }.ToString();
             });
 
@@ -407,6 +413,14 @@ namespace EchoEnhanced
                 body => SafeMainThread(() => _craftPlanner.PlanJson(body), 15000));
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftplanner/config",
                 body => _craftPlanner.UpdateConfigJson(body));
+            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/craftorders",
+                _ => SafeMainThread(() => _craftOrders.OrdersJson(), 10000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/start",
+                body => SafeMainThread(() => _craftOrders.StartJson(body), 20000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/stop",
+                _ => SafeMainThread(() => _craftOrders.StopJson(), 10000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/resume",
+                _ => SafeMainThread(() => _craftOrders.ResumeJson(), 10000));
 
             Log.LogInfo("[EchoEnhanced] Registered /api/enhanced/* routes with EchoMonitor HTTP server.");
         }
@@ -476,6 +490,7 @@ namespace EchoEnhanced
                 _aspects?.Tick(UnityEngine.Time.unscaledDeltaTime);
                 _globalDepots?.Tick();
                 _shoppingTours?.Tick();
+                if (_config.CraftPlannerEnabled.Value) _craftOrders?.Tick();
 
                 if (_autoExplorer != null)
                 {
@@ -621,6 +636,10 @@ namespace EchoEnhanced
                 EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/craftplanner/catalog");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftplanner/plan");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftplanner/config");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/craftorders");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/start");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/stop");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/resume");
                 _harmony?.UnpatchSelf();
             }
             catch { }

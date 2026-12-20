@@ -412,6 +412,10 @@ public static class Program
                 completed ? 0x22C55E : 0xF59E0B);
             await _discord.PostChannelMessageAsync(embed, ct: ct);
         }
+        else if (string.Equals(kind, "craftorder", StringComparison.OrdinalIgnoreCase))
+        {
+            await _discord.PostChannelMessageAsync(BuildCraftOrderEmbed(root), CraftOrderButtons(root), ct: ct);
+        }
         else if (string.Equals(kind, "globaldepot", StringComparison.OrdinalIgnoreCase))
         {
             string ruleName = GetStr(root, "ruleName", "Global Depot");
@@ -1127,7 +1131,37 @@ public static class Program
                     await _discord.EditDeferredReplyAsync(interaction, $"**Craft plan failed**: {cpRes.Message}");
                     break;
                 }
-                await _discord.EditDeferredReplyAsync(interaction, "", embed: BuildCraftPlanEmbed(cpRes.RawData.Value));
+                var cpData = cpRes.RawData.Value;
+                string cpDraft = GetStr(cpData, "draftId");
+                JsonArray? cpComps = null;
+                if (GetBool(cpData, "canStart") && !string.IsNullOrEmpty(cpDraft))
+                {
+                    long fees = TryGetObj(cpData, "totals", out var cpTotals) ? GetLong(cpTotals, "totalFees") : 0;
+                    cpComps = new JsonArray
+                    {
+                        DiscordGateway.MakeActionRow(DiscordGateway.MakeButton($"Start order ({FmtNum(fees)} cr fees)", $"em:craft_start:{cpDraft}", 3))
+                    };
+                }
+                await _discord.EditDeferredReplyAsync(interaction, "", embed: BuildCraftPlanEmbed(cpData), components: cpComps);
+                break;
+            }
+            case "craftorder":
+            {
+                await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+                using var coDoc = await _api.GetJsonAsync("/api/enhanced/craftorders", TimeSpan.FromSeconds(10));
+                if (coDoc == null)
+                {
+                    await _discord.EditDeferredReplyAsync(interaction, "EchoMonitor is currently unreachable.");
+                    break;
+                }
+                var coRoot = coDoc.RootElement;
+                if (!TryGetObj(coRoot, "active", out var coActive))
+                {
+                    string last = TryGetArr(coRoot, "history", out var coHist) && coHist.GetArrayLength() > 0 ? GetStr(coHist[0], "summary") : "";
+                    await _discord.EditDeferredReplyAsync(interaction, "No craft order is running." + (string.IsNullOrEmpty(last) ? "" : $"\nLast order: {last}"));
+                    break;
+                }
+                await _discord.EditDeferredReplyAsync(interaction, "", embed: BuildCraftOrderEmbed(coActive), components: CraftOrderButtons(coActive));
                 break;
             }
             case "recover":
@@ -1204,6 +1238,27 @@ public static class Program
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var xRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/cancel", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
             await _discord.EditDeferredReplyAsync(interaction, $"**[Discarded]**: {xRes.Message}");
+            return;
+        }
+
+        if (interaction.CustomId.StartsWith("em:craft_start:", StringComparison.OrdinalIgnoreCase))
+        {
+            string draftId = interaction.CustomId["em:craft_start:".Length..];
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var csRes = await _api.PostJsonAsync("/api/enhanced/craftorders/start", new JsonObject { ["draftId"] = draftId, ["source"] = "Discord" }.ToJsonString(), TimeSpan.FromSeconds(30));
+            if (csRes.Ok && csRes.RawData.HasValue && TryGetObj(csRes.RawData.Value, "order", out var csOrder))
+                await _discord.EditDeferredReplyAsync(interaction, $"**[OK] Craft order**: {csRes.Message}", embed: BuildCraftOrderEmbed(csOrder), components: CraftOrderButtons(csOrder));
+            else
+                await _discord.EditDeferredReplyAsync(interaction, $"**[{(csRes.Ok ? "OK" : "FAILED")}] Craft order**: {csRes.Message}");
+            return;
+        }
+
+        if (interaction.CustomId.Equals("em:craft_stop", StringComparison.OrdinalIgnoreCase) || interaction.CustomId.Equals("em:craft_resume", StringComparison.OrdinalIgnoreCase))
+        {
+            bool stop = interaction.CustomId.EndsWith("stop", StringComparison.OrdinalIgnoreCase);
+            await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+            var coRes = await _api.PostJsonAsync(stop ? "/api/enhanced/craftorders/stop" : "/api/enhanced/craftorders/resume", "{}", TimeSpan.FromSeconds(15));
+            await _discord.EditDeferredReplyAsync(interaction, $"**[{(coRes.Ok ? "OK" : "FAILED")}] Craft order**: {coRes.Message}");
             return;
         }
 
@@ -1897,6 +1952,36 @@ public static class Program
         return MakeEmbed($"Shopping Tour Preview — {Truncate(GetStr(draft, "summary", "Shopping tour"), 200)}", Truncate(string.Join("\n", lines), 4000), 0x38BDF8);
     }
 
+    private static JsonObject BuildCraftOrderEmbed(JsonElement order)
+    {
+        string state = GetStr(order, "state", "Running");
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(GetStr(order, "summary"));
+        if (TryGetArr(order, "tasks", out var tasks))
+        {
+            sb.AppendLine();
+            int shown = 0;
+            foreach (var t in tasks.EnumerateArray())
+            {
+                if (shown++ >= 12) { sb.AppendLine($"+{tasks.GetArrayLength() - 12} more task(s)"); break; }
+                string detail = GetStr(t, "progress");
+                if (string.IsNullOrEmpty(detail)) detail = GetStr(t, "waiting");
+                sb.AppendLine($"- **{GetStr(t, "state")}** {GetStr(t, "name")}{(string.IsNullOrEmpty(detail) ? "" : $" *({detail})*")}");
+            }
+        }
+        int color = state switch { "Completed" => 0x22C55E, "Paused" => 0xF59E0B, "Stopped" => 0x94A3B8, _ => 0x3B82F6 };
+        return MakeEmbed($"Craft Order {state} — {GetInt(order, "quantity")}× {GetStr(order, "label")}", Truncate(sb.ToString(), 4000), color);
+    }
+
+    private static JsonArray? CraftOrderButtons(JsonElement order)
+    {
+        string state = GetStr(order, "state");
+        var buttons = new List<JsonObject>();
+        if (state == "Paused") buttons.Add(DiscordGateway.MakeButton("Resume", "em:craft_resume", 3));
+        if (state == "Running" || state == "Paused") buttons.Add(DiscordGateway.MakeButton("Stop order", "em:craft_stop", 4));
+        return buttons.Count == 0 ? null : new JsonArray { DiscordGateway.MakeActionRow(buttons.ToArray()) };
+    }
+
     /// <summary>Summary only (shortages and totals); the full table lives in the Web UI and the in-game overlay.</summary>
     private static JsonObject BuildCraftPlanEmbed(JsonElement plan)
     {
@@ -1914,7 +1999,9 @@ public static class Program
             }
         }
         sb.AppendLine();
-        sb.Append("_Read-only plan: nothing was crafted, shipped or bought. Open the Craft Planner tab in EchoMonitor for the full table._");
+        sb.Append(GetBool(plan, "canStart")
+            ? "_Planning changed nothing. **Start order** lets ECHO run the jobs and shipments. Full table: Craft Planner tab in EchoMonitor._"
+            : "_Planning changed nothing in the game. Full table: Craft Planner tab in EchoMonitor._");
         return MakeEmbed($"Craft Plan — {label}", sb.ToString(), feasible ? 0x22C55E : 0xF59E0B);
     }
 

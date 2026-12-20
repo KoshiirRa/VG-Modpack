@@ -27,6 +27,9 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public bool Enabled => _config.CraftPlannerEnabled.Value;
 
+        /// <summary>Set by the order engine: a start token for a feasible plan, or empty when it can't be started.</summary>
+        public Func<CraftPlan, string> DraftFactory { get; set; }
+
         public JsonObject GetStatusObject()
         {
             string headline;
@@ -145,6 +148,9 @@ namespace EchoEnhanced.CraftPlanner.Game
                 var plan = Plan(forgeGuid, recipeId, qty);
                 var json = CraftPlanJson.ToJson(plan);
                 if (!plan.Ok) json["error"] = plan.Message;
+                string draftId = DraftFactory != null ? DraftFactory(plan) : string.Empty;
+                json["draftId"] = draftId ?? string.Empty;
+                json["canStart"] = !string.IsNullOrEmpty(draftId);
                 json["source"] = Str(obj, "source");
                 return json.ToString();
             }

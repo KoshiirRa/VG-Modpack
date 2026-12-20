@@ -8,7 +8,8 @@ namespace EchoEnhanced.CraftPlanner.Game
 {
     /// <summary>
     /// In-game craft plan window (IMGUI, like the drone loadout overlay). Opened from the Forge window's "Plan craft"
-    /// button or the overlay hotkey. It only shows plans; there is nothing here that starts, ships or buys anything.
+    /// button or the overlay hotkey. Planning changes nothing; a feasible plan can be confirmed as a craft order (two
+    /// clicks), and the active order can be stopped or resumed here.
     /// </summary>
     public sealed class CraftPlannerOverlay
     {
@@ -16,6 +17,8 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         private readonly CraftPlannerEngine _engine;
         private readonly EchoEnhancedConfig _config;
+        private readonly CraftOrderEngine _orders;
+        private bool _confirmStart;
 
         private Rect _windowRect = new Rect(60f, 80f, 720f, 600f);
         private Vector2 _planScroll = Vector2.zero;
@@ -37,10 +40,11 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public bool Visible { get; set; }
 
-        public CraftPlannerOverlay(CraftPlannerEngine engine, EchoEnhancedConfig config)
+        public CraftPlannerOverlay(CraftPlannerEngine engine, EchoEnhancedConfig config, CraftOrderEngine orders = null)
         {
             _engine = engine;
             _config = config;
+            _orders = orders;
         }
 
         /// <summary>Open for a Forge and exact recipe variant (from the Forge window button), planning quantity 1.</summary>
@@ -147,6 +151,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
             _plan = _engine.Plan(forge.Guid, _recipeId, Quantity);
             _planScroll = Vector2.zero;
+            _confirmStart = false;
         }
 
         // ------------------------------------------------------------------ drawing
@@ -194,7 +199,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             {
                 _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width / scale - _windowRect.width));
                 _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height / scale - _windowRect.height));
-                _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "Craft Planner (read-only)", _windowStyle);
+                _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "Craft Planner", _windowStyle);
             }
             finally
             {
@@ -218,7 +223,9 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         private void DrawWindowContents()
         {
-            GUILayout.Label("Preview only: nothing is crafted, shipped, reserved or bought.", _wrap);
+            GUILayout.Label(_orders != null && _orders.OrdersEnabled
+                ? "Planning changes nothing. Start order lets ECHO run the jobs and shipments for a feasible plan."
+                : "Preview only: nothing is crafted, shipped, reserved or bought.", _wrap);
             if (!string.IsNullOrEmpty(_status)) GUILayout.Label(_status, _wrap);
 
             // Forge
@@ -257,6 +264,7 @@ namespace EchoEnhanced.CraftPlanner.Game
 
             GUILayout.Space(4);
             _planScroll = GUILayout.BeginScrollView(_planScroll, GUILayout.Height(_pickerOpen ? 260f : 400f));
+            DrawOrder();
             DrawPlan();
             GUILayout.EndScrollView();
         }
@@ -313,6 +321,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             GUILayout.Label(CraftPlanText.Headline(plan), _bold);
             if (!plan.Ok) return;
             GUILayout.Label(CraftPlanText.TotalsLine(plan), _wrap);
+            DrawStartButton(plan);
             var name = CraftPlanText.NameLookup(plan);
 
             Section("Shortages", plan.Shortages.Count == 0 ? new[] { "None." } : plan.Shortages.Select(s => CraftPlanText.ShortageLine(s) + " — " + s.Detail));
@@ -348,6 +357,76 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
             if (plan.Warnings.Count > 0) Section("Warnings", plan.Warnings);
             if (plan.Unknowns.Count > 0) Section("Unknowns (check in game)", plan.Unknowns);
+        }
+
+        private void DrawStartButton(CraftPlan plan)
+        {
+            if (_orders == null || !_orders.OrdersEnabled) return;
+            if (!plan.Feasible)
+            {
+                GUILayout.Label("This plan has shortages, so it can't be started as an order.", _wrap);
+                return;
+            }
+            if (_orders.Active != null)
+            {
+                GUILayout.Label("Another order is active; stop it or let it finish before starting this one.", _wrap);
+                return;
+            }
+            GUILayout.BeginHorizontal();
+            if (!_confirmStart)
+            {
+                if (GUILayout.Button($"Start order (quoted fees {CraftPlanText.Credits(plan.Totals.TotalFees)})", GUILayout.ExpandWidth(false))) _confirmStart = true;
+            }
+            else
+            {
+                GUILayout.Label($"Start {plan.Steps.Count} step(s) and {plan.Pulls.Count} shipment(s)? The game charges each fee when it starts.", _wrap);
+                if (GUILayout.Button("Confirm", GUILayout.Width(90)))
+                {
+                    _confirmStart = false;
+                    var forge = CurrentForge;
+                    if (forge == null) _status = "Could not start: pick a Forge.";
+                    else if (_orders.TryStart(forge.Guid, _recipeId, Quantity, plan.Totals.TotalFees, "the in-game overlay", out var order, out string error))
+                        _status = $"Order started: {order.Quantity}× {order.TargetLabel}.";
+                    else _status = "Could not start: " + error;
+                }
+                if (GUILayout.Button("Cancel", GUILayout.Width(80))) _confirmStart = false;
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawOrder()
+        {
+            if (_orders == null) return;
+            var order = _orders.Active;
+            if (order == null)
+            {
+                var last = _orders.History.FirstOrDefault();
+                if (last != null)
+                {
+                    GUILayout.Label("Last order", _bold);
+                    GUILayout.Label(CraftOrderText.Summary(last), _wrap);
+                    GUILayout.Space(6);
+                }
+                return;
+            }
+            GUILayout.Label("Active order", _bold);
+            GUILayout.Label(CraftOrderText.Summary(order), _wrap);
+            GUILayout.BeginHorizontal();
+            if (order.State == CraftOrderState.Paused && GUILayout.Button("Resume", GUILayout.Width(90)))
+            {
+                _status = _orders.Resume(out string error) ? "Order resumed." : error;
+            }
+            if (order.IsActive && GUILayout.Button("Stop order", GUILayout.Width(100)))
+            {
+                _status = _orders.Stop(out string error) ? "Order stopped: unstarted steps dropped, paid work finishes." : error;
+            }
+            GUILayout.EndHorizontal();
+            foreach (var t in order.Tasks)
+            {
+                string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
+                GUILayout.Label($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Name}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap);
+            }
+            GUILayout.Space(8);
         }
 
         private void Section(string title, IEnumerable<string> lines)

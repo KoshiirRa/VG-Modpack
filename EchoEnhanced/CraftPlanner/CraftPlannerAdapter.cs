@@ -607,7 +607,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             return site;
         }
 
-        private static List<SpaceStation> CollectAllUsableStations(GamePlayer gp, GalaxyMapData map)
+        internal static List<SpaceStation> CollectAllUsableStations(GamePlayer gp, GalaxyMapData map)
         {
             var seen = new HashSet<SpaceStation>();
             var list = new List<SpaceStation>();

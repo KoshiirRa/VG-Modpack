@@ -2234,7 +2234,7 @@
         <!-- Sub-tab: Craft Planner (read-only) -->
         <div id="enhanced-sub-craftplanner" class="hidden">
           <div class="section-heading">
-            <span>Craft Planner <span class="badge muted" style="margin-left:8px;font-size:11px">Preview only &middot; nothing is crafted, shipped or bought</span></span>
+            <span>Craft Planner <span class="badge muted" style="margin-left:8px;font-size:11px">Planning changes nothing &middot; Start order lets ECHO run a feasible plan</span></span>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button id="btn-cp-refresh" class="btn" type="button">Reload Recipes</button>
             </div>
@@ -2260,6 +2260,7 @@
             </div>
             <div class="muted" style="font-size:11px;margin-top:8px">The same plan opens in game from the <b>Plan craft</b> button in the Forge window (or <code>Alt+P</code>), and Discord <code>/craftplan</code> posts its summary.</div>
           </div>
+          <div id="cp-order"></div>
           <div id="cp-result"><div class="muted" style="font-size:12px">Pick a Forge and an exact recipe variant, then Plan Craft.</div></div>
         </div>
 
@@ -8367,6 +8368,7 @@
   }
 
   async function loadCraftPlannerTab(force) {
+    loadCraftOrders();
     if (cpCatalog && !force) { renderCraftPlannerStatus(cpCatalog.status); return; }
     try {
       const r = await fetch("/api/enhanced/craftplanner/catalog", { cache: "no-store" });
@@ -8409,6 +8411,12 @@
     html += '<div style="font-weight:600;margin-bottom:6px">' + esc(sum.headline || "") + "</div>";
     html += '<div class="mono" style="font-size:12px">' + esc(sum.totalsLine || "") + "</div>";
     html += '<div class="muted" style="font-size:11px;margin-top:6px">Credits ' + cpCr(t.credits) + " · reserve " + cpCr(t.creditReserve) + (t.withinReserve ? "" : ' · <span style="color:var(--red,#e5484d)">fees would breach the reserve</span>') + "</div>";
+    if (res.canStart && res.draftId) {
+      html += '<div style="margin-top:10px"><button class="btn" type="button" style="font-weight:600" data-cp-start="' + esc(res.draftId) + '" data-cp-fees="' + esc(String(t.totalFees || 0)) + '">Start order (quoted fees ' + cpCr(t.totalFees) + ")</button>"
+        + ' <span class="muted" style="font-size:11px">ECHO starts each job and shipment once its inputs are ready; the game charges each fee when it starts.</span></div>';
+    } else if (res.feasible === false) {
+      html += '<div class="muted" style="font-size:11px;margin-top:8px">This plan has shortages, so it can\'t be started as an order.</div>';
+    }
     html += "</div>";
 
     html += cpH("Shortages");
@@ -8456,6 +8464,89 @@
     if ((res.unknowns || []).length) html += cpH("Unknowns (check in game)") + '<ul class="muted" style="font-size:12px;margin:0 0 10px 18px">' + res.unknowns.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>";
     out.innerHTML = html;
   }
+
+  // ---- Craft orders (run a confirmed plan)
+  const cpOrderState = { Running: "#22c55e", Paused: "#f59e0b", Stopped: "#94a3b8", Completed: "#3b82f6" };
+
+  function renderCraftOrders(data) {
+    const out = $("cp-order");
+    if (!out) return;
+    if (!data || !data.ok) { out.innerHTML = ""; return; }
+    const a = data.active;
+    let html = "";
+    if (a) {
+      const color = cpOrderState[a.state] || "#94a3b8";
+      html += '<div class="card" style="margin-bottom:14px;border-left:3px solid ' + color + '">';
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<div style="font-weight:600">Active order: ' + esc(a.quantity + "× " + a.label) + ' <span class="badge" style="background:' + color + ';color:#000;margin-left:6px">' + esc(a.state) + "</span></div>"
+        + '<div style="display:flex;gap:8px">'
+        + (a.state === "Paused" ? '<button class="btn" type="button" data-cp-order="resume">Resume</button>' : "")
+        + (a.state === "Running" || a.state === "Paused" ? '<button class="btn" type="button" data-cp-order="stop">Stop order</button>' : "")
+        + "</div></div>";
+      html += '<div style="font-size:12px;margin:6px 0">' + esc(a.summary || "") + "</div>";
+      html += cpTable(["Task", "Where", "State", "Detail", "Fee"], (a.tasks || []).map(t =>
+        "<tr>" + cpTd(esc(t.name)) + cpTd(esc(t.kind === "Ship" ? t.siteName + " → " + t.destinationName : t.siteName)) + cpTd(esc(t.state))
+        + cpTd('<span style="font-size:11px">' + esc(t.progress || t.waiting || "") + "</span>") + cpTd(cpCr(t.feePaid || t.quotedFee), true) + "</tr>"));
+      if ((a.log || []).length) {
+        html += '<details style="font-size:11px"><summary class="muted">Order log</summary><ul style="margin:6px 0 0 18px">'
+          + a.log.slice().reverse().map(l => "<li>" + esc((l.utc || "").replace("T", " ").slice(0, 19) + " — " + l.text) + "</li>").join("") + "</ul></details>";
+      }
+      html += "</div>";
+    }
+    const hist = data.history || [];
+    if (hist.length) {
+      html += '<details style="margin-bottom:14px;font-size:12px"' + (a ? "" : " open") + '><summary class="muted">Recent orders (' + hist.length + ")</summary><ul style=\"margin:6px 0 0 18px\">"
+        + hist.map(h => "<li>" + esc(h.summary || (h.label + " — " + h.state)) + "</li>").join("") + "</ul></details>";
+    }
+    if (data.ordersEnabled === false && !a) {
+      html += '<div class="muted" style="font-size:11px;margin-bottom:10px">Craft orders are off ([CraftPlanner] Orders), so plans are preview only.</div>';
+    }
+    out.innerHTML = html;
+  }
+
+  async function loadCraftOrders() {
+    try {
+      const r = await fetch("/api/enhanced/craftorders", { cache: "no-store" });
+      renderCraftOrders(await r.json());
+    } catch (e) { /* EchoMonitor unreachable: keep the last view */ }
+  }
+
+  async function craftOrderAction(path, body) {
+    try {
+      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      const data = await r.json();
+      if (data && data.ok) showToast(data.message || "Done.");
+      else showToast((data && data.error) || "The request failed.", true);
+      await loadCraftOrders();
+      return data;
+    } catch (e) {
+      showToast("Error: " + e.message, true);
+      return null;
+    }
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const startBtn = ev.target.closest ? ev.target.closest("[data-cp-start]") : null;
+    if (startBtn) {
+      const fees = Number(startBtn.getAttribute("data-cp-fees") || 0);
+      if (!confirm("Start this craft order? ECHO will start the jobs and Global Depots shipments as inputs become ready. Quoted fees: " + fmtNum(fees) + " cr.")) return;
+      startBtn.disabled = true;
+      const data = await craftOrderAction("/api/enhanced/craftorders/start", { draftId: startBtn.getAttribute("data-cp-start"), source: "Web UI" });
+      if (!data || !data.ok) startBtn.disabled = false;
+      return;
+    }
+    const orderBtn = ev.target.closest ? ev.target.closest("[data-cp-order]") : null;
+    if (orderBtn) {
+      const action = orderBtn.getAttribute("data-cp-order");
+      if (action === "stop" && !confirm("Stop the order? Jobs and shipments already paid for will finish; steps not started yet are dropped.")) return;
+      await craftOrderAction("/api/enhanced/craftorders/" + action, {});
+    }
+  });
+
+  setInterval(() => {
+    const panel = $("enhanced-sub-craftplanner");
+    if (panel && !panel.classList.contains("hidden") && !document.hidden) loadCraftOrders();
+  }, 5000);
 
   async function runCraftPlan() {
     const forgeGuid = $("sel-cp-forge")?.value || "";
