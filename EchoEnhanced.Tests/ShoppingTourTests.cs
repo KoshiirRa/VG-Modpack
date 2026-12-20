@@ -695,4 +695,15 @@ public sealed class ShoppingTourTests
         Assert.NotNull(plan);
         Assert.Contains(plan.Stops, s => s.IsScout && s.Station.Id == "noforge");
     }
+
+    [Fact]
+    public void RouteFingerprint_IgnoresTheCap()
+    {
+        var plan = ShoppingTourPlanner.Plan(ParseOk(@"{""items"":[{""label"":""Fuel"",""quantity"":5,""nameContains"":[""Warp Fuel""]}]}"), Catalog(), new List<string>());
+        Assert.NotNull(plan);
+        string route = plan.RouteFingerprint, full = plan.Fingerprint;
+        plan.CreditCap += 12_345L; // live credits ticked between preview and confirm
+        Assert.Equal(route, plan.RouteFingerprint);
+        Assert.NotEqual(full, plan.Fingerprint);
+    }
 }

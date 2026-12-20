@@ -232,12 +232,17 @@ namespace EchoEnhanced.ShoppingTours
         /// Identifies exactly what will be bought where and for how much. The confirm step re-plans from live shop
         /// data and refuses to start when this changed, so a confirmed tour is always the tour that was previewed.
         /// </summary>
-        public string Fingerprint
+        public string Fingerprint => "cap=" + CreditCap.ToString(CultureInfo.InvariantCulture) + RouteFingerprint;
+
+        /// <summary>
+        /// The route and purchases without the cap. With no budget named the cap follows your live credits, which tick
+        /// between preview and confirm; the confirm step then compares only this.
+        /// </summary>
+        public string RouteFingerprint
         {
             get
             {
                 var sb = new StringBuilder();
-                sb.Append("cap=").Append(CreditCap.ToString(CultureInfo.InvariantCulture));
                 foreach (var stop in Stops)
                 {
                     sb.Append(stop.IsScout ? (stop.EnRoute ? "|enroute=" : "|scout=") : "|stop=").Append(stop.Station?.Id).Append('@').Append(stop.LegJumps.ToString(CultureInfo.InvariantCulture));

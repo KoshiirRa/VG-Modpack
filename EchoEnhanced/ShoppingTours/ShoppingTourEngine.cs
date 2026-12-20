@@ -409,8 +409,15 @@ namespace EchoEnhanced.ShoppingTours
             var livePlan = PlanTour(draft.Spec, catalog, errors);
             if (livePlan == null || errors.Count > 0)
                 return FailList("The shopping tour is no longer valid. Nothing was started.", errors, null);
-            if (!string.Equals(livePlan.Fingerprint, draft.Plan.Fingerprint, StringComparison.Ordinal))
+            // A named budget must match exactly. Without one the cap tracks live spendable credits (income ticks between
+            // preview and confirm), so only the route, items, quantities and prices must match.
+            string liveFp = draft.Spec.CapIsImplicit ? livePlan.RouteFingerprint : livePlan.Fingerprint;
+            string draftFp = draft.Spec.CapIsImplicit ? draft.Plan.RouteFingerprint : draft.Plan.Fingerprint;
+            if (!string.Equals(liveFp, draftFp, StringComparison.Ordinal))
+            {
+                Plugin.Log?.LogInfo($"[ShoppingTour] Confirm {draft.Id} rejected: plan changed.\n  preview: {draftFp}\n  now:     {liveFp}");
                 return Fail("Shop stock, prices or reachability changed since the preview. Nothing was started; parse the instruction again for a fresh preview.");
+            }
             if (livePlan.TotalCost > draft.Spec.CreditCap) return Fail("Planned cost is over the credit cap. Nothing was started.");
 
             if (gp.autopilotSettings?.noTravel == true)
