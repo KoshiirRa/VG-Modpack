@@ -180,11 +180,18 @@ The planner itself never buys, mines or recycles. To carry a plan out, start a c
 A craft order carries out a plan with no shortages: it ships the inputs, starts the intermediate crafts and refines in order, sends their outputs back to the selected Forge and finally crafts the item you asked for. Orders advance whenever the game is running, even when ECHO is off.
 
 **Starting, stopping and resuming**
-- **Forge window / `Alt+P` overlay**: a plan with no shortages shows **Start order**. Click it, then **Confirm**. The overlay then shows the order's progress with **Resume** and **Stop**.
-- **EchoMonitor Web UI**: *Enhanced → Craft Planner* shows a **Start order** button under a plan with no shortages, and an order card with progress, the log and **Resume** / **Stop**.
-- **Discord**: `/craftplan` adds a **Start order (N cr fees)** button when the plan can be started. `/craftorder` shows the active order (or the last one) with **Resume** / **Stop** buttons. When `DiscordAlert` is on, the bot also posts when an order pauses, completes or is stopped.
+- **Forge window / `Alt+P` overlay**: a plan with no shortages shows **Start order** (or **Queue order** while another order is active). Click it, then **Confirm**. The overlay then shows the order's progress with **Resume** and **Stop**, and the queue with **Remove**, **Pause queue** and **Resume queue**.
+- **EchoMonitor Web UI**: *Enhanced → Craft Planner* shows a **Start order** / **Queue order** button under a plan with no shortages, an order card with progress, the log and **Resume** / **Stop**, and a queue card.
+- **Discord**: `/craftplan` adds a **Start order (N cr fees)** button (**Queue order** while another order is active) when the plan can be started. `/craftorder` shows the active order (or the last one) and the queue, with **Resume** / **Stop**, **Pause queue** / **Resume queue** and **Remove #n** buttons. When `DiscordAlert` is on, the bot also posts when an order pauses, completes or is stopped, when the next queued order starts, and when the queue pauses.
 
-Starting re-plans with live data first. It refuses if another order is active, if the plan now has shortages, if the fees are higher than the preview you confirmed, or if they would take your credits below `MinCreditReserve`. Only one order can be active at a time; the last 5 finished orders are kept.
+Starting re-plans with live data first. It refuses if the plan now has shortages, if the fees are higher than the preview you confirmed, or if they would take your credits below `MinCreditReserve`. The last 5 finished orders are kept.
+
+**Queue**
+- Only one order runs at a time. Confirming a plan while an order is active (or while others are waiting) adds it to the queue instead, up to 10 orders. Queued orders start one after another, in order, when the active one completes.
+- A queued order is **planned again with live stock when its turn comes**: orders ahead of it may have used stock it was previewed with. It must still have no shortages, stay within `MinCreditReserve` and cost no more than the fees you confirmed.
+- If it can't start as confirmed, **the queue pauses** on it (nothing is skipped) and alerts you. **Resume queue** retries it; when only the fees rose, Resume accepts the new total shown for that order. Or **Remove** it to let the rest continue.
+- **Stop** on the running order also pauses the queue, so Stop never starts something new. **Resume queue** continues with the next order once the stopped order's paid jobs finish. **Pause queue** holds the queue without touching the running order.
+- The queue is saved with the game, like the active order.
 
 **What an order does**
 - Each step of the plan becomes a task: a Global Depots shipment (a one-off route named `ECHO Craft <order>.<task>`), a Forge craft, a refine, or the final craft. A task starts only when everything it needs has been made or delivered, a job slot is free, and its inputs are actually there (the Forge's own depot draw counts, as in the vanilla Forge).
@@ -208,9 +215,11 @@ Limits: items in a ship's hold, the Armory or data items at other outposts are n
 
 **HTTP API**
 - `GET /api/enhanced/craftorders`: the active order with its tasks, progress and recent log, plus the last finished orders.
-- `POST /api/enhanced/craftorders/start`: Body `{"draftId": "..."}` (the `draftId` returned by `/api/enhanced/craftplanner/plan` when `canStart` is true; valid for 10 minutes) or `{"forgeGuid": "...", "recipeId": "...", "quantity": 1, "maxFees": 12345}`. Optional `source` is recorded in the order log.
-- `POST /api/enhanced/craftorders/stop` and `POST /api/enhanced/craftorders/resume`.
-- Status is also included in `/api/enhanced/status` as `craftOrder`.
+- `GET /api/enhanced/craftorders` also returns `queue {count, max, paused, hold, holdReason, canAcceptFees, heldFees, items}`.
+- `POST /api/enhanced/craftorders/start`: Body `{"draftId": "..."}` (the `draftId` returned by `/api/enhanced/craftplanner/plan` when `canStart` is true; valid for 10 minutes; `startMode` says whether it would start now or be queued) or `{"forgeGuid": "...", "recipeId": "...", "quantity": 1, "maxFees": 12345}`. Optional `source` is recorded in the order log. Returns `queued: true` when the order was queued.
+- `POST /api/enhanced/craftorders/stop` (stops the active order and pauses the queue) and `POST /api/enhanced/craftorders/resume` (resumes a paused order, or else the paused queue).
+- `POST /api/enhanced/craftorders/queue/pause` and `POST /api/enhanced/craftorders/queue/remove` with `{"id": "..."}`.
+- Status is also included in `/api/enhanced/status` as `craftOrder` (with `queued` and `queuePaused`).
 
 ## Building (via `dev-vm`)
 

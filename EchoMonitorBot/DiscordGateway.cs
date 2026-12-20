@@ -329,7 +329,7 @@ public sealed class DiscordGateway : IDisposable
             MakeRuleCommand(),
             MakeShopCommand(),
             MakeCraftPlanCommand(),
-            MakeCommand("craftorder", "Show the active craft order, with Stop and Resume buttons."),
+            MakeCommand("craftorder", "Show the active craft order and the queue, with Stop, Resume and Remove buttons."),
             MakeCommand("recover", "Open an ephemeral recovery control panel."),
             MakeCommand("reset_session", "Reset the EchoMonitor session baseline (allowed users only).")
         };

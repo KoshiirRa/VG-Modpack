@@ -367,26 +367,30 @@ namespace EchoEnhanced.CraftPlanner.Game
                 GUILayout.Label("This plan has shortages, so it can't be started as an order.", _wrap);
                 return;
             }
-            if (_orders.Active != null)
+            bool queue = _orders.WouldQueue;
+            if (queue && _orders.Queue.Items.Count >= CraftOrderQueue.MaxQueued)
             {
-                GUILayout.Label("Another order is active; stop it or let it finish before starting this one.", _wrap);
+                GUILayout.Label($"The queue is full ({CraftOrderQueue.MaxQueued} orders).", _wrap);
                 return;
             }
             GUILayout.BeginHorizontal();
             if (!_confirmStart)
             {
-                if (GUILayout.Button($"Start order (quoted fees {CraftPlanText.Credits(plan.Totals.TotalFees)})", GUILayout.ExpandWidth(false))) _confirmStart = true;
+                string label = queue ? "Queue order" : "Start order";
+                if (GUILayout.Button($"{label} (quoted fees {CraftPlanText.Credits(plan.Totals.TotalFees)})", GUILayout.ExpandWidth(false))) _confirmStart = true;
             }
             else
             {
-                GUILayout.Label($"Start {plan.Steps.Count} step(s) and {plan.Pulls.Count} shipment(s)? The game charges each fee when it starts.", _wrap);
+                GUILayout.Label(queue
+                    ? $"Queue it as #{_orders.Queue.Items.Count + 1}? It's planned again with live stock when its turn comes, and the queue pauses if it can't start as shown."
+                    : $"Start {plan.Steps.Count} step(s) and {plan.Pulls.Count} shipment(s)? The game charges each fee when it starts.", _wrap);
                 if (GUILayout.Button("Confirm", GUILayout.Width(90)))
                 {
                     _confirmStart = false;
                     var forge = CurrentForge;
                     if (forge == null) _status = "Could not start: pick a Forge.";
-                    else if (_orders.TryStart(forge.Guid, _recipeId, Quantity, plan.Totals.TotalFees, "the in-game overlay", out var order, out string error))
-                        _status = $"Order started: {order.Quantity}× {order.TargetLabel}.";
+                    else if (_orders.TrySubmit(forge.Guid, _recipeId, Quantity, plan.Totals.TotalFees, "the in-game overlay", out var order, out var queued, out string error))
+                        _status = queued != null ? $"Queued as #{_orders.Queue.Items.Count}: {queued.Label}." : $"Order started: {order.Quantity}× {order.TargetLabel}.";
                     else _status = "Could not start: " + error;
                 }
                 if (GUILayout.Button("Cancel", GUILayout.Width(80))) _confirmStart = false;
@@ -398,6 +402,7 @@ namespace EchoEnhanced.CraftPlanner.Game
         {
             if (_orders == null) return;
             var order = _orders.Active;
+            var queue = _orders.Queue;
             if (order == null)
             {
                 var last = _orders.History.FirstOrDefault();
@@ -407,26 +412,63 @@ namespace EchoEnhanced.CraftPlanner.Game
                     GUILayout.Label(CraftOrderText.Summary(last), _wrap);
                     GUILayout.Space(6);
                 }
-                return;
             }
-            GUILayout.Label("Active order", _bold);
-            GUILayout.Label(CraftOrderText.Summary(order), _wrap);
-            GUILayout.BeginHorizontal();
-            if (order.State == CraftOrderState.Paused && GUILayout.Button("Resume", GUILayout.Width(90)))
+            else
             {
-                _status = _orders.Resume(out string error) ? "Order resumed." : error;
+                GUILayout.Label("Active order", _bold);
+                GUILayout.Label(CraftOrderText.Summary(order), _wrap);
+                GUILayout.BeginHorizontal();
+                if (order.State == CraftOrderState.Paused && GUILayout.Button("Resume", GUILayout.Width(90)))
+                {
+                    _orders.Resume(out string message);
+                    _status = message;
+                }
+                if (order.IsActive && GUILayout.Button("Stop order", GUILayout.Width(100)))
+                {
+                    _orders.Stop(out string message);
+                    _status = message;
+                }
+                GUILayout.EndHorizontal();
+                foreach (var t in order.Tasks)
+                {
+                    string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
+                    GUILayout.Label($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Name}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap);
+                }
             }
-            if (order.IsActive && GUILayout.Button("Stop order", GUILayout.Width(100)))
+
+            if (queue.Items.Count > 0 || queue.IsHeld)
             {
-                _status = _orders.Stop(out string error) ? "Order stopped: unstarted steps dropped, paid work finishes." : error;
+                GUILayout.Space(4);
+                GUILayout.Label($"Queue ({queue.Items.Count}/{CraftOrderQueue.MaxQueued}){(queue.IsHeld ? ", paused" : string.Empty)}", _bold);
+                if (queue.IsHeld)
+                {
+                    GUILayout.Label(queue.HoldReason, _wrap);
+                    bool orderNeedsResume = order != null && order.State == CraftOrderState.Paused;
+                    if (!orderNeedsResume && GUILayout.Button(queue.HeldFees >= 0 ? "Resume queue (accept new fees)" : "Resume queue", GUILayout.ExpandWidth(false)))
+                    {
+                        _orders.Resume(out string message);
+                        _status = message;
+                    }
+                }
+                else if (GUILayout.Button("Pause queue", GUILayout.ExpandWidth(false)))
+                {
+                    _orders.PauseQueue(out string message);
+                    _status = message;
+                }
+                int n = 0;
+                foreach (var q in queue.Items.ToList())
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label($"  {++n}. {q.Label} (quoted {CraftPlanText.Credits(q.PreviewFees)})", _wrap);
+                    if (GUILayout.Button("Remove", GUILayout.Width(80)))
+                    {
+                        _orders.RemoveQueued(q.Id, out string message);
+                        _status = message;
+                    }
+                    GUILayout.EndHorizontal();
+                }
             }
-            GUILayout.EndHorizontal();
-            foreach (var t in order.Tasks)
-            {
-                string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
-                GUILayout.Label($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Name}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap);
-            }
-            GUILayout.Space(8);
+            if (order != null || queue.Items.Count > 0) GUILayout.Space(8);
         }
 
         private void Section(string title, IEnumerable<string> lines)

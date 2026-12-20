@@ -11,7 +11,8 @@ namespace EchoEnhanced.CraftPlanner.Game
     /// <summary>
     /// Owns the active craft order: confirms plans, ticks the scheduler on the main thread, persists the order inside the
     /// game save (next to the jobs and routes it started), and serves it to the overlay, Web UI and Discord.
-    /// One active order at a time.
+    /// One active order at a time; further confirmed plans wait in a queue and start, one after another, when the
+    /// active order completes.
     /// </summary>
     public sealed class CraftOrderEngine
     {
@@ -26,6 +27,7 @@ namespace EchoEnhanced.CraftPlanner.Game
         private readonly HashSet<string> _cancelledKeys = new HashSet<string>(StringComparer.Ordinal);
         private readonly CraftOrderWorld _world;
         private readonly List<CraftOrder> _history = new List<CraftOrder>();
+        private readonly CraftOrderQueue _queue = new CraftOrderQueue();
         private readonly Dictionary<string, Draft> _drafts = new Dictionary<string, Draft>(StringComparer.Ordinal);
         private readonly object _lock = new object();
 
@@ -53,6 +55,9 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public CraftOrder Active { get; private set; }
         public IReadOnlyList<CraftOrder> History => _history;
+        public CraftOrderQueue Queue => _queue;
+        /// <summary>True when a newly confirmed plan would be queued instead of started right away.</summary>
+        public bool WouldQueue => Active != null || _queue.Items.Count > 0;
         public bool OrdersEnabled => _config.CraftPlannerEnabled.Value && _config.CraftOrdersEnabled.Value && Patches.CraftOrderPatches.SaveHooked;
 
         private CraftOrderSettings Settings => new CraftOrderSettings
@@ -71,25 +76,75 @@ namespace EchoEnhanced.CraftPlanner.Game
             var gp = GamePlayer.current;
             if (gp == null) return;
             EnsureOwner(gp);
-            var order = Active;
-            if (order == null) return;
             if (now >= _nextRefresh)
             {
                 _nextRefresh = now + RefreshSeconds;
                 _world.Refresh();
             }
 
+            var order = Active;
+            if (order != null)
+            {
+                try
+                {
+                    CraftOrderScheduler.Tick(order, _world, Settings);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log?.LogError($"[CraftOrder] Tick failed: {ex}");
+                    CraftOrderScheduler.Pause(order, _world, "ECHO hit an error while advancing the order: " + ex.Message);
+                }
+                AfterChange(order);
+            }
+            if (Active == null) AdvanceQueue();
+        }
+
+        /// <summary>Start the next queued order with a fresh plan, or hold the queue (and alert) if it can't start as confirmed.</summary>
+        private void AdvanceQueue()
+        {
+            if (!_queue.CanAdvance || !OrdersEnabled) return;
+            var next = _queue.Next;
+            CraftOrder order = null;
+            string reason;
+            long liveFees = -1;
             try
             {
-                CraftOrderScheduler.Tick(order, _world, Settings);
+                var plan = _planner.Plan(next.ForgeSiteId, next.RecipeId, next.Quantity);
+                reason = CraftOrderGate.Check(plan, next.FeeCap, checkReserve: true, out liveFees);
+                if (reason.Length == 0 && !CraftOrderBuilder.TryBuild(plan, NewOrderId(), DateTime.UtcNow, out order, out reason)) order = null;
             }
             catch (Exception ex)
             {
-                Plugin.Log?.LogError($"[CraftOrder] Tick failed: {ex}");
-                CraftOrderScheduler.Pause(order, _world, "ECHO hit an error while advancing the order: " + ex.Message);
+                Plugin.Log?.LogError($"[CraftOrder] Planning the next queued order failed: {ex}");
+                reason = "ECHO hit an error while planning it: " + ex.Message;
+                liveFees = -1;
             }
-            AfterChange(order);
+            if (order == null)
+            {
+                string msg = $"Queue paused: the next order ({next.Label}) can't start. {reason} "
+                    + (liveFees >= 0 ? "Resume to accept the new fees, or remove it from the queue." : "Fix the cause and resume, or remove it from the queue.");
+                _queue.HoldOn(CraftQueueHold.Blocked, msg, liveFees);
+                Plugin.Log?.LogInfo("[CraftOrder] " + msg);
+                BroadcastQueue();
+                return;
+            }
+            _queue.Items.RemoveAt(0);
+            Activate(order, $"Started from the queue (confirmed from {SourceText(next.Source)} at {next.AddedUtc.ToLocalTime():g}).");
+            Broadcast(order, "queueStarted");
         }
+
+        private void Activate(CraftOrder order, string logText)
+        {
+            Active = order;
+            _lastAlertState = order.State;
+            _lastAlertMessage = order.Message;
+            order.AddLog(logText, DateTime.UtcNow);
+            Plugin.Log?.LogInfo($"[CraftOrder] Started order {order.Id}: {order.Quantity}× {order.TargetLabel} at {order.ForgeName}, {order.Tasks.Count} task(s).");
+            _nextTick = 0f;
+        }
+
+        private static string NewOrderId() => Guid.NewGuid().ToString("N");
+        private static string SourceText(string source) => string.IsNullOrWhiteSpace(source) ? "the game" : source;
 
         private void AfterChange(CraftOrder order)
         {
@@ -121,13 +176,15 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
         }
 
-        private void Broadcast(CraftOrder order)
+        private void Broadcast(CraftOrder order, string evt = "")
         {
             if (!_config.CraftOrdersDiscordAlert.Value) return;
             try
             {
                 var payload = OrderJson(order, includeLog: false);
                 payload["kind"] = "craftorder";
+                payload["event"] = evt ?? string.Empty;
+                payload["queue"] = QueueJson();
                 EchoMonitor.Plugin.BroadcastSseEvent("enhanced_alert", payload.ToString());
             }
             catch (Exception ex)
@@ -136,11 +193,32 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
         }
 
+        private void BroadcastQueue()
+        {
+            if (!_config.CraftOrdersDiscordAlert.Value) return;
+            try
+            {
+                var payload = QueueJson();
+                payload["kind"] = "craftqueue";
+                EchoMonitor.Plugin.BroadcastSseEvent("enhanced_alert", payload.ToString());
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogDebug($"[CraftOrder] Failed to broadcast queue alert: {ex.Message}");
+            }
+        }
+
         // ------------------------------------------------------------------ commands (main thread)
 
-        public bool TryStart(string forgeGuid, string recipeId, int quantity, long maxFees, string source, out CraftOrder order, out string error)
+        /// <summary>
+        /// Confirm a plan: start it now, or queue it when an order is active or others are already waiting.
+        /// Exactly one of <paramref name="started"/> / <paramref name="queued"/> is set on success.
+        /// </summary>
+        public bool TrySubmit(string forgeGuid, string recipeId, int quantity, long maxFees, string source,
+            out CraftOrder started, out QueuedCraftOrder queued, out string error)
         {
-            order = null;
+            started = null;
+            queued = null;
             error = string.Empty;
             if (!OrdersEnabled)
             {
@@ -156,57 +234,133 @@ namespace EchoEnhanced.CraftPlanner.Game
                 return false;
             }
             EnsureOwner(gp);
-            if (Active != null)
+            bool toQueue = WouldQueue;
+            if (toQueue && _queue.Items.Count >= CraftOrderQueue.MaxQueued)
             {
-                error = $"An order is already active ({Active.Quantity}× {Active.TargetLabel}, {Active.State.ToString().ToLowerInvariant()}). Stop it or let it finish first.";
+                error = $"The queue is full ({CraftOrderQueue.MaxQueued} orders). Remove one or wait for the queue to move.";
                 return false;
             }
 
             var plan = _planner.Plan(forgeGuid, recipeId, quantity);
-            if (!plan.Ok)
+            // A queued order is checked against the credit reserve when its turn comes, not now.
+            string reason = CraftOrderGate.Check(plan, maxFees, checkReserve: !toQueue, out long liveFees);
+            if (reason.Length > 0)
             {
-                error = plan.Message;
+                error = liveFees >= 0 ? reason + " Plan again to see why." : reason;
                 return false;
             }
-            if (maxFees >= 0 && plan.Totals.TotalFees > maxFees)
-            {
-                error = $"Fees rose from {maxFees:N0} cr to {plan.Totals.TotalFees:N0} cr since the preview. Plan again to see why.";
-                return false;
-            }
-            if (!plan.Totals.WithinReserve)
-            {
-                error = $"The quoted fees ({plan.Totals.TotalFees:N0} cr) would take credits below the reserve of {plan.Totals.CreditReserve:N0} cr.";
-                return false;
-            }
-            string id = Guid.NewGuid().ToString("N");
-            if (!CraftOrderBuilder.TryBuild(plan, id, DateTime.UtcNow, out order, out error)) return false;
+            if (!CraftOrderBuilder.TryBuild(plan, NewOrderId(), DateTime.UtcNow, out var order, out error)) return false;
 
-            Active = order;
-            _lastAlertState = order.State;
-            _lastAlertMessage = order.Message;
-            order.AddLog($"Confirmed from {(string.IsNullOrWhiteSpace(source) ? "the game" : source)}.", DateTime.UtcNow);
-            Plugin.Log?.LogInfo($"[CraftOrder] Started order {id}: {order.Quantity}× {order.TargetLabel} at {order.ForgeName}, {order.Tasks.Count} task(s).");
-            _nextTick = 0f;
+            if (toQueue)
+            {
+                queued = new QueuedCraftOrder
+                {
+                    Id = Guid.NewGuid().ToString("N").Substring(0, 8),
+                    ForgeSiteId = order.ForgeSiteId,
+                    ForgeName = order.ForgeName,
+                    RecipeId = order.RecipeId,
+                    TargetLabel = order.TargetLabel,
+                    Quantity = order.Quantity,
+                    PreviewFees = plan.Totals.TotalFees,
+                    Source = SourceText(source),
+                    AddedUtc = DateTime.UtcNow
+                };
+                _queue.Items.Add(queued);
+                Plugin.Log?.LogInfo($"[CraftOrder] Queued {queued.Label} as #{_queue.Items.Count} (from {queued.Source}).");
+                return true;
+            }
+
+            Activate(order, $"Confirmed from {SourceText(source)}.");
+            started = order;
             Tick();
             return true;
         }
 
-        public bool Stop(out string error)
+        /// <summary>Stop the active order (unstarted tasks dropped, paid work finishes) and pause the queue behind it.</summary>
+        public bool Stop(out string message)
         {
             var order = Active;
-            if (!CraftOrderScheduler.Stop(order, DateTime.UtcNow, out error)) return false;
-            AfterChange(order);
+            if (order != null && order.IsActive)
+            {
+                if (!CraftOrderScheduler.Stop(order, DateTime.UtcNow, out message)) return false;
+                if (_queue.Items.Count > 0)
+                    _queue.HoldOn(CraftQueueHold.Stopped, $"Queue paused because you stopped the running order. Resume to continue with {_queue.Next.Label}.");
+                message = order.Message + (_queue.Items.Count > 0 ? $" The queue ({_queue.Items.Count}) is paused." : string.Empty);
+                AfterChange(order);
+                return true;
+            }
+            if (_queue.Items.Count > 0 && !_queue.IsHeld) return PauseQueue(out message);
+            message = order != null ? "The order is already stopped; its paid jobs are finishing."
+                : _queue.IsHeld ? "The queue is already paused."
+                : "There is no active order.";
+            return false;
+        }
+
+        /// <summary>Keep the queued orders from starting (the active order carries on) until Resume.</summary>
+        public bool PauseQueue(out string message)
+        {
+            if (_queue.Items.Count == 0)
+            {
+                message = "The queue is empty.";
+                return false;
+            }
+            if (_queue.IsHeld)
+            {
+                message = "The queue is already paused.";
+                return false;
+            }
+            _queue.HoldOn(CraftQueueHold.Stopped, "Queue paused by you. Resume to continue.");
+            message = $"Queue paused; {_queue.Items.Count} order(s) waiting.";
+            Plugin.Log?.LogInfo("[CraftOrder] " + message);
             return true;
         }
 
-        public bool Resume(out string error)
+        public string PauseQueueJson()
+            => PauseQueue(out string message) ? new JsonObject { { "ok", true }, { "message", message } }.ToString() : Error(message);
+
+        /// <summary>Resume a paused order, or else a paused queue.</summary>
+        public bool Resume(out string message)
         {
             var order = Active;
-            if (!CraftOrderScheduler.Resume(order, DateTime.UtcNow, out error)) return false;
-            _lastAlertState = order.State;
-            _lastAlertMessage = order.Message;
+            if (order != null && order.State == CraftOrderState.Paused)
+            {
+                if (!CraftOrderScheduler.Resume(order, DateTime.UtcNow, out message)) return false;
+                _lastAlertState = order.State;
+                _lastAlertMessage = order.Message;
+                message = "Order resumed.";
+                _nextTick = 0f;
+                Tick();
+                return true;
+            }
+            if (_queue.IsHeld)
+            {
+                if (!_queue.TryResume(out message)) return false;
+                Plugin.Log?.LogInfo("[CraftOrder] " + message);
+                _nextTick = 0f;
+                Tick();
+                if (_queue.IsHeld) message = _queue.HoldReason;
+                return true;
+            }
+            if (order != null)
+            {
+                // Not paused: the scheduler only explains why (running, or stopped and finishing).
+                CraftOrderScheduler.Resume(order, DateTime.UtcNow, out message);
+                return false;
+            }
+            message = "There is nothing to resume.";
+            return false;
+        }
+
+        public bool RemoveQueued(string id, out string message)
+        {
+            if (!_queue.Remove(id, out var removed))
+            {
+                message = "That order is no longer in the queue.";
+                return false;
+            }
+            message = $"Removed {removed.Label} from the queue.";
+            Plugin.Log?.LogInfo("[CraftOrder] " + message);
             _nextTick = 0f;
-            Tick();
             return true;
         }
 
@@ -268,6 +422,16 @@ namespace EchoEnhanced.CraftPlanner.Game
                 foreach (var t in Active.Tasks) if (!string.IsNullOrEmpty(t.JobKey) && _cancelledKeys.Contains(t.JobKey)) keys.Add(t.JobKey);
             }
             obj["cancelled"] = keys;
+            obj["queue"] = new JsonObject
+            {
+                { "hold", _queue.Hold.ToString() }, { "holdReason", _queue.HoldReason }, { "heldFees", _queue.HeldFees },
+                { "items", new JsonArray(_queue.Items.Select(q => (JsonValue)new JsonObject
+                    {
+                        { "id", q.Id }, { "forge", q.ForgeSiteId }, { "forgeName", q.ForgeName }, { "recipe", q.RecipeId },
+                        { "label", q.TargetLabel }, { "quantity", q.Quantity }, { "previewFees", q.PreviewFees },
+                        { "acceptedFees", q.AcceptedFees }, { "source", q.Source }, { "added", Iso(q.AddedUtc) }
+                    }).ToArray()) }
+            };
             return obj;
         }
 
@@ -277,6 +441,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
+            ClearQueue();
             _world.Refresh();
             if (!saved.IsJsonObject) return;
             try
@@ -291,6 +456,27 @@ namespace EchoEnhanced.CraftPlanner.Game
                 {
                     foreach (var k in o["cancelled"].AsJsonArray) if (k.IsString) _cancelledKeys.Add(k.AsString);
                 }
+                if (o["queue"].IsJsonObject)
+                {
+                    var q = o["queue"].AsJsonObject;
+                    if (q["items"].IsJsonArray)
+                    {
+                        foreach (var v in q["items"].AsJsonArray)
+                        {
+                            if (!v.IsJsonObject) continue;
+                            var e = v.AsJsonObject;
+                            _queue.Items.Add(new QueuedCraftOrder
+                            {
+                                Id = Str(e, "id"), ForgeSiteId = Str(e, "forge"), ForgeName = Str(e, "forgeName"), RecipeId = Str(e, "recipe"),
+                                TargetLabel = Str(e, "label"), Quantity = Int(e, "quantity"), PreviewFees = Long(e, "previewFees"),
+                                AcceptedFees = e["acceptedFees"].IsNumber ? Long(e, "acceptedFees") : -1, Source = Str(e, "source"), AddedUtc = Date(e, "added")
+                            });
+                        }
+                    }
+                    var hold = Enum(q, "hold", CraftQueueHold.None);
+                    if (hold != CraftQueueHold.None) _queue.HoldOn(hold, Str(q, "holdReason"), q["heldFees"].IsNumber ? Long(q, "heldFees") : -1);
+                    if (_queue.Items.Count > 0) Plugin.Log?.LogInfo($"[CraftOrder] Loaded {_queue.Items.Count} queued order(s){(_queue.IsHeld ? " (queue paused)" : string.Empty)}.");
+                }
                 if (Active != null)
                 {
                     _lastAlertState = Active.State;
@@ -304,7 +490,14 @@ namespace EchoEnhanced.CraftPlanner.Game
                 Plugin.Log?.LogError($"[CraftOrder] Could not read the saved craft orders; starting with none: {ex}");
                 Active = null;
                 _history.Clear();
+                ClearQueue();
             }
+        }
+
+        private void ClearQueue()
+        {
+            _queue.Items.Clear();
+            _queue.Release();
         }
 
         private void EnsureOwner(GamePlayer gp)
@@ -315,6 +508,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
+            ClearQueue();
             _world.Refresh();
         }
 
@@ -388,6 +582,8 @@ namespace EchoEnhanced.CraftPlanner.Game
             return new JsonObject
             {
                 { "ordersEnabled", OrdersEnabled },
+                { "queued", _queue.Items.Count },
+                { "queuePaused", _queue.IsHeld },
                 { "active", a == null ? JsonValue.Null : new JsonObject
                     {
                         { "id", a.Id }, { "label", a.TargetLabel }, { "quantity", a.Quantity }, { "state", a.State.ToString() }, { "message", a.Message },
@@ -406,8 +602,30 @@ namespace EchoEnhanced.CraftPlanner.Game
                 { "ok", true },
                 { "ordersEnabled", OrdersEnabled },
                 { "active", Active != null ? OrderJson(Active, includeLog: true) : JsonValue.Null },
-                { "history", new JsonArray(_history.Select(o => (JsonValue)OrderJson(o, includeLog: false)).ToArray()) }
+                { "history", new JsonArray(_history.Select(o => (JsonValue)OrderJson(o, includeLog: false)).ToArray()) },
+                { "queue", QueueJson() }
             }.ToString();
+        }
+
+        public JsonObject QueueJson()
+        {
+            var items = new JsonArray();
+            int n = 0;
+            foreach (var q in _queue.Items)
+            {
+                items.Add(new JsonObject
+                {
+                    { "id", q.Id }, { "position", ++n }, { "label", q.TargetLabel }, { "quantity", q.Quantity }, { "forgeName", q.ForgeName },
+                    { "text", q.Label }, { "previewFees", q.PreviewFees }, { "feeCap", q.FeeCap }, { "source", q.Source }, { "addedUtc", Iso(q.AddedUtc) }
+                });
+            }
+            return new JsonObject
+            {
+                { "count", _queue.Items.Count }, { "max", CraftOrderQueue.MaxQueued },
+                { "paused", _queue.IsHeld }, { "hold", _queue.Hold.ToString() }, { "holdReason", _queue.HoldReason },
+                { "canAcceptFees", _queue.Hold == CraftQueueHold.Blocked && _queue.HeldFees >= 0 }, { "heldFees", _queue.HeldFees },
+                { "items", items }
+            };
         }
 
         /// <summary>Body: { draftId } or { forgeGuid|forge, recipeId|recipe [+ rarity], quantity, maxFees }.</summary>
@@ -448,8 +666,22 @@ namespace EchoEnhanced.CraftPlanner.Game
                     if (!CraftPlannerEngine.ResolveRecipe(cat, Str(obj, "recipeId"), Str(obj, "recipe"), Str(obj, "rarity"), out recipeId, out string re)) return Error(re);
                 }
 
-                if (!TryStart(forgeGuid, recipeId, qty, maxFees, source, out var order, out string error)) return Error(error);
-                return new JsonObject { { "ok", true }, { "message", $"Order started: {order.Quantity}× {order.TargetLabel} at {order.ForgeName}." }, { "order", OrderJson(order, includeLog: true) } }.ToString();
+                if (!TrySubmit(forgeGuid, recipeId, qty, maxFees, source, out var order, out var queued, out string error)) return Error(error);
+                if (queued != null)
+                {
+                    return new JsonObject
+                    {
+                        { "ok", true }, { "queued", true },
+                        { "message", $"Queued as #{_queue.Items.Count}: {queued.Label}. It starts when the orders ahead of it finish." },
+                        { "queue", QueueJson() }
+                    }.ToString();
+                }
+                return new JsonObject
+                {
+                    { "ok", true }, { "queued", false },
+                    { "message", $"Order started: {order.Quantity}× {order.TargetLabel} at {order.ForgeName}." },
+                    { "order", OrderJson(order, includeLog: true) }, { "queue", QueueJson() }
+                }.ToString();
             }
             catch (Exception ex)
             {
@@ -459,16 +691,28 @@ namespace EchoEnhanced.CraftPlanner.Game
         }
 
         public string StopJson()
-            => Stop(out string error)
-                ? new JsonObject { { "ok", true }, { "message", Last()?.Message ?? "Stopped." } }.ToString()
-                : Error(error);
+            => Stop(out string message) ? new JsonObject { { "ok", true }, { "message", message } }.ToString() : Error(message);
 
         public string ResumeJson()
-            => Resume(out string error)
-                ? new JsonObject { { "ok", true }, { "message", "Order resumed." } }.ToString()
-                : Error(error);
+            => Resume(out string message) ? new JsonObject { { "ok", true }, { "message", message } }.ToString() : Error(message);
 
-        private CraftOrder Last() => Active ?? _history.FirstOrDefault();
+        /// <summary>Body: { id } of a queued order.</summary>
+        public string RemoveQueuedJson(string body)
+        {
+            try
+            {
+                var parsed = JsonReader.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                string id = parsed.IsJsonObject ? Str(parsed.AsJsonObject, "id") : string.Empty;
+                if (string.IsNullOrEmpty(id)) return Error("Missing the queued order's id.");
+                return RemoveQueued(id, out string message)
+                    ? new JsonObject { { "ok", true }, { "message", message }, { "queue", QueueJson() } }.ToString()
+                    : Error(message);
+            }
+            catch (Exception ex)
+            {
+                return Error("Could not remove the queued order: " + ex.Message);
+            }
+        }
 
         public JsonObject OrderJson(CraftOrder o, bool includeLog)
         {

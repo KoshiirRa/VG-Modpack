@@ -74,6 +74,7 @@ namespace EchoEnhanced
             _craftPlanner = new CraftPlannerEngine(_config);
             _craftOrders = new CraftOrderEngine(_config, _craftPlanner);
             _craftPlanner.DraftFactory = plan => _craftOrders.CreateDraft(plan);
+            _craftPlanner.StartWouldQueue = () => _craftOrders.WouldQueue;
             _craftOverlay = new CraftPlannerOverlay(_craftPlanner, _config, _craftOrders);
 
             InventoryPatches.AutoFavorite = _autoFavorite;
@@ -420,7 +421,11 @@ namespace EchoEnhanced
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/stop",
                 _ => SafeMainThread(() => _craftOrders.StopJson(), 10000));
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/resume",
-                _ => SafeMainThread(() => _craftOrders.ResumeJson(), 10000));
+                _ => SafeMainThread(() => _craftOrders.ResumeJson(), 20000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/queue/remove",
+                body => SafeMainThread(() => _craftOrders.RemoveQueuedJson(body), 10000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftorders/queue/pause",
+                _ => SafeMainThread(() => _craftOrders.PauseQueueJson(), 10000));
 
             Log.LogInfo("[EchoEnhanced] Registered /api/enhanced/* routes with EchoMonitor HTTP server.");
         }
@@ -640,6 +645,8 @@ namespace EchoEnhanced
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/start");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/stop");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/resume");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/queue/remove");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftorders/queue/pause");
                 _harmony?.UnpatchSelf();
             }
             catch { }

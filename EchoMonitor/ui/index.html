@@ -8412,8 +8412,11 @@
     html += '<div class="mono" style="font-size:12px">' + esc(sum.totalsLine || "") + "</div>";
     html += '<div class="muted" style="font-size:11px;margin-top:6px">Credits ' + cpCr(t.credits) + " · reserve " + cpCr(t.creditReserve) + (t.withinReserve ? "" : ' · <span style="color:var(--red,#e5484d)">fees would breach the reserve</span>') + "</div>";
     if (res.canStart && res.draftId) {
-      html += '<div style="margin-top:10px"><button class="btn" type="button" style="font-weight:600" data-cp-start="' + esc(res.draftId) + '" data-cp-fees="' + esc(String(t.totalFees || 0)) + '">Start order (quoted fees ' + cpCr(t.totalFees) + ")</button>"
-        + ' <span class="muted" style="font-size:11px">ECHO starts each job and shipment once its inputs are ready; the game charges each fee when it starts.</span></div>';
+      const queueMode = res.startMode === "queue";
+      html += '<div style="margin-top:10px"><button class="btn" type="button" style="font-weight:600" data-cp-start="' + esc(res.draftId) + '" data-cp-mode="' + (queueMode ? "queue" : "start") + '" data-cp-fees="' + esc(String(t.totalFees || 0)) + '">' + (queueMode ? "Queue order" : "Start order") + " (quoted fees " + cpCr(t.totalFees) + ")</button>"
+        + ' <span class="muted" style="font-size:11px">' + (queueMode
+          ? "Another order is active, so this one waits in the queue and is planned again with live stock when its turn comes."
+          : "ECHO starts each job and shipment once its inputs are ready; the game charges each fee when it starts.") + "</span></div>";
     } else if (res.feasible === false) {
       html += '<div class="muted" style="font-size:11px;margin-top:8px">This plan has shortages, so it can\'t be started as an order.</div>';
     }
@@ -8493,6 +8496,23 @@
       }
       html += "</div>";
     }
+    const q = data.queue || { items: [] };
+    if ((q.items || []).length || q.paused) {
+      const qColor = q.paused ? "#f59e0b" : "#94a3b8";
+      html += '<div class="card" style="margin-bottom:14px;border-left:3px solid ' + qColor + '">';
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<div style="font-weight:600">Queue (' + (q.items || []).length + "/" + (q.max || 10) + ")" + (q.paused ? ' <span class="badge" style="background:' + qColor + ';color:#000;margin-left:6px">Paused</span>' : "") + "</div>"
+        + '<div style="display:flex;gap:8px">'
+        + (q.paused && !(a && a.state === "Paused") ? '<button class="btn" type="button" data-cp-order="resume">' + (q.canAcceptFees ? "Resume queue (accept " + cpCr(q.heldFees) + ")" : "Resume queue") + "</button>" : "")
+        + (!q.paused && (q.items || []).length ? '<button class="btn" type="button" data-cp-order="queue/pause">Pause queue</button>' : "")
+        + "</div></div>";
+      if (q.holdReason) html += '<div style="font-size:12px;margin:6px 0">' + esc(q.holdReason) + "</div>";
+      html += '<div class="muted" style="font-size:11px;margin:4px 0 6px">Orders run one at a time. Each is planned again with live stock when its turn comes; the queue pauses if it can\'t start as confirmed.</div>';
+      html += cpTable(["#", "Order", "Quoted fees", "From", ""], (q.items || []).map(i =>
+        "<tr>" + cpTd(String(i.position), true) + cpTd(esc(i.text)) + cpTd(cpCr(i.previewFees), true) + cpTd(esc(i.source))
+        + cpTd('<button class="btn" type="button" data-cp-qremove="' + esc(i.id) + '">Remove</button>') + "</tr>"));
+      html += "</div>";
+    }
     const hist = data.history || [];
     if (hist.length) {
       html += '<details style="margin-bottom:14px;font-size:12px"' + (a ? "" : " open") + '><summary class="muted">Recent orders (' + hist.length + ")</summary><ul style=\"margin:6px 0 0 18px\">"
@@ -8529,7 +8549,10 @@
     const startBtn = ev.target.closest ? ev.target.closest("[data-cp-start]") : null;
     if (startBtn) {
       const fees = Number(startBtn.getAttribute("data-cp-fees") || 0);
-      if (!confirm("Start this craft order? ECHO will start the jobs and Global Depots shipments as inputs become ready. Quoted fees: " + fmtNum(fees) + " cr.")) return;
+      const queueMode = startBtn.getAttribute("data-cp-mode") === "queue";
+      if (!confirm(queueMode
+        ? "Queue this craft order? It starts after the orders ahead of it, with a fresh plan; the queue pauses if it can't start as confirmed. Quoted fees now: " + fmtNum(fees) + " cr."
+        : "Start this craft order? ECHO will start the jobs and Global Depots shipments as inputs become ready. Quoted fees: " + fmtNum(fees) + " cr.")) return;
       startBtn.disabled = true;
       const data = await craftOrderAction("/api/enhanced/craftorders/start", { draftId: startBtn.getAttribute("data-cp-start"), source: "Web UI" });
       if (!data || !data.ok) startBtn.disabled = false;
@@ -8538,8 +8561,14 @@
     const orderBtn = ev.target.closest ? ev.target.closest("[data-cp-order]") : null;
     if (orderBtn) {
       const action = orderBtn.getAttribute("data-cp-order");
-      if (action === "stop" && !confirm("Stop the order? Jobs and shipments already paid for will finish; steps not started yet are dropped.")) return;
+      if (action === "stop" && !confirm("Stop the order? Jobs and shipments already paid for will finish; steps not started yet are dropped. Queued orders are paused until you resume.")) return;
       await craftOrderAction("/api/enhanced/craftorders/" + action, {});
+      return;
+    }
+    const removeBtn = ev.target.closest ? ev.target.closest("[data-cp-qremove]") : null;
+    if (removeBtn) {
+      if (!confirm("Remove this order from the queue?")) return;
+      await craftOrderAction("/api/enhanced/craftorders/queue/remove", { id: removeBtn.getAttribute("data-cp-qremove") });
     }
   });
 
