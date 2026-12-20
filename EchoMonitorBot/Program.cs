@@ -983,6 +983,35 @@ public static class Program
                 await _discord.EditDeferredReplyAsync(interaction, "", embed: tourEmbed, components: tourComps);
                 break;
             }
+            case "craftplan":
+            {
+                interaction.Options.TryGetValue("recipe", out var cpRecipe);
+                if (string.IsNullOrWhiteSpace(cpRecipe))
+                {
+                    await _discord.ReplyInteractionAsync(interaction, text: "Please name a recipe.", ephemeral: true);
+                    break;
+                }
+                await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+                var cpReq = new JsonObject
+                {
+                    ["recipe"] = cpRecipe.Trim(),
+                    ["source"] = "Discord"
+                };
+                if (interaction.Options.TryGetValue("rarity", out var cpRarity) && !string.IsNullOrWhiteSpace(cpRarity))
+                    cpReq["rarity"] = cpRarity.Trim();
+                if (interaction.Options.TryGetValue("forge", out var cpForge) && !string.IsNullOrWhiteSpace(cpForge))
+                    cpReq["forge"] = cpForge.Trim();
+                cpReq["quantity"] = interaction.Options.TryGetValue("quantity", out var cpQtyStr) && int.TryParse(cpQtyStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cpQty) && cpQty > 0 ? cpQty : 1;
+
+                var cpRes = await _api.PostJsonAsync("/api/enhanced/craftplanner/plan", cpReq.ToJsonString(), TimeSpan.FromSeconds(30));
+                if (!cpRes.Ok || !cpRes.RawData.HasValue)
+                {
+                    await _discord.EditDeferredReplyAsync(interaction, $"**Craft plan failed**: {cpRes.Message}");
+                    break;
+                }
+                await _discord.EditDeferredReplyAsync(interaction, "", embed: BuildCraftPlanEmbed(cpRes.RawData.Value));
+                break;
+            }
             case "recover":
             {
                 if (!_config.IsAllowed(interaction.UserId))
@@ -1748,6 +1777,27 @@ public static class Program
         lines.Insert(0, $"**{totalUnits} item(s) planned**{(shortfallScouts > 0 ? $" + **{shortfallScouts} scouting stop(s)**" : string.Empty)}{(enRouteStops > 0 ? $" + **{enRouteStops} check(s) on the way**" : string.Empty)} · **{totalJumps} jump(s)** · **${FmtNum(totalCost)}** of a **${FmtNum(cap)}** cap · you have ${FmtNum(GetLong(draft, "credits"))}");
         lines.Add("*Nothing travels or buys until you press Confirm. The draft expires in 10 minutes.*");
         return MakeEmbed($"Shopping Tour Preview — {Truncate(GetStr(draft, "summary", "Shopping tour"), 200)}", Truncate(string.Join("\n", lines), 4000), 0x38BDF8);
+    }
+
+    /// <summary>Summary only (shortages and totals); the full table lives in the Web UI and the in-game overlay.</summary>
+    private static JsonObject BuildCraftPlanEmbed(JsonElement plan)
+    {
+        string label = TryGetObj(plan, "target", out var target) ? GetStr(target, "label", "Craft plan") : "Craft plan";
+        bool feasible = GetBool(plan, "feasible");
+        var sb = new System.Text.StringBuilder();
+        if (TryGetObj(plan, "summary", out var summary) && summary.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var line in lines.EnumerateArray())
+            {
+                string text = line.ValueKind == JsonValueKind.String ? line.GetString() ?? "" : "";
+                if (text.Length == 0) continue;
+                if (sb.Length + text.Length > 3800) { sb.AppendLine("…"); break; }
+                sb.AppendLine(text);
+            }
+        }
+        sb.AppendLine();
+        sb.Append("_Read-only plan: nothing was crafted, shipped or bought. Open the Craft Planner tab in EchoMonitor for the full table._");
+        return MakeEmbed($"Craft Plan — {label}", sb.ToString(), feasible ? 0x22C55E : 0xF59E0B);
     }
 
     private static JsonObject MakeEmbed(string title, string? description, int color, JsonArray? fields = null)

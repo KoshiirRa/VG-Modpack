@@ -9,7 +9,7 @@ Zero-dependency C# / .NET 8 Discord companion bot for **EchoMonitor** (Vanguard 
   - **Stuck ECHO** (`DestroyedOrHostileStation` / `EmergencyWarpLoop`): `[Warp Safe Station]`, `[Abandon Mission]`, `[Reset ECHO]`, `[Dismiss]`.
   - **Empire Raid / Siege** (`EmpireRaidOrSiege`): `[Warp to Defend]`, `[Dismiss]`.
   - **Rare Loot & Ready Ship Blueprints**: Alerts on new `Exotic`/`Legendary` modules (`MIN_LOOT_ALERT_RARITY`) and ship blueprints reaching `canComplete: true`.
-- **Slash Commands**: `/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` *(powered by EchoEnhanced's BYO LLM Natural Language Rule Engine)*, `/shop` *(plan an EchoEnhanced shopping tour: route preview, then `[Confirm & Start Tour]` / `[Discard]`, and `[Abort Tour]` once running)*, `/recover`, `/reset_session`.
+- **Slash Commands**: `/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` *(powered by EchoEnhanced's BYO LLM Natural Language Rule Engine)*, `/shop` *(plan an EchoEnhanced shopping tour: route preview, then `[Confirm & Start Tour]` / `[Discard]`, and `[Abort Tour]` once running)*, `/craftplan` *(read-only EchoEnhanced craft plan summary: shortages and totals)*, `/recover`, `/reset_session`.
 - **Periodic Session Digest**: Posts a compact progress summary every `DIGEST_INTERVAL_MINUTES` while in-game.
 
 ## Quick Setup (Auto-Launch with Vanguard Galaxy)

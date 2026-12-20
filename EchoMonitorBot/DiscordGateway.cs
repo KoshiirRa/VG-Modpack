@@ -324,6 +324,7 @@ public sealed class DiscordGateway : IDisposable
             MakeDepotCommand(),
             MakeRuleCommand(),
             MakeShopCommand(),
+            MakeCraftPlanCommand(),
             MakeCommand("recover", "Open an ephemeral recovery control panel."),
             MakeCommand("reset_session", "Reset the EchoMonitor session baseline (allowed users only).")
         };
@@ -403,6 +404,54 @@ public sealed class DiscordGateway : IDisposable
                 ["type"] = 4,
                 ["required"] = false,
                 ["min_value"] = 0
+            }
+        }
+    };
+
+    private static JsonObject MakeCraftPlanCommand() => new()
+    {
+        ["name"] = "craftplan",
+        ["type"] = 1,
+        ["description"] = "Read-only craft plan summary: shortages and totals. Nothing is crafted, shipped or bought.",
+        ["options"] = new JsonArray
+        {
+            new JsonObject
+            {
+                ["name"] = "recipe",
+                ["description"] = "Recipe name or id, as shown in the Forge",
+                ["type"] = 3,
+                ["required"] = true
+            },
+            new JsonObject
+            {
+                ["name"] = "rarity",
+                ["description"] = "Recipe variant (required when the recipe has more than one)",
+                ["type"] = 3,
+                ["required"] = false,
+                ["choices"] = new JsonArray
+                {
+                    new JsonObject { ["name"] = "Standard", ["value"] = "Standard" },
+                    new JsonObject { ["name"] = "Enhanced", ["value"] = "Enhanced" },
+                    new JsonObject { ["name"] = "HighGrade", ["value"] = "HighGrade" },
+                    new JsonObject { ["name"] = "Exotic", ["value"] = "Exotic" },
+                    new JsonObject { ["name"] = "Legendary", ["value"] = "Legendary" }
+                }
+            },
+            new JsonObject
+            {
+                ["name"] = "quantity",
+                ["description"] = "How many to plan for (default 1)",
+                ["type"] = 4,
+                ["required"] = false,
+                ["min_value"] = 1,
+                ["max_value"] = 10000
+            },
+            new JsonObject
+            {
+                ["name"] = "forge",
+                ["description"] = "Forge outpost name (default: the docked Forge, else your only Forge)",
+                ["type"] = 3,
+                ["required"] = false
             }
         }
     };

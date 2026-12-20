@@ -98,6 +98,15 @@ namespace EchoEnhanced
         public ConfigEntry<bool> GlobalDepotsDiscordAlert { get; }
         public ConfigEntry<bool> GlobalDepotsVerboseLog { get; }
 
+        public ConfigEntry<bool> CraftPlannerEnabled { get; }
+        public ConfigEntry<bool> CraftPlannerForgeButton { get; }
+        public ConfigEntry<KeyboardShortcut> CraftPlannerOverlayHotkey { get; }
+        public ConfigEntry<int> CraftPlannerMaxJumps { get; }
+        public ConfigEntry<long> CraftPlannerMaxFeePerLeg { get; }
+        public ConfigEntry<long> CraftPlannerMinCreditReserve { get; }
+        public ConfigEntry<int> CraftPlannerMaxExpansionDepth { get; }
+        public ConfigEntry<float> CraftPlannerUiScale { get; }
+
         public EchoEnhancedConfig(ConfigFile config)
         {
             Enabled = config.Bind(
@@ -502,6 +511,25 @@ namespace EchoEnhanced
                 "VerboseLog",
                 false,
                 "Log detailed Global Depot sweep decisions to BepInEx/LogOutput.log.");
+
+            // Craft planner (read-only). The freight limits start from the Global Depots defaults: a new GlobalDepotRule has
+            // MaxJumps = 0 (unlimited) and MaxFeePerRoute = 0 (no cap), and GlobalDepots.MinCreditReserve defaults to 100,000.
+            CraftPlannerEnabled = config.Bind("CraftPlanner", "Enabled", true,
+                "Allow the read-only craft planner (Forge window button, Alt+P overlay, Web UI tab and Discord /craftplan). It never starts jobs, creates routes or spends credits.");
+            CraftPlannerForgeButton = config.Bind("CraftPlanner", "ForgeButton", true,
+                "Add a 'Plan craft' button to the vanilla Forge window at your own Forge outposts. Turn off if it clashes with the game UI; the overlay hotkey still works.");
+            CraftPlannerOverlayHotkey = config.Bind("CraftPlanner", "OverlayHotkey", new KeyboardShortcut(UnityEngine.KeyCode.P, UnityEngine.KeyCode.LeftAlt),
+                "Hotkey to open or close the craft planner overlay (default Alt+P).");
+            CraftPlannerMaxJumps = config.Bind("CraftPlanner", "MaxJumps", 0,
+                "Most jumps for one Global Depots leg in a craft plan quote (0 = unlimited). Default copied from GlobalDepotRule.MaxJumps (0).");
+            CraftPlannerMaxFeePerLeg = config.Bind("CraftPlanner", "MaxFeePerLeg", 0L,
+                "Most credits for one Global Depots leg in a craft plan quote (0 = no cap). Default copied from GlobalDepotRule.MaxFeePerRoute (0).");
+            CraftPlannerMinCreditReserve = config.Bind("CraftPlanner", "MinCreditReserve", 100000L,
+                "Freight quotes in a craft plan may not take credits below this. Default copied from GlobalDepots.MinCreditReserve (100,000).");
+            CraftPlannerMaxExpansionDepth = config.Bind("CraftPlanner", "MaxExpansionDepth", 8,
+                "Deepest ingredient chain the planner expands below the chosen recipe (1-32, default 8). Deeper parts are reported as not expanded.");
+            CraftPlannerUiScale = config.Bind("CraftPlanner", "UiScale", 0f,
+                "Scale of the in-game craft planner overlay (0 = auto from screen height, otherwise 0.75-3.0).");
         }
     }
 }
