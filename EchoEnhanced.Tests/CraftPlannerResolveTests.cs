@@ -70,6 +70,24 @@ public sealed class CraftPlannerResolveTests
         Assert.Equal("g-meris", guid);
     }
 
+    [Theory]
+    [InlineData("Halden Base (Fissure 4S, T5)")]
+    [InlineData("Halden Base (Fissure 4S, T5) · docked")]
+    public void Forge_ByChoiceLabel_Resolves(string label)
+    {
+        Assert.True(CraftPlannerEngine.ResolveForge(Catalog(), "", label, out var guid, out var error), error);
+        Assert.Equal("g-halden", guid);
+    }
+
+    [Fact]
+    public void Recipe_ByChoiceLabel_StillAsksForRarity()
+    {
+        Assert.False(CraftPlannerEngine.ResolveRecipe(Catalog(), "", "Mining Laser [Large] · Turret (unlocked: Std/HG)", "", out _, out var error));
+        Assert.Contains("Pick a rarity", error);
+        Assert.True(CraftPlannerEngine.ResolveRecipe(Catalog(), "", "Mining Laser [Large] · Turret (unlocked: Std/HG)", "HighGrade", out var id, out _));
+        Assert.Equal("laserL_SubRecipe_HighGrade", id);
+    }
+
     [Fact]
     public void Forge_Missing_WithSeveralForges_ListsThem()
     {

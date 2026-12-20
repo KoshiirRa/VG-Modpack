@@ -215,6 +215,13 @@ namespace EchoEnhanced.CraftPlanner.Game
                 return true;
             }
             var exact = cat.Forges.Where(f => string.Equals(f.Name, q, StringComparison.OrdinalIgnoreCase) || string.Equals(f.SystemName, q, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (exact.Count == 0 && SplitLabel(q, out string labelName, out string labelDetail))
+            {
+                // A choice label such as "Halden Base (Fissure 4S, T5) · docked" (Discord can send the label it showed).
+                exact = cat.Forges.Where(f => string.Equals(f.Name, labelName, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (exact.Count > 1 && labelDetail.Length > 0)
+                    exact = exact.Where(f => labelDetail.StartsWith(f.SystemName ?? string.Empty, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
             var matches = exact.Count > 0 ? exact : cat.Forges.Where(f => Contains(f.Name, q) || Contains(f.SystemName, q) || Contains(f.SectorName, q)).ToList();
             if (matches.Count == 1)
             {
@@ -268,6 +275,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                     return true;
                 }
                 groups = cat.Recipes.Where(g => string.Equals(g.Name, q, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (groups.Count == 0 && SplitLabel(q, out string labelName, out _))
+                    groups = cat.Recipes.Where(g => string.Equals(g.Name, labelName, StringComparison.OrdinalIgnoreCase)).ToList();
             }
             if (groups.Count == 0) groups = cat.Recipes.Where(g => Contains(g.Name, q) || Contains(g.ParentId, q)).ToList();
             if (groups.Count == 0)
@@ -300,6 +309,25 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
             error = $"Pick a rarity for {group.Name}: " + VariantList(group) + ". The planner never picks a rarity for you.";
             return false;
+        }
+
+        /// <summary>
+        /// Splits a list label back into its name: "Name (detail) · tags" or "Name · tags" gives "Name" and "detail".
+        /// Only used after the normal matching fails, so names that really contain brackets still match first.
+        /// </summary>
+        internal static bool SplitLabel(string label, out string name, out string detail)
+        {
+            name = label ?? string.Empty;
+            detail = string.Empty;
+            int dot = name.IndexOf(" · ", StringComparison.Ordinal);
+            if (dot > 0) name = name.Substring(0, dot).TrimEnd();
+            int open = name.LastIndexOf(" (", StringComparison.Ordinal);
+            if (open > 0 && name.EndsWith(")", StringComparison.Ordinal))
+            {
+                detail = name.Substring(open + 2, name.Length - open - 3).Trim();
+                name = name.Substring(0, open).TrimEnd();
+            }
+            return name.Length > 0 && !string.Equals(name, label?.Trim(), StringComparison.Ordinal);
         }
 
         private static string VariantList(CraftRecipeGroupInfo g)

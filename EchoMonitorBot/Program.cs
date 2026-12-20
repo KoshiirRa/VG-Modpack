@@ -921,6 +921,22 @@ public static class Program
         return hits.OrderBy(h => h.Rank).ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase).Select(h => (h.Name, h.Value));
     }
 
+    /// <summary>
+    /// Discord normally sends a picked choice's value (Forge GUID / recipe id), but some clients send the label that was
+    /// shown. Map an exact label back to its value; anything else is passed through for the planner to resolve.
+    /// </summary>
+    private static async Task<string> CraftChoiceValueAsync(string option, string text)
+    {
+        var catalog = _craftCatalog ?? await GetCraftCatalogAsync();
+        if (!catalog.HasValue) return text;
+        var choices = option == "forge" ? CraftForgeChoices(catalog.Value, "") : CraftRecipeChoices(catalog.Value, "");
+        foreach (var (name, value) in choices)
+        {
+            if (string.Equals(name, text, StringComparison.OrdinalIgnoreCase)) return value;
+        }
+        return text;
+    }
+
     private static bool Has(string hay, string needle)
         => !string.IsNullOrEmpty(hay) && hay.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
@@ -1096,13 +1112,13 @@ public static class Program
                 await _discord.DeferInteractionAsync(interaction, ephemeral: true);
                 var cpReq = new JsonObject
                 {
-                    ["recipe"] = cpRecipe.Trim(),
+                    ["recipe"] = await CraftChoiceValueAsync("recipe", cpRecipe.Trim()),
                     ["source"] = "Discord"
                 };
                 if (interaction.Options.TryGetValue("rarity", out var cpRarity) && !string.IsNullOrWhiteSpace(cpRarity))
                     cpReq["rarity"] = cpRarity.Trim();
                 if (interaction.Options.TryGetValue("forge", out var cpForge) && !string.IsNullOrWhiteSpace(cpForge))
-                    cpReq["forge"] = cpForge.Trim();
+                    cpReq["forge"] = await CraftChoiceValueAsync("forge", cpForge.Trim());
                 cpReq["quantity"] = interaction.Options.TryGetValue("quantity", out var cpQtyStr) && int.TryParse(cpQtyStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cpQty) && cpQty > 0 ? cpQty : 1;
 
                 var cpRes = await _api.PostJsonAsync("/api/enhanced/craftplanner/plan", cpReq.ToJsonString(), TimeSpan.FromSeconds(30));
