@@ -7,6 +7,7 @@ using EchoEnhanced.AspectExtraction;
 using EchoEnhanced.AutoBuy;
 using EchoEnhanced.AutoFavorite;
 using EchoEnhanced.AutoSell;
+using EchoEnhanced.CraftPlanner.Game;
 using EchoEnhanced.CrossSystemAutopilot;
 using EchoEnhanced.Exploration;
 using EchoEnhanced.DroneLoadouts;
@@ -40,6 +41,8 @@ namespace EchoEnhanced
         private DirectLlmClient _directLlm;
         private NaturalLanguageRuleEngine _nlRules;
         private ShoppingTourEngine _shoppingTours;
+        private CraftPlannerEngine _craftPlanner;
+        private CraftPlannerOverlay _craftOverlay;
         private GamePlayer _lastScannedPlayer;
         private Source.Galaxy.POI.SpaceStation _lastDockedShopStation;
         private Source.Galaxy.POI.SpaceStation _lastDockedAnyStation;
@@ -67,6 +70,8 @@ namespace EchoEnhanced
             _directLlm = new DirectLlmClient(Paths.ConfigPath);
             _nlRules = new NaturalLanguageRuleEngine(_directLlm, _autoFavorite, _autoSell, _autoBuy);
             _shoppingTours = new ShoppingTourEngine(_config, _directLlm, _autoBuy, _autoExplorer);
+            _craftPlanner = new CraftPlannerEngine(_config);
+            _craftOverlay = new CraftPlannerOverlay(_craftPlanner, _config);
 
             InventoryPatches.AutoFavorite = _autoFavorite;
             InventoryPatches.AutoSell = _autoSell;
@@ -76,6 +81,8 @@ namespace EchoEnhanced
             InventoryPatches.Aspects = _aspects;
             AspectExtractionPatches.Engine = _aspects;
             ShoppingTourPatches.Engine = _shoppingTours;
+            CraftPlannerPatches.Config = _config;
+            CraftPlannerPatches.Overlay = _craftOverlay;
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             InventoryPatches.Apply(_harmony);
@@ -85,6 +92,7 @@ namespace EchoEnhanced
             ExplorationPatches.Apply(_harmony);
             AspectExtractionPatches.Apply(_harmony);
             GlobalDepotsPatches.Apply(_harmony);
+            CraftPlannerPatches.Apply(_harmony);
 
             RegisterEchoMonitorRoutes();
 
@@ -108,7 +116,8 @@ namespace EchoEnhanced
                     { "droneLoadouts", _droneLoadouts.GetStatusObject() },
                     { "globalDepots", _globalDepots.GetStatusObject() },
                     { "aiSearch", _nlRules.GetStatusObject() },
-                    { "shoppingTour", _shoppingTours.GetStatusObject() }
+                    { "shoppingTour", _shoppingTours.GetStatusObject() },
+                    { "craftPlanner", _craftPlanner.GetStatusObject() }
                 }.ToString();
             });
 
@@ -391,7 +400,27 @@ namespace EchoEnhanced
             EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/globaldepots/log",
                 _ => _globalDepots.GetLogJson());
 
+            // Craft planner (read-only): catalogue and plan read live game state on the main thread.
+            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/craftplanner/catalog",
+                _ => SafeMainThread(() => _craftPlanner.GetCatalogJson(), 10000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftplanner/plan",
+                body => SafeMainThread(() => _craftPlanner.PlanJson(body), 15000));
+            EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/craftplanner/config",
+                body => _craftPlanner.UpdateConfigJson(body));
+
             Log.LogInfo("[EchoEnhanced] Registered /api/enhanced/* routes with EchoMonitor HTTP server.");
+        }
+
+        private static string SafeMainThread(Func<string> func, int timeoutMs)
+        {
+            try
+            {
+                return EchoMonitor.Plugin.RunOnMainThread(func, timeoutMs);
+            }
+            catch (Exception ex)
+            {
+                return new JsonObject { { "ok", false }, { "error", ex.Message } }.ToString();
+            }
         }
 
         private void Update()
@@ -436,6 +465,11 @@ namespace EchoEnhanced
                     {
                         _droneLoadouts.ApplyPreset(_droneLoadouts.Store.EchoBindings.MiningPreset, "Hotkey: Mining");
                     }
+                }
+
+                if (_craftOverlay != null && _config.CraftPlannerEnabled.Value && _config.CraftPlannerOverlayHotkey.Value.IsDown())
+                {
+                    _craftOverlay.Toggle();
                 }
 
                 _autoSell?.ProcessPendingQueue();
@@ -526,6 +560,10 @@ namespace EchoEnhanced
             {
                 _droneOverlay.Draw();
             }
+            if (_craftOverlay != null && _config != null && _config.Enabled.Value && _config.CraftPlannerEnabled.Value)
+            {
+                _craftOverlay.Draw();
+            }
         }
 
         private void OnDestroy()
@@ -580,6 +618,9 @@ namespace EchoEnhanced
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/confirm");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/cancel");
                 EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/nl/tour/abort");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("GET", "/api/enhanced/craftplanner/catalog");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftplanner/plan");
+                EchoMonitor.Plugin.UnregisterExtensionRoute("POST", "/api/enhanced/craftplanner/config");
                 _harmony?.UnpatchSelf();
             }
             catch { }

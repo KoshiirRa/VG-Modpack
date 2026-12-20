@@ -820,7 +820,125 @@ public static class Program
         {
             await HandleButtonAsync(interaction);
         }
+        else if (interaction.Type == 4) // APPLICATION_COMMAND_AUTOCOMPLETE
+        {
+            await HandleAutocompleteAsync(interaction);
+        }
     }
+
+    // --- /craftplan autocomplete (forges and recipes from the craft planner catalogue) ---
+
+    private static readonly SemaphoreSlim _craftCatalogLock = new(1, 1);
+    private static JsonElement? _craftCatalog;
+    private static DateTime _craftCatalogUtc = DateTime.MinValue;
+
+    private static async Task<JsonElement?> GetCraftCatalogAsync()
+    {
+        if (_craftCatalog.HasValue && DateTime.UtcNow - _craftCatalogUtc < TimeSpan.FromSeconds(60))
+            return _craftCatalog;
+        if (!await _craftCatalogLock.WaitAsync(TimeSpan.FromSeconds(2)))
+            return _craftCatalog;
+        try
+        {
+            if (_craftCatalog.HasValue && DateTime.UtcNow - _craftCatalogUtc < TimeSpan.FromSeconds(60))
+                return _craftCatalog;
+            using var doc = await _api.GetJsonAsync("/api/enhanced/craftplanner/catalog", TimeSpan.FromSeconds(2.2));
+            if (doc != null && GetBool(doc.RootElement, "ok"))
+            {
+                _craftCatalog = doc.RootElement.Clone();
+                _craftCatalogUtc = DateTime.UtcNow;
+            }
+            return _craftCatalog; // stale (or null) if EchoMonitor did not answer in time
+        }
+        finally
+        {
+            _craftCatalogLock.Release();
+        }
+    }
+
+    private static async Task HandleAutocompleteAsync(DiscordInteraction interaction)
+    {
+        var choices = new List<(string Name, string Value)>();
+        try
+        {
+            if (interaction.CommandName == "craftplan" && !string.IsNullOrEmpty(interaction.FocusedOption))
+            {
+                interaction.Options.TryGetValue(interaction.FocusedOption, out var typedRaw);
+                string typed = (typedRaw ?? string.Empty).Trim();
+                var catalog = await GetCraftCatalogAsync();
+                if (catalog.HasValue)
+                {
+                    if (string.Equals(interaction.FocusedOption, "forge", StringComparison.OrdinalIgnoreCase))
+                        choices.AddRange(CraftForgeChoices(catalog.Value, typed));
+                    else if (string.Equals(interaction.FocusedOption, "recipe", StringComparison.OrdinalIgnoreCase))
+                        choices.AddRange(CraftRecipeChoices(catalog.Value, typed));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Discord] Autocomplete failed: {ex.Message}");
+        }
+        await _discord.RespondAutocompleteAsync(interaction, choices);
+    }
+
+    private static IEnumerable<(string Name, string Value)> CraftForgeChoices(JsonElement catalog, string typed)
+    {
+        if (!catalog.TryGetProperty("forges", out var forges) || forges.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var f in forges.EnumerateArray())
+        {
+            string name = GetStr(f, "name"), system = GetStr(f, "systemName"), sector = GetStr(f, "sectorName"), guid = GetStr(f, "guid");
+            if (typed.Length > 0 && !(Has(name, typed) || Has(system, typed) || Has(sector, typed))) continue;
+            string tags = (GetBool(f, "docked") ? " · docked" : "") + (GetBool(f, "operational") ? "" : " · not operational");
+            yield return ($"{name} ({system}, T{GetInt(f, "tier")}){tags}", guid);
+        }
+    }
+
+    private static IEnumerable<(string Name, string Value)> CraftRecipeChoices(JsonElement catalog, string typed)
+    {
+        if (!catalog.TryGetProperty("recipes", out var recipes) || recipes.ValueKind != JsonValueKind.Array) return [];
+        var hits = new List<(int Rank, string Name, string Value)>();
+        foreach (var g in recipes.EnumerateArray())
+        {
+            string name = GetStr(g, "name"), parentId = GetStr(g, "parentId"), category = GetStr(g, "category");
+            int rank = typed.Length == 0 ? 1
+                : name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0
+                : Has(name, typed) || Has(parentId, typed) || Has(category, typed) ? 1 : -1;
+            if (rank < 0) continue;
+            var unlocked = new List<string>();
+            if (g.TryGetProperty("variants", out var vars) && vars.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var v in vars.EnumerateArray())
+                {
+                    if (!GetBool(v, "unlocked")) continue;
+                    string r = GetStr(v, "rarity");
+                    unlocked.Add(r switch { "Standard" => "Std", "Enhanced" => "Enh", "HighGrade" => "HG", "Exotic" => "Exo", "Legendary" => "Leg", _ => r });
+                }
+            }
+            string have = unlocked.Count > 0 ? "unlocked: " + string.Join("/", unlocked) : "locked";
+            hits.Add((rank, $"{name} · {category} ({have})", parentId));
+        }
+        return hits.OrderBy(h => h.Rank).ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase).Select(h => (h.Name, h.Value));
+    }
+
+    /// <summary>
+    /// Discord normally sends a picked choice's value (Forge GUID / recipe id), but some clients send the label that was
+    /// shown. Map an exact label back to its value; anything else is passed through for the planner to resolve.
+    /// </summary>
+    private static async Task<string> CraftChoiceValueAsync(string option, string text)
+    {
+        var catalog = _craftCatalog ?? await GetCraftCatalogAsync();
+        if (!catalog.HasValue) return text;
+        var choices = option == "forge" ? CraftForgeChoices(catalog.Value, "") : CraftRecipeChoices(catalog.Value, "");
+        foreach (var (name, value) in choices)
+        {
+            if (string.Equals(name, text, StringComparison.OrdinalIgnoreCase)) return value;
+        }
+        return text;
+    }
+
+    private static bool Has(string hay, string needle)
+        => !string.IsNullOrEmpty(hay) && hay.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
     private static async Task HandleSlashCommandAsync(DiscordInteraction interaction)
     {
@@ -981,6 +1099,35 @@ public static class Program
                         DiscordGateway.MakeButton("Discard", $"em:tour_cancel:{tourDraftId}", 2))
                 };
                 await _discord.EditDeferredReplyAsync(interaction, "", embed: tourEmbed, components: tourComps);
+                break;
+            }
+            case "craftplan":
+            {
+                interaction.Options.TryGetValue("recipe", out var cpRecipe);
+                if (string.IsNullOrWhiteSpace(cpRecipe))
+                {
+                    await _discord.ReplyInteractionAsync(interaction, text: "Please name a recipe.", ephemeral: true);
+                    break;
+                }
+                await _discord.DeferInteractionAsync(interaction, ephemeral: true);
+                var cpReq = new JsonObject
+                {
+                    ["recipe"] = await CraftChoiceValueAsync("recipe", cpRecipe.Trim()),
+                    ["source"] = "Discord"
+                };
+                if (interaction.Options.TryGetValue("rarity", out var cpRarity) && !string.IsNullOrWhiteSpace(cpRarity))
+                    cpReq["rarity"] = cpRarity.Trim();
+                if (interaction.Options.TryGetValue("forge", out var cpForge) && !string.IsNullOrWhiteSpace(cpForge))
+                    cpReq["forge"] = await CraftChoiceValueAsync("forge", cpForge.Trim());
+                cpReq["quantity"] = interaction.Options.TryGetValue("quantity", out var cpQtyStr) && int.TryParse(cpQtyStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cpQty) && cpQty > 0 ? cpQty : 1;
+
+                var cpRes = await _api.PostJsonAsync("/api/enhanced/craftplanner/plan", cpReq.ToJsonString(), TimeSpan.FromSeconds(30));
+                if (!cpRes.Ok || !cpRes.RawData.HasValue)
+                {
+                    await _discord.EditDeferredReplyAsync(interaction, $"**Craft plan failed**: {cpRes.Message}");
+                    break;
+                }
+                await _discord.EditDeferredReplyAsync(interaction, "", embed: BuildCraftPlanEmbed(cpRes.RawData.Value));
                 break;
             }
             case "recover":
@@ -1748,6 +1895,27 @@ public static class Program
         lines.Insert(0, $"**{totalUnits} item(s) planned**{(shortfallScouts > 0 ? $" + **{shortfallScouts} scouting stop(s)**" : string.Empty)}{(enRouteStops > 0 ? $" + **{enRouteStops} check(s) on the way**" : string.Empty)} · **{totalJumps} jump(s)** · **${FmtNum(totalCost)}** of a **${FmtNum(cap)}** cap · you have ${FmtNum(GetLong(draft, "credits"))}");
         lines.Add("*Nothing travels or buys until you press Confirm. The draft expires in 10 minutes.*");
         return MakeEmbed($"Shopping Tour Preview — {Truncate(GetStr(draft, "summary", "Shopping tour"), 200)}", Truncate(string.Join("\n", lines), 4000), 0x38BDF8);
+    }
+
+    /// <summary>Summary only (shortages and totals); the full table lives in the Web UI and the in-game overlay.</summary>
+    private static JsonObject BuildCraftPlanEmbed(JsonElement plan)
+    {
+        string label = TryGetObj(plan, "target", out var target) ? GetStr(target, "label", "Craft plan") : "Craft plan";
+        bool feasible = GetBool(plan, "feasible");
+        var sb = new System.Text.StringBuilder();
+        if (TryGetObj(plan, "summary", out var summary) && summary.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var line in lines.EnumerateArray())
+            {
+                string text = line.ValueKind == JsonValueKind.String ? line.GetString() ?? "" : "";
+                if (text.Length == 0) continue;
+                if (sb.Length + text.Length > 3800) { sb.AppendLine("…"); break; }
+                sb.AppendLine(text);
+            }
+        }
+        sb.AppendLine();
+        sb.Append("_Read-only plan: nothing was crafted, shipped or bought. Open the Craft Planner tab in EchoMonitor for the full table._");
+        return MakeEmbed($"Craft Plan — {label}", sb.ToString(), feasible ? 0x22C55E : 0xF59E0B);
     }
 
     private static JsonObject MakeEmbed(string title, string? description, int color, JsonArray? fields = null)

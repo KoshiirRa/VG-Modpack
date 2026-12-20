@@ -1859,6 +1859,7 @@
           <button type="button" class="btn enhanced-subtab" data-subtab="aspects" style="font-weight:600">Aspects <span id="subcount-aspects" class="mono muted" style="margin-left:4px">0</span></button>
           <button type="button" class="btn enhanced-subtab" data-subtab="globaldepots" style="font-weight:600">Global Depots <span id="subcount-globaldepots" class="mono muted" style="margin-left:4px">0/0</span></button>
           <button type="button" class="btn enhanced-subtab" data-subtab="explore" style="font-weight:600">Explore <span id="subcount-explore" class="mono muted" style="margin-left:4px">--</span></button>
+          <button type="button" class="btn enhanced-subtab" data-subtab="craftplanner" style="font-weight:600">Craft Planner <span id="subcount-craftplanner" class="mono muted" style="margin-left:4px">--</span></button>
         </div>
 
         <!-- Sub-tab: Auto-Favorite -->
@@ -2228,6 +2229,38 @@
             </div>
             <div class="muted" style="font-size:11px">Dedicated Exploration Runs (or <code>Alt+E</code> in-game) hop through unvisited systems nearest-first, docking at friendly stations to trigger Auto-Buy/Auto-Sell and top off warp fuel (Armory first, then station store). Passive Fallback only runs when ECHO has nothing else to do.</div>
           </div>
+        </div>
+
+        <!-- Sub-tab: Craft Planner (read-only) -->
+        <div id="enhanced-sub-craftplanner" class="hidden">
+          <div class="section-heading">
+            <span>Craft Planner <span class="badge muted" style="margin-left:8px;font-size:11px">Preview only &middot; nothing is crafted, shipped or bought</span></span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="btn-cp-refresh" class="btn" type="button">Reload Recipes</button>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:14px">
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:12px">
+              <label>Forge: <select id="sel-cp-forge" class="filter-select" style="min-width:220px"></select></label>
+              <label>Search: <input id="inp-cp-search" class="filter-input" type="text" placeholder="Recipe name or id" style="width:180px"></label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input id="chk-cp-locked" type="checkbox"> <span>Show locked variants</span></label>
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:12px">
+              <label>Recipe variant: <select id="sel-cp-recipe" class="filter-select" style="min-width:320px"></select></label>
+              <label>Quantity: <input id="inp-cp-qty" class="filter-select mono" type="number" min="1" max="10000" value="1" style="width:80px"></label>
+              <button id="btn-cp-plan" class="btn" type="button" style="font-weight:600">Plan Craft</button>
+            </div>
+            <div style="font-weight:600;margin:6px 0 8px 0;font-size:12px">Global Depots quote limits <span class="muted" style="font-weight:400">(config section [CraftPlanner])</span></div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px">
+              <label>Max Jumps <span class="muted">(0 = unlimited)</span>: <input id="inp-cp-maxjumps" class="filter-select mono" type="number" min="0" max="200" style="width:72px"></label>
+              <label>Max Fee per Leg <span class="muted">(0 = no cap)</span>: <input id="inp-cp-maxfee" class="filter-select mono" type="number" min="0" step="1000" style="width:110px"></label>
+              <label>Min Credit Reserve: <input id="inp-cp-reserve" class="filter-select mono" type="number" min="0" step="10000" style="width:120px"></label>
+              <label>Max Expansion Depth: <input id="inp-cp-depth" class="filter-select mono" type="number" min="1" max="32" style="width:64px"></label>
+              <button id="btn-cp-save" class="btn" type="button">Save Limits</button>
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:8px">The same plan opens in game from the <b>Plan craft</b> button in the Forge window (or <code>Alt+P</code>), and Discord <code>/craftplan</code> posts its summary.</div>
+          </div>
+          <div id="cp-result"><div class="muted" style="font-size:12px">Pick a Forge and an exact recipe variant, then Plan Craft.</div></div>
         </div>
 
         <!-- Sub-tab: Cross-System Autopilot -->
@@ -5477,6 +5510,7 @@
       $("enhanced-sub-crosssystem").classList.toggle("hidden", target !== "crosssystem");
       $("enhanced-sub-globaldepots").classList.toggle("hidden", target !== "globaldepots");
       $("enhanced-sub-explore").classList.toggle("hidden", target !== "explore");
+      $("enhanced-sub-craftplanner").classList.toggle("hidden", target !== "craftplanner");
       if (target === "drones") {
         loadDroneLoadoutsTab();
       }
@@ -5491,6 +5525,9 @@
       }
       if (target === "explore") {
         loadExploreTab();
+      }
+      if (target === "craftplanner") {
+        loadCraftPlannerTab(false);
       }
     });
   });
@@ -8276,6 +8313,189 @@
       showToast("Error loading Global Depots: " + e.message, true);
     }
   }
+
+  // ---------------------------------------------------------------- Craft Planner (read-only, issue #26)
+  let cpCatalog = null;
+  let cpLastPlan = null;
+
+  function cpDur(sec) {
+    sec = Math.round(Number(sec || 0));
+    if (!(sec > 0)) return "now";
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const p2 = (n) => String(n).padStart(2, "0");
+    if (d > 0) return d + "d " + p2(h) + "h";
+    if (h > 0) return h + "h " + p2(m) + "m";
+    if (m > 0) return m + "m " + p2(s) + "s";
+    return s + "s";
+  }
+  const cpCr = (n) => fmtNum(n) + " cr";
+
+  function renderCraftPlannerStatus(st) {
+    if (!st) return;
+    const setIfIdle = (id, v) => { const el = $(id); if (el && document.activeElement !== el) el.value = v; };
+    setIfIdle("inp-cp-maxjumps", st.maxJumps ?? 0);
+    setIfIdle("inp-cp-maxfee", st.maxFeePerLeg ?? 0);
+    setIfIdle("inp-cp-reserve", st.minCreditReserve ?? 100000);
+    setIfIdle("inp-cp-depth", st.maxExpansionDepth ?? 8);
+    const badge = $("subcount-craftplanner");
+    if (badge) badge.textContent = st.enabled ? (cpCatalog ? String((cpCatalog.forges || []).length) : "on") : "off";
+  }
+
+  function populateCraftPlannerRecipes() {
+    const sel = $("sel-cp-recipe");
+    if (!sel || !cpCatalog) return;
+    const q = ($("inp-cp-search")?.value || "").trim().toLowerCase();
+    const showLocked = !!$("chk-cp-locked")?.checked;
+    const prev = sel.value;
+    let html = "";
+    let count = 0;
+    for (const g of cpCatalog.recipes || []) {
+      if (q && !(String(g.name).toLowerCase().includes(q) || String(g.parentId).toLowerCase().includes(q))) continue;
+      const variants = (g.variants || []).filter(v => showLocked || v.unlocked);
+      if (!variants.length) continue;
+      html += '<optgroup label="' + esc(g.name + " · " + g.category) + '">';
+      for (const v of variants) {
+        const tags = (v.unlocked ? "" : " [locked]") + (v.custom ? " [custom, not validated]" : "");
+        html += '<option value="' + esc(v.id) + '">' + esc(g.name + " — " + v.rarity + (v.level > 0 ? " L" + v.level : "") + tags) + "</option>";
+        count++;
+      }
+      html += "</optgroup>";
+      if (count > 600) break;
+    }
+    sel.innerHTML = html || '<option value="">No matching recipes</option>';
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+  }
+
+  async function loadCraftPlannerTab(force) {
+    if (cpCatalog && !force) { renderCraftPlannerStatus(cpCatalog.status); return; }
+    try {
+      const r = await fetch("/api/enhanced/craftplanner/catalog", { cache: "no-store" });
+      const data = await r.json();
+      if (!data || !data.ok) {
+        $("cp-result").innerHTML = '<div class="muted" style="font-size:12px">' + esc((data && data.error) || "Craft planner unavailable.") + "</div>";
+        return;
+      }
+      cpCatalog = data;
+      const fsel = $("sel-cp-forge");
+      const prevForge = fsel.value;
+      fsel.innerHTML = (data.forges || []).length
+        ? data.forges.map(f => '<option value="' + esc(f.guid) + '">' + esc(f.name + " (" + f.systemName + ", T" + f.tier + ")" + (f.docked ? " · docked" : "") + (f.operational ? "" : " · not operational")) + "</option>").join("")
+        : '<option value="">No Forge outposts</option>';
+      if (prevForge && Array.from(fsel.options).some(o => o.value === prevForge)) fsel.value = prevForge;
+      else if (data.defaultForgeGuid) fsel.value = data.defaultForgeGuid;
+      populateCraftPlannerRecipes();
+      renderCraftPlannerStatus(data.status);
+    } catch (e) {
+      showToast("Error loading Craft Planner: " + e.message, true);
+    }
+  }
+
+  function cpTable(headers, rows) {
+    if (!rows.length) return '<div class="muted" style="font-size:12px;margin-bottom:10px">None.</div>';
+    return '<div class="table-wrap" style="margin-bottom:12px"><table class="data-table"><thead><tr>' + headers.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
+  }
+  const cpTd = (v, right) => '<td' + (right ? ' style="text-align:right" class="mono"' : "") + ">" + v + "</td>";
+  const cpH = (t) => '<div style="font-weight:600;font-size:12px;margin:10px 0 6px 0">' + t + "</div>";
+
+  function renderCraftPlan(res) {
+    const out = $("cp-result");
+    if (!res || !res.ok) {
+      out.innerHTML = '<div class="card" style="border-color:var(--red,#e5484d)"><b>Plan failed:</b> ' + esc((res && (res.error || res.message)) || "Unknown error") + "</div>";
+      return;
+    }
+    const t = res.totals || {};
+    const sum = res.summary || {};
+    let html = '<div class="card" style="margin-bottom:12px">';
+    html += '<div style="font-weight:600;margin-bottom:6px">' + esc(sum.headline || "") + "</div>";
+    html += '<div class="mono" style="font-size:12px">' + esc(sum.totalsLine || "") + "</div>";
+    html += '<div class="muted" style="font-size:11px;margin-top:6px">Credits ' + cpCr(t.credits) + " · reserve " + cpCr(t.creditReserve) + (t.withinReserve ? "" : ' · <span style="color:var(--red,#e5484d)">fees would breach the reserve</span>') + "</div>";
+    html += "</div>";
+
+    html += cpH("Shortages");
+    html += cpTable(["Item", "Missing", "Reason", "Path", "Detail"], (res.shortages || []).map(s =>
+      "<tr>" + cpTd(esc(s.name)) + cpTd(fmtNum(s.missing), true) + cpTd(esc(s.reasonLabel)) + cpTd('<span style="font-size:11px">' + esc((s.path || []).join(" › ")) + "</span>") + cpTd('<span style="font-size:11px">' + esc(s.detail) + "</span>") + "</tr>"));
+
+    html += cpH("Steps (proposed; nothing is started)");
+    const stepRows = [];
+    for (const s of res.steps || []) {
+      const outs = (s.outputs || []).map(o => fmtNum(o.count) + "× " + esc(o.name)).join(", ");
+      const ins = (s.inputs || []).map(o => fmtNum(o.count) + "× " + esc(o.name)).join(", ");
+      stepRows.push("<tr>" + cpTd(String(s.index), true) + cpTd(esc(s.kind)) + cpTd(esc(s.name) + " ×" + fmtNum(s.cycles)) + cpTd(esc(s.siteName) + (s.local ? "" : ' <span class="muted">(remote)</span>')) +
+        cpTd('<span style="font-size:11px">' + ins + "</span>") + cpTd('<span style="font-size:11px">' + outs + "</span>") + cpTd(cpCr((s.fee || 0) + (s.transportFee || 0)), true) +
+        cpTd(cpDur(s.waitSeconds) + " / " + cpDur(s.durationSeconds) + (s.transportSeconds > 0 ? " / " + cpDur(s.transportSeconds) : ""), true) + cpTd(cpDur(s.finishSeconds), true) + "</tr>");
+      if ((s.siteOptions || []).length > 1) {
+        const opts = s.siteOptions.map(o => (o.default ? "<b>[default]</b> " : "") + esc(o.siteName) + (o.local ? " (local)" : "") + ": ~" + cpDur(o.finishSeconds) + ", " + cpCr(o.fee) + (o.note ? ' <span class="muted">— ' + esc(o.note) + "</span>" : "")).join("<br>");
+        stepRows.push('<tr><td></td><td colspan="8" style="font-size:11px">Site options: <br>' + opts + "</td></tr>");
+      }
+      for (const n of s.notes || []) stepRows.push('<tr><td></td><td colspan="8" class="muted" style="font-size:11px">' + esc(n) + "</td></tr>");
+    }
+    html += cpTable(["#", "Kind", "Step", "Site", "Inputs", "Outputs", "Fees", "Wait / Run / Freight", "Done in"], stepRows);
+
+    html += cpH("Stock and demand");
+    html += cpTable(["Item", "Need", "Forge", "Supply depot", "On site", "Global Depots", "Surplus", "Made", "Missing", "Left over", "Not shippable elsewhere", "Ready in"], (res.lines || []).map(l =>
+      '<tr title="' + esc((l.path || []).join(" › ")) + '">' + cpTd(esc(l.name) + (l.producerName ? ' <span class="muted" style="font-size:11px">← ' + esc(l.producerName) + "</span>" : "")) +
+      [l.required, l.fromForgeStock, l.fromSupplyDepot, l.fromSiteStock, l.fromGlobalDepots, l.fromSurplus, l.produced, l.missing, l.leftover, l.notShippableElsewhere].map(v => cpTd(fmtNum(v), true)).join("") + cpTd(cpDur(l.readySeconds), true) + "</tr>"));
+
+    html += cpH("Global Depots quote (dry run; no routes created, no credits spent)");
+    html += cpTable(["From", "Kind", "To", "Jumps", "Items", "m³", "Fee", "Transit"], (res.pulls || []).map(p =>
+      "<tr>" + cpTd(esc(p.sourceName) + ' <span class="muted" style="font-size:11px">' + esc(p.sourceSystem) + "</span>") + cpTd(esc(p.sourceKind)) + cpTd(esc(p.destinationName)) + cpTd(String(p.jumps), true) +
+      cpTd((p.items || []).map(i => fmtNum(i.count) + "× " + esc(i.name)).join(", ")) + cpTd(fmtNum(p.m3), true) + cpTd(cpCr(p.fee), true) + cpTd(cpDur(p.transitSeconds), true) + "</tr>"));
+    if ((res.rejectedSources || []).length) {
+      html += cpH("Skipped sources (outside the limits)");
+      html += cpTable(["Item", "Count", "Source", "Reason"], res.rejectedSources.map(r => "<tr>" + cpTd(esc(r.name)) + cpTd(fmtNum(r.count), true) + cpTd(esc(r.sourceName)) + cpTd(esc(r.reason)) + "</tr>"));
+    }
+    if ((res.notShippable || []).length) {
+      html += cpH("Present but not shippable (move manually)");
+      html += cpTable(["Item", "Count", "Where", "Location", "Why"], res.notShippable.map(n => "<tr>" + cpTd(esc(n.name)) + cpTd(fmtNum(n.count), true) + cpTd(esc(n.siteName)) + cpTd(esc(n.location)) + cpTd(esc(n.reason)) + "</tr>"));
+    }
+    if ((res.ambiguities || []).length) {
+      html += cpH("More than one producer (default marked; nothing is chosen for later)");
+      html += cpTable(["Item", "Candidates"], res.ambiguities.map(a => "<tr>" + cpTd(esc(a.name)) + cpTd((a.candidates || []).map(c => (c.default ? "<b>[default]</b> " : "") + esc(c.name) + (c.locked ? " (locked)" : "") + (c.cyclic ? " (circular)" : "") + (c.custom ? " (custom)" : "")).join("<br>")) + "</tr>"));
+    }
+    if ((res.warnings || []).length) html += cpH("Warnings") + '<ul style="font-size:12px;margin:0 0 10px 18px">' + res.warnings.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>";
+    if ((res.unknowns || []).length) html += cpH("Unknowns (check in game)") + '<ul class="muted" style="font-size:12px;margin:0 0 10px 18px">' + res.unknowns.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>";
+    out.innerHTML = html;
+  }
+
+  async function runCraftPlan() {
+    const forgeGuid = $("sel-cp-forge")?.value || "";
+    const recipeId = $("sel-cp-recipe")?.value || "";
+    const quantity = parseInt($("inp-cp-qty")?.value || "1", 10);
+    if (!recipeId) { showToast("Pick a recipe variant first.", true); return; }
+    $("cp-result").innerHTML = '<div class="muted" style="font-size:12px">Planning...</div>';
+    try {
+      const r = await fetch("/api/enhanced/craftplanner/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forgeGuid, recipeId, quantity: Number.isFinite(quantity) ? quantity : 1, source: "Web UI" })
+      });
+      cpLastPlan = await r.json();
+      renderCraftPlan(cpLastPlan);
+    } catch (e) {
+      renderCraftPlan({ ok: false, error: e.message });
+    }
+  }
+
+  $("btn-cp-refresh")?.addEventListener("click", () => loadCraftPlannerTab(true));
+  $("btn-cp-plan")?.addEventListener("click", runCraftPlan);
+  $("inp-cp-search")?.addEventListener("input", populateCraftPlannerRecipes);
+  $("chk-cp-locked")?.addEventListener("change", populateCraftPlannerRecipes);
+  $("btn-cp-save")?.addEventListener("click", async () => {
+    try {
+      const body = {
+        maxJumps: parseInt($("inp-cp-maxjumps").value || "0", 10) || 0,
+        maxFeePerLeg: parseInt($("inp-cp-maxfee").value || "0", 10) || 0,
+        minCreditReserve: parseInt($("inp-cp-reserve").value || "0", 10) || 0,
+        maxExpansionDepth: parseInt($("inp-cp-depth").value || "8", 10) || 8
+      };
+      const r = await fetch("/api/enhanced/craftplanner/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await r.json();
+      if (data && data.ok) { renderCraftPlannerStatus(data.status); showToast("Craft planner limits saved."); }
+      else showToast("Could not save: " + ((data && data.error) || "unknown error"), true);
+    } catch (e) {
+      showToast("Error saving craft planner limits: " + e.message, true);
+    }
+  });
 
   $("btn-gd-new-rule")?.addEventListener("click", () => {
     if (!gdCatalogLoaded) loadGlobalDepotsTab().then(() => openGlobalDepotEditor(-1));

@@ -41,6 +41,24 @@ public sealed class EchoMonitorClient : IDisposable
         }
     }
 
+    /// <summary>GET a JSON document with its own timeout; null on any failure.</summary>
+    public async Task<JsonDocument?> GetJsonAsync(string path, TimeSpan timeout, CancellationToken ct = default)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeout);
+            using var resp = await _restClient.GetAsync($"{_config.EchoMonitorUrl}{path}", cts.Token);
+            if (!resp.IsSuccessStatusCode) return null;
+            string json = await resp.Content.ReadAsStringAsync(cts.Token);
+            return JsonDocument.Parse(json);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public async Task<JsonDocument?> GetDepotsAsync(CancellationToken ct = default)
     {
         try

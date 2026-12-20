@@ -21,12 +21,14 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
   - Main-thread-safe recovery actions: **Warp to Safe Station** (adjacent system), **Abandon Active Mission** (protects story quests), **Warp to Defend** (Empire raids), **Reset ECHO**, and **Pause/Resume ECHO**.
 - **Reverse-Proxy Ready**:
   - Strictly relative `./api/...` paths, SSE `Cache-Control: no-cache` & `X-Accel-Buffering: no`, and independent `RequireAuth` toggle for clean hosting behind **Pangolin**, **Tailscale**, or Nginx/Caddy.
+  - `[Security] AllowedOrigins` lists the public URL(s) you open the dashboard from (e.g. `https://echo.example.com`) so its buttons and settings work through the proxy.
 
 ### `EchoEnhanced/` — BepInEx 5 Automation Companion (`netstandard2.1`)
 - **Fleet Drone Loadouts & Auto-Swapping**: Save and apply fleet-wide drone presets via in-game overlay (`Alt+D`), quick-apply hotkeys (`Alt+1`/`2`/`3`), and automatic mission-type drone swapping.
 - **Auto-Favorite, Auto-Sell & Auto-Buy**: Hot-reloading JSON rules with rarity, item level, equipment size (`Small`/`Medium`/`Large`), aspect count (`minAspects`/`maxAspects`), conditional type sub-pills (`Module`, `Turret`, `Booster`, `Mining`, `Usable`), main-stat-excluded Workshop reroll-aware substat matching, and optional **Fav Only Matching** strict sync; safe Auto-Sell protecting favorites/mission items; Auto-Buy for unknown blueprints, Officer Upgrade Items, and qualifying gear with credit-reserve & rep guards.
 - **Natural Language Rule Generation (BYO LLM)**: Describe Auto-Favorite, Auto-Sell, or Auto-Buy rules in plain English from the Web UI or Discord `/rule` (presets for Ollama, OpenAI, Gemini, Groq) with interactive Draft Preview and Confirm/Discard.
 - **Freeform Shopping Tours (BYO LLM)**: Describe a shopping list in plain English from the Web UI or Discord `/shop`. ECHO shows a route preview with a credit cap and travels or buys nothing until you confirm. See [`EchoEnhanced/README.md`](EchoEnhanced/README.md#freeform-shopping-tours-milestone-5).
+- **Craft Planner (read-only)**: Plan a Forge recipe backwards from the Forge window (**Plan craft** button or `Alt+P`), the Web UI or Discord `/craftplan`: stock, intermediate crafts and refines, a dry-run Global Depots quote, shortages and finish time. Nothing is crafted, shipped or bought. See [`EchoEnhanced/README.md`](EchoEnhanced/README.md#craft-planner-read-only-phase-1).
 - **Automated Exploration**: Dedicated Exploration Run mode + optional Passive Fallback that plots routes through unvisited systems, docks safely to top off warp fuel, and unlocks locked JumpGates automatically using stored Data inventory passes.
 - **Auto-Extract Aspects**: Periodically visits the nearest Salvage Workshop to extract target aspects from non-favorited Armory gear (lowest item level first).
 - **Cross-System Autopilot & Artificial Global Depots**: Breadth-first cross-system POI fallback for Mining, Salvage, and Combat; automated galaxy-wide resource consolidation via self-cleaning one-off `CargoRoute`s with in-flight cargo accounting and EchoMonitor Web UI controls.
@@ -69,7 +71,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 ### `EchoMonitorBot/` — Standalone C# / .NET 8 Companion Discord Bot
 - Zero third-party NuGet dependencies (native `ClientWebSocket`, `HttpClient`, `System.Text.Json`), publishes as a self-contained single-file `win-x64` `EchoMonitorBot.exe`.
 - Connects to EchoMonitor's `/api/events` SSE stream with **Crash vs. Clean Shutdown** detection (`event: shutdown`).
-- Real-time Discord alert embeds with interactive recovery buttons (`[Warp Safe Station]`, `[Abandon Mission]`, `[Warp to Defend]`, `[Reset ECHO]`, `[Dismiss]`), rare loot (with equipment size) & ready blueprint alerts, periodic session digests, and slash commands (`/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` — powered by EchoEnhanced's BYO LLM Natural Language Rule Engine, `/shop` shopping tours, `/recover`, `/reset_session`).
+- Real-time Discord alert embeds with interactive recovery buttons (`[Warp Safe Station]`, `[Abandon Mission]`, `[Warp to Defend]`, `[Reset ECHO]`, `[Dismiss]`), rare loot (with equipment size) & ready blueprint alerts, periodic session digests, and slash commands (`/status`, `/fleet`, `/empire`, `/loot`, `/missions`, `/rule` — powered by EchoEnhanced's BYO LLM Natural Language Rule Engine, `/shop` shopping tours, `/craftplan` craft plan summaries, `/recover`, `/reset_session`).
 - Optional `AutoLaunchBot = true` in `EchoMonitor.cfg` launches `EchoMonitorBot.exe` automatically when the game starts.
 
 ## Installation
@@ -200,6 +202,7 @@ Proton shares the host network namespace, so a native Linux `EchoMonitorBot` con
 ### Linux / Proton Quirks & Troubleshooting
 - **Game exits immediately on launch (no `BepInEx/LogOutput.log` created):** Check `~/.local/share/Steam/logs/console-linux.txt`. A typo or missing closing quote in Steam Launch Options causes `/bin/sh` to fail before Proton even starts. Also verify `chmod +x winhttp.dll`.
 - **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` defaults to binding `127.0.0.1` only. Set `AllowRemote = true` in `BepInEx/config/EchoMonitor.cfg` and restart the game so it binds to `+:8778` (all interfaces).
+- **Buttons or settings fail with "Cross-origin request rejected" behind a reverse proxy:** EchoMonitor only accepts browser POSTs from its own address unless you list the proxy URL. Set `AllowedOrigins = https://echo.example.com` (your public URL, comma-separated if several) under `[Security]` in `BepInEx/config/EchoMonitor.cfg` and restart the game. The error message shows the exact origin to add.
 
 ## Extending VG-Modpack (Modder Guides)
 

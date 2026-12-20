@@ -14,6 +14,7 @@ namespace EchoMonitor
         public ConfigEntry<string> BindAddress { get; }
         public ConfigEntry<bool> RequireAuth { get; }
         public ConfigEntry<string> AuthToken { get; }
+        public ConfigEntry<string> AllowedOrigins { get; }
         public ConfigEntry<bool> OpenBrowserOnStart { get; }
         public ConfigEntry<int> SnapshotIntervalMinutes { get; }
         public ConfigEntry<bool> AutoLaunchBot { get; }
@@ -73,6 +74,15 @@ namespace EchoMonitor
                 "AuthToken",
                 string.Empty,
                 "Authentication token used when RequireAuth is true. Auto-generated on startup if empty.");
+
+            AllowedOrigins = config.Bind(
+                "Security",
+                "AllowedOrigins",
+                string.Empty,
+                "Comma-separated public URLs you open the Web UI from through a reverse proxy, e.g. https://echo.example.com. " +
+                "Browser POSTs (buttons and settings) are always accepted from the address EchoMonitor itself listens on; " +
+                "add your proxy URL here when it uses a different host or port. Scheme, host and port must match (paths are ignored); " +
+                "an entry without a scheme, e.g. echo.example.com, matches that host on any scheme. Empty (default) = same-origin only.");
 
             OpenBrowserOnStart = config.Bind(
                 "General",
@@ -193,6 +203,31 @@ namespace EchoMonitor
                 AuthToken.Value = GenerateToken();
                 config.Save();
             }
+        }
+
+        /// <summary>True when <paramref name="origin"/> is listed in [Security] AllowedOrigins.</summary>
+        public bool IsAllowedOrigin(Uri origin)
+        {
+            if (origin == null) return false;
+            string list = AllowedOrigins?.Value;
+            if (string.IsNullOrWhiteSpace(list)) return false;
+            foreach (string raw in list.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string entry = raw.Trim();
+                if (entry.Length == 0 || entry == "*") continue; // a wildcard would undo the protection; ignore it
+                bool hasScheme = entry.IndexOf("://", StringComparison.Ordinal) > 0;
+                if (!Uri.TryCreate(hasScheme ? entry : "http://" + entry, UriKind.Absolute, out Uri allowed)) continue;
+                if (!string.Equals(allowed.Host, origin.Host, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!hasScheme)
+                {
+                    bool portGiven = entry.IndexOf(':') > 0;
+                    if (!portGiven || allowed.Port == origin.Port) return true;
+                    continue;
+                }
+                if (string.Equals(allowed.Scheme, origin.Scheme, StringComparison.OrdinalIgnoreCase) && allowed.Port == origin.Port)
+                    return true;
+            }
+            return false;
         }
 
         private static string EscapeJson(string s)

@@ -307,10 +307,11 @@ namespace EchoMonitor
                 {
                     // Browsers attach Origin to cross-site POSTs. Reject any POST whose Origin is not
                     // this server, so a page on another site cannot drive warp, abandon, or config routes.
-                    // Requests without Origin (the Discord bot, curl, scripts) are unaffected.
-                    if (!IsSameOriginPost(req))
+                    // Requests without Origin (the Discord bot, curl, scripts) are unaffected. Reverse-proxy
+                    // URLs listed in [Security] AllowedOrigins are accepted too.
+                    if (!IsAllowedOriginPost(req))
                     {
-                        WriteJson(resp, 403, "{\"error\":\"Cross-origin request rejected\"}");
+                        WriteJson(resp, 403, CrossOriginRejectedJson(req.Headers["Origin"]));
                         return;
                     }
 
@@ -481,17 +482,31 @@ namespace EchoMonitor
             return false;
         }
 
-        private static bool IsSameOriginPost(HttpListenerRequest req)
+        private bool IsAllowedOriginPost(HttpListenerRequest req)
         {
             string origin = req.Headers["Origin"];
             if (string.IsNullOrEmpty(origin)) return true; // not a browser cross-site request
 
             if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri originUri)) return false; // includes "null"
             Uri requestUri = req.Url;
-            if (requestUri == null) return false;
+            if (requestUri != null
+                && string.Equals(originUri.Host, requestUri.Host, StringComparison.OrdinalIgnoreCase)
+                && originUri.Port == requestUri.Port)
+            {
+                return true;
+            }
+            return _config.IsAllowedOrigin(originUri);
+        }
 
-            return string.Equals(originUri.Host, requestUri.Host, StringComparison.OrdinalIgnoreCase)
-                && originUri.Port == requestUri.Port;
+        private static string CrossOriginRejectedJson(string origin)
+        {
+            string shown = string.IsNullOrEmpty(origin) ? "this page" : origin.Length > 200 ? origin.Substring(0, 200) : origin;
+            var sb = new StringBuilder();
+            sb.Append("{\"error\":");
+            JsonUtil.AppendString(sb, "Cross-origin request rejected. If you open the Web UI through a reverse proxy, add "
+                + shown + " to [Security] AllowedOrigins in BepInEx/config/EchoMonitor.cfg and restart the game.");
+            sb.Append('}');
+            return sb.ToString();
         }
 
         private static void WriteJson(HttpListenerResponse resp, int statusCode, string json)

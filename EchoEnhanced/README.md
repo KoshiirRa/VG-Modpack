@@ -146,6 +146,36 @@ It uses the same BYO LLM client (`llm.json`) as the rule compiler, and each line
 
 Limits: only credit-priced items in each station's main shop are bought (never Vanguard Marks or other currency items). Your other spending, such as Auto-Buy, does not count toward the tour cap.
 
+### Craft Planner (read-only, Phase 1)
+Pick a Forge outpost, an exact recipe variant (rarity and level) and a quantity, and the planner works backwards through the recipe tree. It lists what you already have, what must be crafted or refined first and where, what the Global Depots would have to ship, and what is missing. **It never changes the game**: nothing is crafted, refined, shipped or bought, no Global Depots route is created and no credits are spent.
+
+**Where to open it**
+- **Forge window**: a **Plan craft** button in the vanilla Forge popup (just left of the result icon; shown only at your own Forge outposts and also when the quantity slider is at zero) opens the in-game overlay for the selected recipe. If the button is missing (for example after a game update), use the hotkey.
+- **Hotkey**: `Alt+P` (`[CraftPlanner] OverlayHotkey`) toggles the same overlay, with Forge cycling, recipe search and quantity controls.
+- **EchoMonitor Web UI**: *Enhanced → Craft Planner* shows the full table (shortages, steps with site options, stock and demand, Global Depots quote, items that cannot be shipped, ambiguities, warnings and unknowns).
+- **Discord**: `/craftplan recipe:<recipe> forge:<forge> [rarity] [quantity]` posts a summary only (shortages and totals). `recipe` and `forge` autocomplete from your Forge recipes and Forge outposts. A recipe with more than one variant needs `rarity`; the planner never picks a rarity for you.
+
+All three use the same planner and the same wording, so the same inputs give the same plan.
+
+**How a plan is built**
+- Recipes come from the game's own recipe lists (CustomEquipment recipes appear too and are marked *not validated*). The recipe ID, rarity and adjusted level of the chosen variant are pinned. Locked blueprints are reported, never bought.
+- Shared inputs are added up across the whole tree before rounding. Recipe cycles are rounded up to whole crafts and the extra output is carried forward as surplus. Canister ingredients are rounded up per batch, as the Forge does. Refined products use the whole-canister yield at the refinery (including its pending fraction and yield bonuses). Bonus crafts and critical refines are random and never assumed.
+- **Stock** is counted once per physical inventory. At the selected Forge it counts station storage, the hold of a ship docked there, and data items (like the Forge does), plus the free supply-depot draw. It does not count the Armory. At your other outposts only stock above the Supply Export keep amount counts.
+- **Global Depots quote** (dry run): stock at your outposts, depots and NPC stations (every station Global Depots can use) is quoted to the selected Forge, nearest first, within `MaxJumps`, `MaxFeePerLeg` and `MinCreditReserve`. Sources outside the limits are listed as skipped.
+- **Present but not shippable (move manually)**: items in a docked ship's hold, data items, the Armory, mission or unshippable items, and the kept part of a stack. They count as stock only when they are already at the selected Forge and are never listed as a Global Depots source.
+- **Sites and time**: every craft or refine step gets a proposed site and an estimated finish time that includes waiting for a job slot and transport. When more than one recipe or site could make an item, every candidate is listed and one is marked default: local first, then earliest finish including transport, then station GUID.
+- **Shortages** give the reason (locked recipe, no way to get a raw input, recipe cycle, expansion limit, no refinery, outside the Global Depots limits), the dependency path and the missing quantity. A plan that cannot be built returns a readable message, not an error.
+
+**Config (`[CraftPlanner]`)**: `Enabled` (true), `ForgeButton` (true; adds the Plan craft button to the Forge window), `OverlayHotkey` (`LeftAlt + P`), `MaxJumps` (0 = unlimited; same default as a Global Depots rule), `MaxFeePerLeg` (0 = no cap; same default as a Global Depots rule's `MaxFeePerRoute`), `MinCreditReserve` (100000; same default as `[GlobalDepots] MinCreditReserve`), `MaxExpansionDepth` (8; range 1–32, deepest recipe level expanded), `UiScale` (0 = automatic). The limits can also be edited from the Web UI tab.
+
+**HTTP API** (all read-only)
+- `GET /api/enhanced/craftplanner/catalog`: your Forge outposts and every recipe group with its variants (`unlocked`, `custom`).
+- `POST /api/enhanced/craftplanner/plan`: Body `{"forgeGuid": "...", "recipeId": "...", "quantity": 1}` or, by name, `{"forge": "...", "recipe": "...", "rarity": "Exotic", "quantity": 2}`. Returns the full plan plus `summary {headline, totalsLine, lines}`, or `{ok: false, error}`.
+- `POST /api/enhanced/craftplanner/config`: Body with any of `maxJumps`, `maxFeePerLeg`, `minCreditReserve`, `maxExpansionDepth`, `enabled`, `forgeButton`.
+- Status is also included in `/api/enhanced/status` as `craftPlanner`.
+
+Out of scope for this phase: starting crafts or refines, dispatching freight, buying, mining, recycling and saving plans.
+
 ## Building (via `dev-vm`)
 
 ```bash
