@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using System.Text;
+using Behaviour.Crew;
+using Behaviour.Equipment.Builder;
 using Behaviour.Gameplay;
+using Behaviour.Item.Builder;
 using Behaviour.Managers;
 using Behaviour.UI.Spacestation;
 using Behaviour.Util;
@@ -31,40 +35,21 @@ namespace EchoEnhanced.ShoppingTours
     {
         private const int DraftTtlMinutes = 10;
         private const int MaxCatalogItemsInPrompt = 250;
+        /// <summary>Flag a logged shop that restocks within this much game time (seconds).</summary>
+        private const double RestockWarningSeconds = 600.0;
 
         private const string SystemPrompt =
             "You are ECHO Enhanced's shopping-tour compiler for the game Vanguard Galaxy.\n"
             + "Convert the user's shopping instruction into ONE JSON object with NO markdown fences and NO extra prose.\n"
-            + "Output format (use ONLY these fields):\n"
-            + "{\n"
-            + "  \"summary\": \"One sentence describing the shopping list\",\n"
-            + "  \"creditCap\": 2000000,\n"
-            + "  \"maxJumps\": 3,\n"
-            + "  \"stations\": [\"exact station name from the catalog\"],\n"
-            + "  \"items\": [\n"
-            + "    {\n"
-            + "      \"label\": \"Short name for this line\",\n"
-            + "      \"quantity\": 20,\n"
-            + "      \"nameContains\": [\"exact or partial item name from the catalog\"],\n"
-            + "      \"nameExcludes\": [],\n"
-            + "      \"categories\": [\"category from the catalog\"],\n"
-            + "      \"sizes\": [\"Tiny|Small|Medium|Large\"],\n"
-            + "      \"minRarity\": \"Standard|Enhanced|HighGrade|Exotic|Legendary\",\n"
-            + "      \"maxRarity\": \"Standard|Enhanced|HighGrade|Exotic|Legendary\",\n"
-            + "      \"minItemLevel\": 50,\n"
-            + "      \"maxItemLevel\": 90,\n"
-            + "      \"maxUnitPrice\": 5000,\n"
-            + "      \"onlyUnknownBlueprints\": false\n"
-            + "    }\n"
-            + "  ]\n"
-            + "}\n"
-            + "STRICT RULES:\n"
-            + "- Only use item names, categories and station names that appear in the provided catalog. Never invent names.\n"
-            + "- Every item line needs \"label\", a whole-number \"quantity\", and \"nameContains\" or \"categories\".\n"
-            + "- Set \"creditCap\" ONLY if the user states a budget/limit; otherwise omit it. Never raise a stated budget.\n"
-            + "- Set \"maxJumps\" ONLY if the user limits distance; set \"stations\" ONLY if the user names stations.\n"
-            + "- Omit every optional field the user did not ask for. Do not add any other field.\n"
-            + "- You only describe the shopping list. The route, the stations visited and the prices are computed by the game.\n"
+            + "Example. Instruction: buy 10 explosive mines\n"
+            + "Output: {\"summary\":\"Buy 10 explosive mines\",\"items\":[{\"label\":\"Explosive mines\",\"quantity\":10,\"nameContains\":[\"Explosive Mine\"]}]}\n"
+            + "Copy the item words exactly as the user wrote them into nameContains (singular is fine). Do not add words such as Cell, Mk or a rarity, and do not swap in a catalog name the user did not write; the game matches shop names itself. Never substitute another item or broaden a named request to a category.\n"
+            + "Each line requires label, whole-number quantity (1-9999), and nameContains. Use categories alone only for an explicit category request, such as any turret.\n"
+            + "Optional top-level fields: creditCap (positive integer, never above the user's budget), maxJumps (nonnegative integer), and stations (array of exact catalog station names). Include these only if explicitly requested.\n"
+            + "Optional item filters, only when explicitly requested: nameExcludes, sizes, minRarity, maxRarity, minItemLevel, maxItemLevel, maxUnitPrice, onlyUnknownBlueprints.\n"
+            + "nameExcludes and sizes are arrays of strings. Use exact rarity and size names, integer item levels from 1 to 1000, positive integer unit prices, and a boolean for onlyUnknownBlueprints.\n"
+            + "Omit any unused field entirely. Never fill unused fields with zero, empty strings, null, or placeholder values. If the instruction only names an item and quantity, do not add level, rarity, size, or price filters.\n"
+            + "You describe the shopping list. The game computes the route and prices.\n"
             + "Return ONLY valid JSON.";
 
         private static readonly MethodInfo SetActivityDelayMethod = AccessTools.Method(typeof(IdleManager), "SetActivityDelay");
@@ -116,6 +101,7 @@ namespace EchoEnhanced.ShoppingTours
             public string Status = "Running";
             public string Message = string.Empty;
             public List<StopResult> Results = new List<StopResult>();
+            public int[] LineBought = new int[0];
         }
 
         private readonly EchoEnhancedConfig _config;
@@ -125,6 +111,10 @@ namespace EchoEnhanced.ShoppingTours
         private readonly object _lock = new object();
         private readonly Dictionary<string, TourDraft> _drafts = new Dictionary<string, TourDraft>(StringComparer.OrdinalIgnoreCase);
         private TourRun _run;
+        private GamePlayer _logOwner;
+
+        /// <summary>Shops ECHO has docked at, saved inside the game save (see <see cref="ShopLog"/>).</summary>
+        public ShopLog Log { get; } = new ShopLog();
 
         public ShoppingTourEngine(EchoEnhancedConfig config, DirectLlmClient llm, AutoBuyEngine autoBuy, AutoExplorer explorer)
         {
@@ -132,6 +122,57 @@ namespace EchoEnhanced.ShoppingTours
             _llm = llm;
             _autoBuy = autoBuy;
             _explorer = explorer;
+        }
+
+        private int MaxScoutStops => Math.Max(0, _config.ShoppingTourMaxScoutStops.Value);
+
+        /// <summary>
+        /// Plans the tour. With a named budget that is the cap. Without one, plan against spendable credits (credits less
+        /// the reserve, under any ceiling), then cap the tour at the planned cost plus the scouting margin, so planned
+        /// purchases are never blocked by an arbitrary default while unpreviewed scouting spend stays bounded.
+        /// Deterministic for the same catalog and wallet, so the confirm-time re-plan reproduces the fingerprint.
+        /// </summary>
+        private TourPlan PlanTour(ShoppingTourSpec spec, TourCatalog catalog, List<string> errors)
+        {
+            if (!spec.CapIsImplicit) return ShoppingTourPlanner.Plan(spec, catalog, errors, MaxScoutStops);
+
+            long ceiling = Math.Max(0L, _config.ShoppingTourCreditCeiling.Value);
+            long spendable = Math.Max(0L, catalog.Credits - Math.Max(0L, _config.ShoppingTourMinCreditsReserve.Value));
+            if (ceiling > 0L) spendable = Math.Min(spendable, ceiling);
+            if (spendable <= 0L)
+            {
+                errors.Add("No budget was named and you have no spendable credits above ShoppingTours.MinCreditsReserve.");
+                return null;
+            }
+            long margin = Math.Max(0L, _config.ShoppingTourScoutingMargin.Value);
+
+            spec.CreditCap = spendable;
+            var plan = ShoppingTourPlanner.Plan(spec, catalog, errors, MaxScoutStops);
+            if (plan == null) return null;
+
+            long planned = plan.TotalCost;
+            // En-route checks only replace planned purchases at or below their price; only shortfall scouting can add spend.
+            int shortfallScouts = plan.ScoutStopCount - plan.EnRouteStopCount;
+            long cap = shortfallScouts == 0 ? planned
+                : margin > 0L ? Math.Min(spendable, planned + margin)
+                : spendable;
+            spec.CreditCap = cap;
+            plan.CreditCap = cap;
+            plan.Warnings.Add(shortfallScouts == 0
+                ? $"No budget named: cap is the planned cost, {ShoppingTourSpecParser.Fmt(cap)}."
+                : margin > 0L
+                    ? $"No budget named: cap is the planned {ShoppingTourSpecParser.Fmt(planned)} plus {ShoppingTourSpecParser.Fmt(cap - planned)} for {shortfallScouts} scouting stop(s), {ShoppingTourSpecParser.Fmt(cap)} in all (ShoppingTours.ScoutingBudget). Name a budget to change it."
+                    : $"No budget named: scouting stops may spend up to your {ShoppingTourSpecParser.Fmt(cap)} of spendable credits on matching items. Name a budget (e.g. \"max 5M\") to limit it.");
+            return plan;
+        }
+
+        /// <summary>"2 scouting" or "1 scouting, 2 on the way" (en-route checks are scouting stops that add no jumps).</summary>
+        private static string ScoutText(TourPlan plan)
+        {
+            int enRoute = plan.EnRouteStopCount;
+            int shortfall = plan.ScoutStopCount - enRoute;
+            if (enRoute == 0) return $"{shortfall} scouting";
+            return shortfall == 0 ? $"{enRoute} on the way" : $"{shortfall} scouting, {enRoute} on the way";
         }
 
         /// <summary>True while a confirmed tour is driving the autopilot. Other autopilot takeovers stand down.</summary>
@@ -160,15 +201,17 @@ namespace EchoEnhanced.ShoppingTours
 
                 var limits = new ShoppingTourLimits
                 {
-                    MaxCreditCap = _config.ShoppingTourMaxCreditCap.Value,
-                    DefaultCreditCap = _config.ShoppingTourDefaultCreditCap.Value,
+                    MaxCreditCap = Math.Max(0L, _config.ShoppingTourCreditCeiling.Value),
                     MaxJumps = Math.Max(0, _config.ShoppingTourMaxJumps.Value)
                 };
                 if (!req["creditCap"].IsNull)
                 {
                     if (!req["creditCap"].IsNumber || req["creditCap"].AsNumber <= 0 || double.IsNaN(req["creditCap"].AsNumber))
                         return Fail("'creditCap' must be a positive number.");
-                    limits.RequestedCreditCap = (long)Math.Min(req["creditCap"].AsNumber, 1e15);
+                    long cap = (long)Math.Min(req["creditCap"].AsNumber, 1e15);
+                    string capError = ShoppingTourSpecParser.ValidateRequestedCreditCap(cap, limits.MaxCreditCap);
+                    if (capError != null) return Fail(capError);
+                    limits.RequestedCreditCap = cap;
                 }
                 if (!req["maxJumps"].IsNull)
                 {
@@ -181,7 +224,8 @@ namespace EchoEnhanced.ShoppingTours
                     return Fail($"No LLM provider configured. {cfgErr}");
                 }
 
-                // 1. Snapshot every shop ECHO could reach at the configured ceiling, to ground the model.
+                // An explicit jump limit bounds the catalog before it is sent to the model.
+                int catalogJumps = Math.Min(limits.RequestedMaxJumps ?? limits.MaxJumps, limits.MaxJumps);
                 string catalogError = null;
                 string startSystemId = null;
                 GamePlayer player = null;
@@ -189,7 +233,7 @@ namespace EchoEnhanced.ShoppingTours
                 {
                     player = GamePlayer.current;
                     startSystemId = SystemMapData.current?.guid;
-                    return BuildCatalog(limits.MaxJumps, out catalogError);
+                    return BuildCatalog(catalogJumps, out catalogError);
                 }, 10000);
                 if (catalog == null) return Fail(catalogError ?? "Could not read the shop catalog.");
 
@@ -197,7 +241,7 @@ namespace EchoEnhanced.ShoppingTours
                 string userPrompt = new StringBuilder()
                     .Append("Instruction: ").Append(instruction).Append('\n')
                     .Append(limits.RequestedCreditCap.HasValue ? $"The user set a credit cap of {limits.RequestedCreditCap.Value} credits.\n" : string.Empty)
-                    .Append("\nLive shop catalog (stations ECHO can reach, and items they sell for credits):\n")
+                    .Append("\nShop catalog (stations ECHO can reach; items from shops it has logged this restock, plus names seen on earlier visits):\n")
                     .Append(BuildPromptCatalog(catalog))
                     .ToString();
                 var llmRes = _llm.Complete(SystemPrompt, userPrompt);
@@ -219,8 +263,8 @@ namespace EchoEnhanced.ShoppingTours
                 }
 
                 var errors = new List<string>();
-                var spec = ShoppingTourSpecParser.Parse(parsed.AsJsonObject, limits, errors);
-                TourPlan plan = spec != null ? ShoppingTourPlanner.Plan(spec, catalog, errors) : null;
+                var spec = ShoppingTourSpecParser.Parse(parsed.AsJsonObject, limits, errors, instruction);
+                TourPlan plan = spec != null ? PlanTour(spec, catalog, errors) : null;
                 if (spec == null || plan == null || errors.Count > 0)
                 {
                     return FailList("The shopping tour was rejected. Nothing was planned.", errors, parsed.AsJsonObject);
@@ -243,7 +287,9 @@ namespace EchoEnhanced.ShoppingTours
                     _drafts[draft.Id] = draft;
                 }
 
-                Plugin.Log?.LogInfo($"[ShoppingTour] Draft {draft.Id} ({source}, {modelName}): {plan.Stops.Count} stop(s), {plan.TotalUnits} unit(s), {plan.TotalCost:N0} / {spec.CreditCap:N0} cr cap.");
+                Plugin.Log?.LogInfo($"[ShoppingTour] Draft {draft.Id} ({source}, {modelName}): {plan.Stops.Count} stop(s) ({ScoutText(plan)}), {plan.TotalUnits} unit(s), {plan.TotalCost:N0} / {spec.CreditCap:N0} cr cap.");
+                foreach (var l in spec.Lines) Plugin.Log?.LogInfo($"[ShoppingTour]   line '{l.Label}' x{l.Quantity}: {l.RuleJson}");
+                foreach (var w in plan.Warnings) Plugin.Log?.LogInfo($"[ShoppingTour]   note: {w}");
                 return DraftJson(draft, catalog.Credits).ToString();
             }
             catch (TimeoutException)
@@ -324,8 +370,8 @@ namespace EchoEnhanced.ShoppingTours
                 { "enabled", _config.ShoppingToursEnabled.Value },
                 { "llmConfigured", llmOk },
                 { "model", model ?? string.Empty },
-                { "maxCreditCap", (double)_config.ShoppingTourMaxCreditCap.Value },
-                { "defaultCreditCap", (double)_config.ShoppingTourDefaultCreditCap.Value },
+                { "maxCreditCap", (double)Math.Max(0L, _config.ShoppingTourCreditCeiling.Value) },
+                { "scoutingMargin", (double)Math.Max(0L, _config.ShoppingTourScoutingMargin.Value) },
                 { "maxJumps", _config.ShoppingTourMaxJumps.Value },
                 { "pendingDrafts", pending },
                 { "active", IsTourActive },
@@ -360,7 +406,7 @@ namespace EchoEnhanced.ShoppingTours
             var catalog = BuildCatalog(draft.Spec.MaxJumps, out string catalogError, out var stationRefs);
             if (catalog == null) return Fail(catalogError ?? "Could not read the shop catalog.");
             var errors = new List<string>();
-            var livePlan = ShoppingTourPlanner.Plan(draft.Spec, catalog, errors);
+            var livePlan = PlanTour(draft.Spec, catalog, errors);
             if (livePlan == null || errors.Count > 0)
                 return FailList("The shopping tour is no longer valid. Nothing was started.", errors, null);
             if (!string.Equals(livePlan.Fingerprint, draft.Plan.Fingerprint, StringComparison.Ordinal))
@@ -372,6 +418,7 @@ namespace EchoEnhanced.ShoppingTours
 
             var run = new TourRun
             {
+                LineBought = new int[draft.Spec.Lines.Count],
                 Id = draft.Id,
                 Summary = draft.Spec.Summary,
                 Source = draft.Source,
@@ -401,7 +448,9 @@ namespace EchoEnhanced.ShoppingTours
             return new JsonObject
             {
                 { "ok", true },
-                { "message", $"Shopping tour started: {livePlan.Stops.Count} stop(s), {livePlan.TotalJumps} jump(s), up to {ShoppingTourSpecParser.Fmt(livePlan.TotalCost)} (cap {ShoppingTourSpecParser.Fmt(draft.Spec.CreditCap)})." },
+                { "message", livePlan.ScoutStopCount > 0
+                    ? $"Shopping tour started: {livePlan.Stops.Count} stop(s) ({ScoutText(livePlan)}), {livePlan.TotalJumps} jump(s), {ShoppingTourSpecParser.Fmt(livePlan.TotalCost)} planned, never over the {ShoppingTourSpecParser.Fmt(draft.Spec.CreditCap)} cap."
+                    : $"Shopping tour started: {livePlan.Stops.Count} stop(s), {livePlan.TotalJumps} jump(s), up to {ShoppingTourSpecParser.Fmt(livePlan.TotalCost)} (cap {ShoppingTourSpecParser.Fmt(draft.Spec.CreditCap)})." },
                 { "tour", RunJson() }
             }.ToString();
         }
@@ -448,6 +497,20 @@ namespace EchoEnhanced.ShoppingTours
 
             Invoke(mgr, SetActivityDelayMethod);
 
+            // Scouting stops only matter while something is still missing and credits remain under the cap; planned stops
+            // only while one of their lines is (an en-route check may already have bought it).
+            while (run.StopIndex < run.Plan.Stops.Count && !StopStillUseful(run, run.Plan.Stops[run.StopIndex]))
+            {
+                Plugin.Log?.LogInfo($"[ShoppingTour] Skipping stop {run.Plan.Stops[run.StopIndex].Station.Name}: nothing it could fill is still missing.");
+                run.StopIndex++;
+                run.StopStartedUtc = DateTime.UtcNow;
+            }
+            if (run.StopIndex >= run.Plan.Stops.Count)
+            {
+                Finish("Completed", CompletionMessage(run));
+                return false;
+            }
+
             var stop = run.Plan.Stops[run.StopIndex];
             string stationName = stop.Station.Name;
             double timeoutMin = Math.Max(1.0, _config.ShoppingTourStopTimeoutMinutes.Value);
@@ -466,11 +529,17 @@ namespace EchoEnhanced.ShoppingTours
             var interior = SpaceStationInterior.instance;
             if (interior != null && ReferenceEquals(interior.spacestation, station))
             {
+                ObserveDockedStation(station);
                 ExecuteStop(gp, run, stop, station);
                 run.StopIndex++;
+                while (run.StopIndex < run.Plan.Stops.Count && !StopStillUseful(run, run.Plan.Stops[run.StopIndex]))
+                {
+                    Plugin.Log?.LogInfo($"[ShoppingTour] Skipping stop {run.Plan.Stops[run.StopIndex].Station.Name}: nothing it could fill is still missing.");
+                    run.StopIndex++;
+                }
                 if (run.StopIndex >= run.Plan.Stops.Count)
                 {
-                    Finish("Completed", $"Bought {run.UnitsBought} item(s) for {ShoppingTourSpecParser.Fmt(run.Spent)}.");
+                    Finish("Completed", CompletionMessage(run));
                     return false; // hand this cycle straight back to ECHO
                 }
                 run.StopStartedUtc = DateTime.UtcNow;
@@ -523,14 +592,15 @@ namespace EchoEnhanced.ShoppingTours
         }
 
         /// <summary>
-        /// Buys only what was previewed: same item, same rarity and level, still matching the line, at no more than the
-        /// previewed unit price, never past the credit cap or the credit reserve.
+        /// At a docked stop: first the previewed purchases (same item, rarity and level, at no more than the previewed
+        /// price), then anything still missing that this stop is meant to cover, from whatever matching stock the shops
+        /// hold now (scouting stops, or a logged shop that restocked on the way). Never past the credit cap or reserve.
         /// </summary>
         private void ExecuteStop(GamePlayer gp, TourRun run, PlannedStop stop, SpaceStation station)
         {
-            var shop = station.shopInventory;
             long reserve = Math.Max(0L, _config.ShoppingTourMinCreditsReserve.Value);
             long cap = run.Spec.CreditCap;
+            bool docked = ReferenceEquals(MapPointOfInterest.current, station);
 
             foreach (var p in stop.Purchases)
             {
@@ -543,50 +613,262 @@ namespace EchoEnhanced.ShoppingTours
                 };
                 var line = run.Spec.Lines[p.LineIndex];
                 string stopReason = null;
-
-                if (shop?.items == null)
+                string skip = null;
+                // Units an earlier en-route check already bought for this line are not bought again.
+                int want = Math.Min(p.Quantity, LineNeed(run, p.LineIndex));
+                if (want <= 0)
                 {
-                    result.Note = "shop unavailable";
+                    result.Note = "already bought on the way";
                     lock (_lock) { run.Results.Add(result); }
+                    Plugin.Log?.LogInfo($"[ShoppingTour] {stop.Station.Name}: skipped {p.DisplayName}, already bought on the way.");
                     continue;
                 }
 
-                var entries = new List<Inventory.InventoryItem>(shop.items);
-                foreach (var entry in entries)
+                foreach (var (_, entry) in ShopEntries(station, p.Facility))
                 {
-                    if (result.Bought >= p.Quantity || stopReason != null) break;
+                    if (result.Bought >= want || stopReason != null) break;
                     if (entry?.item == null || entry.count <= 0 || entry.costItem != null) continue;
-                    if (!string.Equals(entry.item.identifier, p.ItemId, StringComparison.Ordinal)) continue;
-                    long unitCost = entry.cost;
-                    if (unitCost <= 0L || unitCost > p.UnitCost) continue;
+                    // Generated items have a null catalog id (stored as ""); name, rarity and level below tell them apart.
+                    if (!string.Equals(entry.item.identifier ?? string.Empty, p.ItemId, StringComparison.Ordinal)) continue;
+                    // The game charges entry.cost, which applies the discount of the station the player is at.
+                    long unitCost = docked ? entry.cost : StationUnitPrice(entry, station);
+                    if (unitCost <= 0L || unitCost > p.UnitCost)
+                    {
+                        skip = $"price is {unitCost:N0} cr, previewed {p.UnitCost:N0} cr";
+                        continue;
+                    }
 
                     var snap = ModuleInspector.Inspect(entry.item);
                     if (!string.Equals(snap.DisplayName, p.DisplayName, StringComparison.Ordinal)
                         || !string.Equals(snap.Rarity.ToString(), p.Rarity, StringComparison.Ordinal)
-                        || snap.ItemLevel != p.ItemLevel) continue;
-                    if (_autoBuy.IsBlueprintAlreadyKnown(gp, entry.item) is not bool knownBp) continue;
-                    if (!line.Rule.Matches(snap, unitCost, knownBp)) continue;
-
-                    while (result.Bought < p.Quantity && entry.count > 0)
+                        || snap.ItemLevel != p.ItemLevel)
                     {
-                        if (run.Spent + unitCost > cap) { stopReason = "credit cap reached"; break; }
-                        if (gp.credits - unitCost < reserve) { stopReason = "credit reserve reached"; break; }
-                        if (!AutoBuyEngine.CanPurchaseStoreEntry(gp, station, entry, reserve)) { stopReason = "cannot afford or not allowed"; break; }
-                        if (!AutoBuyEngine.ExecuteStoreBuy(gp, station, entry, unitCost)) { stopReason = "Armory and cargo are full"; break; }
-                        result.Bought++;
-                        result.Spent += unitCost;
-                        run.Spent += unitCost;
-                        run.UnitsBought++;
+                        skip = $"listing is now {snap.DisplayName} {snap.Rarity} L{snap.ItemLevel}";
+                        continue;
                     }
+                    if (_autoBuy.IsBlueprintAlreadyKnown(gp, entry.item) is not bool knownBp) { skip = "blueprint state unknown"; continue; }
+                    if (!line.Rule.Matches(snap, unitCost, knownBp)) { skip = "no longer matches the request filters"; continue; }
+
+                    stopReason = BuyUnits(gp, run, station, entry, unitCost, want, p.LineIndex, reserve, cap, result);
                 }
 
-                if (result.Bought < p.Quantity && stopReason == null) stopReason = "no longer in stock at the previewed price";
+                if (result.Bought < want && stopReason == null)
+                    stopReason = skip != null ? "skipped: " + skip : "no longer in this station's stock";
                 result.Note = stopReason ?? string.Empty;
                 lock (_lock) { run.Results.Add(result); }
                 Plugin.Log?.LogInfo($"[ShoppingTour] {stop.Station.Name}: bought {result.Bought}/{p.Quantity} {p.DisplayName} for {result.Spent:N0} cr{(string.IsNullOrEmpty(result.Note) ? "" : " (" + result.Note + ")")}.");
             }
 
+            BuyMissingHere(gp, run, stop, station, docked, reserve, cap);
+
             try { Behaviour.UI.Side_Menu.SidePanel.instance?.RefreshIfOpen(); } catch { }
+        }
+
+        /// <summary>Buys up to <paramref name="want"/> units of one entry. Returns why it stopped early, or null.</summary>
+        private string BuyUnits(GamePlayer gp, TourRun run, SpaceStation station, Inventory.InventoryItem entry, long unitCost,
+            int want, int lineIndex, long reserve, long cap, StopResult result)
+        {
+            while (result.Bought < want && entry.count > 0)
+            {
+                if (run.Spent + unitCost > cap) return "credit cap reached";
+                if (gp.credits - unitCost < reserve) return "credit reserve reached";
+                if (!AutoBuyEngine.CanPurchaseStoreEntry(gp, station, entry, reserve)) return "cannot afford or not allowed";
+                if (!AutoBuyEngine.ExecuteStoreBuy(gp, station, entry, unitCost)) return "Armory and cargo are full";
+                result.Bought++;
+                result.Spent += unitCost;
+                run.Spent += unitCost;
+                run.UnitsBought++;
+                if (lineIndex >= 0 && lineIndex < run.LineBought.Length) run.LineBought[lineIndex]++;
+            }
+            return null;
+        }
+
+        /// <summary>Units of a line still wanted that no later stop has planned to buy.</summary>
+        private static int OpenUnits(TourRun run, int lineIndex)
+        {
+            int planned = 0;
+            for (int i = run.StopIndex + 1; i < run.Plan.Stops.Count; i++)
+            {
+                foreach (var p in run.Plan.Stops[i].Purchases) if (p.LineIndex == lineIndex) planned += p.Quantity;
+            }
+            int bought = lineIndex < run.LineBought.Length ? run.LineBought[lineIndex] : 0;
+            return Math.Max(0, run.Spec.Lines[lineIndex].Quantity - bought - planned);
+        }
+
+        /// <summary>Units of a line still wanted, ignoring what later stops planned (en-route checks may replace those).</summary>
+        private static int LineNeed(TourRun run, int lineIndex)
+        {
+            int bought = lineIndex < run.LineBought.Length ? run.LineBought[lineIndex] : 0;
+            return Math.Max(0, run.Spec.Lines[lineIndex].Quantity - bought);
+        }
+
+        /// <summary>Units this stop may still buy for a line: everything still needed on the way, else what no later stop planned.</summary>
+        private static int StopOpenUnits(TourRun run, PlannedStop stop, int lineIndex)
+            => stop.EnRoute ? LineNeed(run, lineIndex) : OpenUnits(run, lineIndex);
+
+        private static bool StopStillUseful(TourRun run, PlannedStop stop)
+        {
+            if (!stop.IsScout)
+            {
+                foreach (var p in stop.Purchases) if (LineNeed(run, p.LineIndex) > 0) return true;
+                return false;
+            }
+            if (run.Spent >= run.Spec.CreditCap) return false;
+            foreach (int li in stop.ScoutLines) if (StopOpenUnits(run, stop, li) > 0) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Fills open lines from the stock this stop's shops hold right now: every line for a scouting stop, and the lines
+        /// of the previewed purchases for a planned stop (covers a shop that restocked on the way). Cheapest first.
+        /// </summary>
+        private void BuyMissingHere(GamePlayer gp, TourRun run, PlannedStop stop, SpaceStation station, bool docked, long reserve, long cap)
+        {
+            var lines = new List<int>(stop.IsScout ? stop.ScoutLines : new List<int>());
+            if (!stop.IsScout)
+            {
+                foreach (var p in stop.Purchases) if (!lines.Contains(p.LineIndex)) lines.Add(p.LineIndex);
+            }
+            Faction faction = station.faction;
+
+            foreach (int li in lines)
+            {
+                int open = StopOpenUnits(run, stop, li);
+                if (open <= 0) continue;
+                var line = run.Spec.Lines[li];
+                // On the way, buy only at or below the price planned further along; otherwise keep the planned stop.
+                long priceLimit = stop.EnRoute && stop.MaxUnitPrice.TryGetValue(li, out long lim) ? lim : long.MaxValue;
+
+                var candidates = new List<(Inventory.InventoryItem Entry, long Cost, ModuleSnapshot Snap)>();
+                foreach (var (_, entry) in ShopEntries(station, null))
+                {
+                    if (entry?.item == null || entry.count <= 0 || entry.costItem != null) continue;
+                    if (faction != null && !entry.item.EnoughRepWithFaction(faction)) continue;
+                    if (entry.item.shopItemData != null && gp.level < entry.item.shopItemData.levelRequirement) continue;
+                    long unitCost = docked ? entry.cost : StationUnitPrice(entry, station);
+                    if (unitCost <= 0L || unitCost > priceLimit) continue;
+                    var snap = ModuleInspector.Inspect(entry.item);
+                    if (_autoBuy.IsBlueprintAlreadyKnown(gp, entry.item) is not bool knownBp) continue;
+                    if (!line.Rule.Matches(snap, unitCost, knownBp)) continue;
+                    candidates.Add((entry, unitCost, snap));
+                }
+                if (candidates.Count == 0)
+                {
+                    if (stop.IsScout) Plugin.Log?.LogInfo($"[ShoppingTour] {stop.Station.Name}: scouted, no {line.Label} in stock{(priceLimit != long.MaxValue ? $" at or below {priceLimit:N0} cr" : string.Empty)}.");
+                    continue;
+                }
+                candidates.Sort((a, b) => a.Cost.CompareTo(b.Cost));
+
+                foreach (var c in candidates)
+                {
+                    open = StopOpenUnits(run, stop, li);
+                    if (open <= 0) break;
+                    var result = new StopResult
+                    {
+                        StationName = stop.Station.Name,
+                        Label = line.Label,
+                        DisplayName = c.Snap.DisplayName,
+                        Planned = 0
+                    };
+                    string reason = BuyUnits(gp, run, station, c.Entry, c.Cost, open, li, reserve, cap, result);
+                    if (result.Bought == 0 && reason == null) continue;
+                    result.Note = (stop.EnRoute ? "found on the way" : stop.IsScout ? "found while scouting" : "replacement after restock") + (reason != null ? "; " + reason : string.Empty);
+                    lock (_lock) { run.Results.Add(result); }
+                    Plugin.Log?.LogInfo($"[ShoppingTour] {stop.Station.Name}: bought {result.Bought} {c.Snap.DisplayName} for {result.Spent:N0} cr ({result.Note}).");
+                    if (reason != null) break;
+                }
+            }
+        }
+
+        private static string CompletionMessage(TourRun run)
+        {
+            var missing = new List<string>();
+            for (int i = 0; i < run.Spec.Lines.Count; i++)
+            {
+                int bought = i < run.LineBought.Length ? run.LineBought[i] : 0;
+                if (bought < run.Spec.Lines[i].Quantity) missing.Add($"{run.Spec.Lines[i].Label} {bought}/{run.Spec.Lines[i].Quantity}");
+            }
+            string msg = $"Bought {run.UnitsBought} item(s) for {ShoppingTourSpecParser.Fmt(run.Spent)}.";
+            return missing.Count == 0 ? msg : msg + " Not found: " + string.Join(", ", missing) + ".";
+        }
+
+        // ------------------------------------------------------------------ shop log
+
+        private void EnsureLogOwner(GamePlayer gp)
+        {
+            if (gp == null || ReferenceEquals(gp, _logOwner)) return;
+            if (_logOwner != null) Log.Clear(); // a new game started without passing through a save load
+            _logOwner = gp;
+        }
+
+        /// <summary>Save-load hook: the log saved with this player (empty for saves made before the shop log).</summary>
+        public void OnPlayerLoaded(GamePlayer gp, JsonValue saved)
+        {
+            _logOwner = gp;
+            Log.LoadJson(saved);
+            Plugin.Log?.LogInfo($"[ShoppingTour] Shop log loaded: {Log.Count} station(s).");
+        }
+
+        /// <summary>Save hook: the log to store with this player, or null when it belongs to another session.</summary>
+        public JsonObject LogJsonFor(GamePlayer gp)
+            => gp != null && ReferenceEquals(gp, _logOwner) ? Log.ToJson() : null;
+
+        /// <summary>Called every frame while docked; cheap unless this is the station's first dock in its restock epoch.</summary>
+        public void ObserveDockedStation(SpaceStation st)
+        {
+            var gp = GamePlayer.current;
+            if (gp == null || st == null || string.IsNullOrEmpty(st.guid) || st.shopRefreshTime < 0f) return;
+            EnsureLogOwner(gp);
+            var existing = Log.Get(st.guid);
+            if (existing != null && Math.Abs(existing.Epoch - st.shopRefreshTime) <= 0.5) return;
+
+            var sightings = new List<TourSighting>();
+            foreach (var (_, entry) in ShopEntries(st, null))
+            {
+                if (entry?.item == null) continue;
+                try
+                {
+                    var snap = ModuleInspector.Inspect(entry.item);
+                    sightings.Add(new TourSighting { Category = snap.Category, DisplayName = snap.DisplayName, Identifier = snap.Identifier ?? string.Empty });
+                }
+                catch { }
+            }
+            if (sightings.Count == 0) return; // shops not materialised yet; try again next frame
+            if (Log.Observe(st.guid, TranslateIfNeeded(st.name), st.shopRefreshTime, gp.elapsedTime, sightings))
+                Plugin.Log?.LogInfo($"[ShoppingTour] Logged {TranslateIfNeeded(st.name)}: {sightings.Count} listing(s), valid until its next restock.");
+        }
+
+        private static readonly string[] ShopFacilities =
+            { "GeneralShop", "MiningShop", "SalvageShop", "BountyShop", "PatrolShop", "IndustryShop", "ConquestShop", "UmbralShop" };
+
+        private static ShopInventory ShopFor(SpaceStation st, string facility)
+        {
+            switch (facility)
+            {
+                case "GeneralShop": return st.generalShopInventory;
+                case "MiningShop": return st.miningShopInventory;
+                case "SalvageShop": return st.salvageShopInventory;
+                case "BountyShop": return st.bountyShopInventory;
+                case "PatrolShop": return st.patrolShopInventory;
+                case "IndustryShop": return st.industryShopInventory;
+                case "ConquestShop": return st.conquestShopInventory;
+                case "UmbralShop": return st.umbralShopInventory;
+                default: return null;
+            }
+        }
+
+        /// <summary>Every entry of every shop at the station (or just <paramref name="facility"/>), as a stable copy.</summary>
+        private static List<(string Facility, Inventory.InventoryItem Entry)> ShopEntries(SpaceStation st, string facility)
+        {
+            var list = new List<(string, Inventory.InventoryItem)>();
+            foreach (string f in ShopFacilities)
+            {
+                if (!string.IsNullOrEmpty(facility) && !string.Equals(f, facility, StringComparison.Ordinal)) continue;
+                var shop = ShopFor(st, f);
+                if (shop?.items == null) continue;
+                foreach (var e in shop.items) list.Add((f, e));
+            }
+            return list;
         }
 
         private void Finish(string status, string message)
@@ -635,6 +917,7 @@ namespace EchoEnhanced.ShoppingTours
                 error = "No game is loaded.";
                 return null;
             }
+            EnsureLogOwner(gp);
 
             var depth = Bfs(start, maxJumps);
             var catalog = new TourCatalog
@@ -654,10 +937,13 @@ namespace EchoEnhanced.ShoppingTours
                 {
                     if (!(poi is SpaceStation st) || st.hidden || st is IndustryStation) continue;
                     if (string.IsNullOrEmpty(st.guid) || stationRefs.ContainsKey(st.guid)) continue;
-                    if (st.shopInventory?.items == null) continue;
+                    if (st.shopInventory == null) continue; // no shop facility at all
                     if (!TravelManager.IsSafeStation(st)) continue;
                     if (ship != null && !st.DockingAvailableFor(ship)) continue;
 
+                    bool tradingGuild = st.faction == Faction.tradingGuild;
+                    bool hasBlueprintShop = st.generalShopInventory != null || st.miningShopInventory != null || st.salvageShopInventory != null;
+                    var logEntry = Log.Get(st.guid);
                     var ts = new TourStation
                     {
                         Id = st.guid,
@@ -665,10 +951,25 @@ namespace EchoEnhanced.ShoppingTours
                         SystemId = sys.guid ?? string.Empty,
                         SystemName = TranslateIfNeeded(sys.name),
                         JumpsFromStart = kv.Value,
-                        StockMayRefresh = st.shopRefreshTime < 0f || st.shopRefreshTime + SpaceStation.ShopRefreshInterval < gp.elapsedTime
+                        // Only stock ECHO saw this restock epoch counts; anything else is a scouting candidate.
+                        Logged = ShopLog.IsCurrent(logEntry, st.shopRefreshTime, gp.elapsedTime, SpaceStation.ShopRefreshInterval),
+                        CanSellCreditBlueprints = hasBlueprintShop && (st.forge != null || tradingGuild),
+                        CanSellShipBlueprintPieces = tradingGuild && st.generalShopInventory != null,
+                        ProfileKnown = true,
+                        Level = st.level,
+                        Guild = GuildOf(st.faction),
+                        HasGeneralShop = st.generalShopInventory != null,
+                        HasMiningShop = st.miningShopInventory != null,
+                        HasSalvageShop = st.salvageShopInventory != null,
+                        Sightings = logEntry?.Sightings != null ? new List<TourSighting>(logEntry.Sightings) : new List<TourSighting>()
                     };
-                    AddOffers(gp, st, ts);
-                    if (ts.Offers.Count == 0) continue;
+                    if (ts.Logged)
+                    {
+                        // Same epoch as the logged dock, so this only materialises the saved stock; it never restocks.
+                        st.EnsureShopsInitialized();
+                        AddOffers(gp, st, ts);
+                        ts.StockMayRefresh = st.shopRefreshTime + SpaceStation.ShopRefreshInterval - gp.elapsedTime < RestockWarningSeconds;
+                    }
                     catalog.Stations.Add(ts);
                     stationRefs[st.guid] = st;
                 }
@@ -698,31 +999,172 @@ namespace EchoEnhanced.ShoppingTours
 
             if (catalog.Stations.Count == 0)
             {
-                error = $"No friendly station shop within {maxJumps} jumps sells anything for credits.";
+                error = $"No friendly station with a shop is within {maxJumps} jumps.";
                 return null;
             }
+            catalog.ItemProfiles = BuildItemProfiles();
             return catalog;
+        }
+
+        private static string GuildOf(Faction f)
+        {
+            if (f == null) return string.Empty;
+            if (f == Faction.bountyGuild) return "bounty";
+            if (f == Faction.policeGuild) return "police";
+            if (f == Faction.tradingGuild) return "trading";
+            if (f == Faction.mercenaryGuild) return "mercenary";
+            return string.Empty;
+        }
+
+        // Items every matching shop adds outright, mirroring SpaceStation.Generate*ShopInventory.
+        // (identifier, equipment builder?, general, mining, salvage, required guild, min station level)
+        private static readonly (string Id, bool Equipment, bool General, bool Mining, bool Salvage, string Guild, int MinLevel)[] FixedShopItems =
+        {
+            ("WarpFuel", false, true, false, false, "", 0),
+            ("ExplosiveMine", false, true, false, false, "", 0),
+            ("DepMissileTurret", false, true, false, false, "", 0),
+            ("DepShieldPylon", false, true, false, false, "", 0),
+            ("DepTauntPylon", false, true, false, false, "", 0),
+            ("OfficerUpgradeEnhanced", false, true, false, false, "mercenary", 20),
+            ("DepMiningTurret", false, false, true, false, "", 0),
+            ("MiningClaim", false, false, true, false, "", 0),
+            ("SalvageClaim", false, false, false, true, "", 0),
+            ("HazardProtectionBooster", false, false, true, true, "", 0),
+            ("ResonantTradeBooster", true, true, false, false, "trading", 0),
+            ("ResonantOfficerBooster", true, true, false, false, "mercenary", 0),
+            ("ResonantMiningBooster", true, false, true, false, "", 0),
+            ("ResonantSalvageBooster", true, false, false, true, "", 0),
+        };
+
+        /// <summary>
+        /// Main thread only. Which shops can stock each equipment builder (general: IncludedInGeneralShop; mining and
+        /// salvage: builders with that power stat; all within the builder's level window), plus the fixed shop items.
+        /// </summary>
+        private static List<TourItemProfile> BuildItemProfiles()
+        {
+            var list = new List<TourItemProfile>();
+            var fixedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var f in FixedShopItems) fixedIds.Add(f.Id);
+            try
+            {
+                foreach (var b in EquipmentBuilder.availableBuilders)
+                {
+                    if (b == null || (b.identifier != null && fixedIds.Contains(b.identifier))) continue;
+                    bool mining = false, salvage = false;
+                    foreach (var stat in b.availableStats)
+                    {
+                        if (stat == EquipStat.MiningPower) mining = true;
+                        else if (stat == EquipStat.SalvagePower) salvage = true;
+                    }
+                    list.Add(new TourItemProfile
+                    {
+                        Name = BuilderName(b.prefab != null ? b.prefab.displayName : null),
+                        Identifier = b.identifier ?? string.Empty,
+                        Rolled = true,
+                        Hardpoint = b.slot == EquipmentSlot.Hardpoint,
+                        Size = b.equipmentSize,
+                        GeneralShop = b.IncludedInGeneralShop,
+                        MiningShop = mining,
+                        SalvageShop = salvage,
+                        MinLevel = b.minLevel,
+                        MaxLevel = b.maxLevel
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogWarning($"[ShoppingTour] Could not read equipment builders for shop profiles: {ex.Message}");
+                return new List<TourItemProfile>(); // unknown: every station stays plausible
+            }
+
+            foreach (var f in FixedShopItems)
+            {
+                string name = string.Empty;
+                try
+                {
+                    if (f.Equipment && EquipmentBuilder.TryGet(f.Id, out var eb) && eb.prefab != null) name = BuilderName(eb.prefab.displayName);
+                    else if (!f.Equipment && ItemBuilder.TryGet(f.Id, out var ib) && ib.prefab != null) name = BuilderName(ib.prefab.displayName);
+                }
+                catch { }
+                list.Add(new TourItemProfile
+                {
+                    Name = name,
+                    Identifier = f.Id,
+                    Rolled = false,
+                    GeneralShop = f.General,
+                    MiningShop = f.Mining,
+                    SalvageShop = f.Salvage,
+                    RequiredGuild = f.Guild,
+                    MinStationLevel = f.MinLevel
+                });
+            }
+            return list;
+        }
+
+        private static string BuilderName(string raw)
+        {
+            string name = TranslateIfNeeded(raw);
+            // Some definitions carry a "{0}" placeholder; keep only the fixed words.
+            int brace = name.IndexOf('{');
+            return (brace >= 0 ? name.Substring(0, brace) : name).Trim();
         }
 
         private void AddOffers(GamePlayer gp, SpaceStation st, TourStation ts)
         {
             Faction faction = st.faction;
-            foreach (var entry in st.shopInventory.items)
+            foreach (var (facility, entry) in ShopEntries(st, null))
             {
-                if (entry?.item == null || entry.count <= 0 || entry.costItem != null || entry.cost <= 0L) continue;
-                if (faction != null && !entry.item.EnoughRepWithFaction(faction)) continue;
-                if (entry.item.shopItemData != null && gp.level < entry.item.shopItemData.levelRequirement) continue;
+                if (entry?.item == null || entry.count <= 0) continue;
+                string excluded = null;
+                if (entry.costItem != null) excluded = $"priced in {TranslateIfNeeded(entry.costItem.displayName)} (tours only spend credits)";
+                else if (entry.cost <= 0L) excluded = "no credit price";
+                else if (faction != null && !entry.item.EnoughRepWithFaction(faction)) excluded = $"needs more reputation with {TranslateIfNeeded(faction.name)}";
+                else if (entry.item.shopItemData != null && gp.level < entry.item.shopItemData.levelRequirement) excluded = $"needs player level {entry.item.shopItemData.levelRequirement}";
+                if (excluded != null)
+                {
+                    try
+                    {
+                        ts.Excluded.Add(new TourExcludedOffer
+                        {
+                            Offer = new TourOffer { ItemId = entry.item.identifier ?? string.Empty, Snapshot = ModuleInspector.Inspect(entry.item), Available = entry.count, Facility = facility },
+                            Reason = excluded
+                        });
+                    }
+                    catch { }
+                    continue;
+                }
                 if (_autoBuy.IsBlueprintAlreadyKnown(gp, entry.item) is not bool knownBp) continue;
 
                 ts.Offers.Add(new TourOffer
                 {
                     ItemId = entry.item.identifier ?? string.Empty,
                     Snapshot = ModuleInspector.Inspect(entry.item),
-                    UnitCost = entry.cost,
+                    UnitCost = StationUnitPrice(entry, st),
                     Available = entry.count,
-                    KnownBlueprint = knownBp
+                    KnownBlueprint = knownBp,
+                    Facility = facility
                 });
             }
+        }
+
+        /// <summary>
+        /// The credit price of a shop entry once docked at <paramref name="st"/>. Vanilla <c>InventoryItemType.discount</c>
+        /// reads the reputation of whatever station the player is at right now, so a remote preview priced through
+        /// <c>entry.cost</c> would carry the wrong faction discount. This mirrors that getter for the target station.
+        /// </summary>
+        internal static long StationUnitPrice(Inventory.InventoryItem entry, SpaceStation st)
+        {
+            if (entry?.item == null) return 0L;
+            if (entry.canBuyback) return entry.cost;
+            var item = entry.item;
+            float discount = 1f;
+            ReputationLevel level = st?.faction?.GetPlayerPerkLevel() ?? ReputationLevel.Neutral;
+            discount -= level.GetShopDiscount();
+            var cat = item.itemCategory;
+            if (cat == ItemCategory.Module || cat == ItemCategory.Booster || cat == ItemCategory.Turret)
+                discount -= SkilltreeNode.economyEquipmentCost?.currentIncrease ?? 0f;
+            discount -= SkilltreeNode.economyGlobalValue?.currentIncrease ?? 0f;
+            return GameMath.RoundToLongClamped((double)item.baseValue * (double)discount);
         }
 
         /// <summary>Breadth-first over usable jump gates, never into hostile, pocket or undiscovered systems.</summary>
@@ -756,7 +1198,7 @@ namespace EchoEnhanced.ShoppingTours
             var items = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
             foreach (var st in catalog.Stations)
             {
-                stations.Add(new JsonObject { { "name", st.Name }, { "system", st.SystemName }, { "jumps", st.JumpsFromStart } });
+                stations.Add(new JsonObject { { "name", st.Name }, { "system", st.SystemName }, { "jumps", st.JumpsFromStart }, { "stockKnown", st.Logged } });
                 foreach (var o in st.Offers)
                 {
                     string key = o.Snapshot.DisplayName + "|" + o.Snapshot.Category;
@@ -773,6 +1215,17 @@ namespace EchoEnhanced.ShoppingTours
                         { "rarity", o.Snapshot.Rarity.ToString() },
                         { "minPrice", (double)o.UnitCost }
                     };
+                }
+            }
+            // Items seen on earlier visits whose current stock is unknown: names only, so the model can spell them.
+            foreach (var st in catalog.Stations)
+            {
+                foreach (var seen in st.Sightings)
+                {
+                    if (items.Count >= MaxCatalogItemsInPrompt) break;
+                    string key = seen.DisplayName + "|" + seen.Category;
+                    if (items.ContainsKey(key)) continue;
+                    items[key] = new JsonObject { { "name", seen.DisplayName }, { "category", seen.Category.ToString() }, { "seenBefore", true } };
                 }
             }
             var itemArr = new JsonArray();
@@ -805,7 +1258,9 @@ namespace EchoEnhanced.ShoppingTours
                 { "expiresInSeconds", DraftTtlMinutes * 60 },
                 { "lines", lines },
                 { "plan", ShoppingTourPlanner.ToJson(d.Plan) },
-                { "message", $"Preview: {d.Plan.Stops.Count} stop(s), {d.Plan.TotalJumps} jump(s), {d.Plan.TotalUnits} item(s), {ShoppingTourSpecParser.Fmt(d.Plan.TotalCost)} of a {ShoppingTourSpecParser.Fmt(d.Spec.CreditCap)} cap. Confirm to start." }
+                { "message", d.Plan.ScoutStopCount > 0
+                    ? $"Preview: {d.Plan.Stops.Count} stop(s) ({ScoutText(d.Plan)}), {d.Plan.TotalJumps} jump(s), {d.Plan.TotalUnits} item(s) planned for {ShoppingTourSpecParser.Fmt(d.Plan.TotalCost)}; scouting buys stay under the {ShoppingTourSpecParser.Fmt(d.Spec.CreditCap)} cap. Confirm to start."
+                    : $"Preview: {d.Plan.Stops.Count} stop(s), {d.Plan.TotalJumps} jump(s), {d.Plan.TotalUnits} item(s), {ShoppingTourSpecParser.Fmt(d.Plan.TotalCost)} of a {ShoppingTourSpecParser.Fmt(d.Spec.CreditCap)} cap. Confirm to start." }
             };
         }
 

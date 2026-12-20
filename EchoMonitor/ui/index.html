@@ -5990,9 +5990,15 @@
       const buys = (s.purchases || []).map((p) =>
         "<li>" + esc(p.quantity) + "× " + esc(p.displayName) + (p.rarity && p.rarity !== "Standard" ? " <span class=\"muted\">[" + esc(p.rarity) + "]</span>" : "") +
         " — " + fmtNum(p.unitCost) + " cr each = <strong>" + fmtNum(p.total) + " cr</strong></li>").join("");
+      const scout = s.scout && s.enRoute
+        ? "<li class=\"muted\">On the way: stock unknown. ECHO docks and buys only at or below the planned price, then skips planned stops it no longer needs" + (s.seenBefore ? " (a match was seen here before)" : "") + ".</li>"
+        : s.scout
+        ? "<li class=\"muted\">Scouting: stock unknown. ECHO docks, logs the shop and buys matching items under the cap" + (s.seenBefore ? " (a match was seen here before)" : "") + ".</li>"
+        : "";
       return "<div style=\"margin:6px 0\"><strong>" + (i + 1) + ". " + esc(s.stationName) + "</strong> <span class=\"muted\">(" + esc(s.systemName) + ", " + esc(leg) + ")</span>" +
+        (s.scout ? " <span class=\"pill pill-state\">" + (s.enRoute ? "on the way" : "scout") + "</span>" : "") +
         (s.stockMayRefresh ? " <span class=\"pill pill-state\">may restock</span>" : "") +
-        "<ul style=\"margin:2px 0 0 18px;padding:0\">" + buys + "</ul></div>";
+        "<ul style=\"margin:2px 0 0 18px;padding:0\">" + buys + scout + "</ul></div>";
     }).join("");
   }
   function showTourDraft(d) {
@@ -6001,7 +6007,7 @@
     if (!d) { panel.classList.add("hidden"); return; }
     const plan = d.plan || {};
     $("tour-draft-summary").textContent = d.summary || "Shopping tour";
-    $("tour-draft-totals").textContent = (plan.stops || []).length + " stop(s) · " + (plan.totalJumps || 0) + " jump(s) · " + (plan.totalUnits || 0) + " item(s) · " +
+    $("tour-draft-totals").textContent = (plan.stops || []).length + " stop(s)" + (plan.scoutStops ? " (" + [plan.scoutStops - (plan.enRouteStops || 0) ? (plan.scoutStops - (plan.enRouteStops || 0)) + " scouting" : "", plan.enRouteStops ? plan.enRouteStops + " on the way" : ""].filter(Boolean).join(", ") + ")" : "") + " · " + (plan.totalJumps || 0) + " jump(s) · " + (plan.totalUnits || 0) + " item(s) planned · " +
       fmtNum(plan.totalCost) + " / " + fmtNum(plan.creditCap) + " cr cap · you have " + fmtNum(d.credits) + " cr";
     $("tour-draft-route").innerHTML = tourRouteHtml(plan);
     const warns = (plan.warnings || []);

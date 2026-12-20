@@ -141,7 +141,9 @@ namespace EchoEnhanced.AutoFavorite
             var snap = new ModuleSnapshot
             {
                 DisplayName = TranslateIfNeeded(!string.IsNullOrEmpty(item.displayName) ? item.displayName : item.identifier),
-                Identifier = item.identifier ?? string.Empty,
+                // Generated items (equipment, fuel cells, ...) have no catalog id; fall back to their builder's name
+                // ("MissileLauncher", "WarpFuel") so rules and tours can still match them by id.
+                Identifier = item.identifier ?? item.equipmentBuilder?.identifier ?? item.itemBuilder?.identifier ?? string.Empty,
                 Category = item.itemCategory,
                 Rarity = item.rarity,
                 ItemLevel = item.itemLevel,

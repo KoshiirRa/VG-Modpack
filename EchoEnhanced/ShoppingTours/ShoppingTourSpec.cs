@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using EchoEnhanced.AutoBuy;
 using LightJson;
 using Source.Item;
@@ -25,6 +26,11 @@ namespace EchoEnhanced.ShoppingTours
     {
         public string Summary { get; set; } = string.Empty;
         public long CreditCap { get; set; }
+        /// <summary>
+        /// True when neither the request nor the instruction named a budget. The engine then plans against spendable
+        /// credits and sets <see cref="CreditCap"/> to the planned cost plus the scouting margin.
+        /// </summary>
+        public bool CapIsImplicit { get; set; }
         public int MaxJumps { get; set; }
         public List<string> Stations { get; set; } = new List<string>();
         public List<ShoppingTourLine> Lines { get; set; } = new List<ShoppingTourLine>();
@@ -34,10 +40,8 @@ namespace EchoEnhanced.ShoppingTours
     /// <summary>Server-side limits the untrusted LLM output is checked against.</summary>
     public sealed class ShoppingTourLimits
     {
-        /// <summary>Hard ceiling from BepInEx config. No tour can ever spend more than this.</summary>
-        public long MaxCreditCap { get; set; } = 10_000_000L;
-        /// <summary>Cap used when neither the request nor the instruction names one.</summary>
-        public long DefaultCreditCap { get; set; } = 1_000_000L;
+        /// <summary>Optional hard ceiling from BepInEx config (0 = none). No tour can spend more than this.</summary>
+        public long MaxCreditCap { get; set; }
         /// <summary>Hard ceiling on how far the tour may travel.</summary>
         public int MaxJumps { get; set; } = 5;
         /// <summary>Cap typed into the Web UI / Discord command, if any. Takes precedence over the instruction.</summary>
@@ -69,7 +73,7 @@ namespace EchoEnhanced.ShoppingTours
         };
 
         /// <summary>Validates the parsed LLM object. Returns null and fills <paramref name="errors"/> on any violation.</summary>
-        public static ShoppingTourSpec Parse(JsonObject root, ShoppingTourLimits limits, List<string> errors)
+        public static ShoppingTourSpec Parse(JsonObject root, ShoppingTourLimits limits, List<string> errors, string instruction = null)
         {
             if (errors == null) throw new ArgumentNullException(nameof(errors));
             if (limits == null) throw new ArgumentNullException(nameof(limits));
@@ -82,7 +86,8 @@ namespace EchoEnhanced.ShoppingTours
             var spec = new ShoppingTourSpec();
             RejectUnknownKeys(root, RootKeys, "tour", errors);
 
-            spec.Summary = ReadText(root, "summary", "summary", required: true, errors) ?? string.Empty;
+            // Optional: small models often drop it, and it is display-only. Derived from the lines when missing.
+            spec.Summary = ReadText(root, "summary", "summary", required: false, errors) ?? string.Empty;
 
             long? llmCap = ReadPositiveLong(root, "creditCap", "creditCap", errors);
             int? llmJumps = ReadInt(root, "maxJumps", "maxJumps", 0, 100, errors);
@@ -121,29 +126,39 @@ namespace EchoEnhanced.ShoppingTours
                 var arr = items.AsJsonArray;
                 for (int i = 0; i < arr.Count; i++)
                 {
-                    var line = ParseLine(arr[i], i, errors);
+                    var line = ParseLine(arr[i], i, errors, instruction);
                     if (line != null) spec.Lines.Add(line);
                 }
             }
 
+            if (errors.Count == 0 && string.IsNullOrWhiteSpace(spec.Summary))
+            {
+                var parts = new List<string>();
+                foreach (var l in spec.Lines) parts.Add($"{l.Quantity} {l.Label}");
+                spec.Summary = "Buy " + string.Join(", ", parts);
+            }
             return errors.Count == 0 ? spec : null;
+        }
+
+        internal static string ValidateRequestedCreditCap(long cap, long ceiling)
+        {
+            if (cap <= 0L) return "The credit cap must be greater than zero.";
+            if (ceiling > 0L && cap > ceiling)
+                return $"The credit cap {Fmt(cap)} is above the configured maximum of {Fmt(ceiling)} (ShoppingTours.CreditCeiling).";
+            return null;
         }
 
         private static void ResolveCreditCap(ShoppingTourSpec spec, long? llmCap, ShoppingTourLimits limits, List<string> errors)
         {
-            long ceiling = Math.Max(0L, limits.MaxCreditCap);
+            long ceiling = limits.MaxCreditCap > 0L ? limits.MaxCreditCap : long.MaxValue;
             long? requested = limits.RequestedCreditCap;
 
             if (requested.HasValue)
             {
-                if (requested.Value <= 0L)
+                string error = ValidateRequestedCreditCap(requested.Value, ceiling);
+                if (error != null)
                 {
-                    errors.Add("The credit cap must be greater than zero.");
-                    return;
-                }
-                if (requested.Value > ceiling)
-                {
-                    errors.Add($"The credit cap {Fmt(requested.Value)} is above the configured maximum of {Fmt(ceiling)} (ShoppingTours.MaxCreditCap).");
+                    errors.Add(error);
                     return;
                 }
                 if (llmCap.HasValue && llmCap.Value > requested.Value)
@@ -159,21 +174,16 @@ namespace EchoEnhanced.ShoppingTours
             {
                 if (llmCap.Value > ceiling)
                 {
-                    errors.Add($"The instruction's credit cap {Fmt(llmCap.Value)} is above the configured maximum of {Fmt(ceiling)} (ShoppingTours.MaxCreditCap).");
+                    errors.Add($"The instruction's credit cap {Fmt(llmCap.Value)} is above the configured maximum of {Fmt(ceiling)} (ShoppingTours.CreditCeiling).");
                     return;
                 }
                 spec.CreditCap = llmCap.Value;
                 return;
             }
 
-            long fallback = Math.Min(Math.Max(0L, limits.DefaultCreditCap), ceiling);
-            if (fallback <= 0L)
-            {
-                errors.Add("No credit cap was given and ShoppingTours.DefaultCreditCap is 0. Name a cap in the instruction or the cap field.");
-                return;
-            }
-            spec.CreditCap = fallback;
-            spec.Warnings.Add($"No credit cap given; using the default cap of {Fmt(fallback)}.");
+            // No budget named: the engine plans against spendable credits, then caps at the planned cost + scouting margin.
+            spec.CapIsImplicit = true;
+            spec.CreditCap = ceiling == long.MaxValue ? 0L : ceiling;
         }
 
         private static void ResolveMaxJumps(ShoppingTourSpec spec, int? llmJumps, ShoppingTourLimits limits)
@@ -193,7 +203,7 @@ namespace EchoEnhanced.ShoppingTours
             spec.MaxJumps = chosen;
         }
 
-        private static ShoppingTourLine ParseLine(JsonValue value, int index, List<string> errors)
+        private static ShoppingTourLine ParseLine(JsonValue value, int index, List<string> errors, string instruction)
         {
             string where = $"items[{index}]";
             if (!value.IsJsonObject)
@@ -230,6 +240,36 @@ namespace EchoEnhanced.ShoppingTours
             if (nameContains.Count == 0 && categories.Count == 0)
             {
                 errors.Add($"{where} must name the item (nameContains) or a category (categories).");
+            }
+
+            if (instruction != null)
+            {
+                // The catalog proves an item exists, but only the player's instruction authorizes choosing it.
+                if (nameContains.Count > 0)
+                {
+                    for (int t = 0; t < nameContains.Count; t++)
+                    {
+                        string term = nameContains[t];
+                        if (MatchesRequestedTerm(instruction, term, allowShopMark: true)) continue;
+                        // The model padded the player's words ("Warp Fuel" -> "Warp Fuel Cell"): keep only the words the
+                        // player wrote. Two words minimum, so a padded name never collapses into a broad single word.
+                        string narrowed = RequestedSubPhrase(instruction, term);
+                        if (narrowed != null)
+                        {
+                            nameContains[t] = narrowed;
+                            continue;
+                        }
+                        errors.Add($"{where} selected '{term}', which you did not request. Use the item's shop name and try again.");
+                    }
+                }
+                else
+                {
+                    foreach (string term in categories)
+                    {
+                        if (!MatchesRequestedTerm(instruction, term, allowShopMark: false))
+                            errors.Add($"{where} selected '{term}', which you did not request. Use the item's shop name and try again.");
+                    }
+                }
             }
 
             if (nameContains.Count > 0) { rule["nameContains"] = ToArray(nameContains); line.NameContains = nameContains; }
@@ -281,8 +321,46 @@ namespace EchoEnhanced.ShoppingTours
                 matcherJson["categories"] = ToArray(new List<string>(Enum.GetNames(typeof(ItemCategory))));
             }
             line.Rule = AutoBuyRule.ParseSingleRule(matcherJson, index);
+            // Plain-English names: "warp fuel" must also find the item id "WarpFuel".
+            line.Rule.BaseRule.LooseNameMatch = true;
+            // A named line ("warp fuel", "mining claim") may be any category; category-only lines keep their filter.
+            line.Rule.BaseRule.AnyCategoryWhenUnset = line.NameContains.Count > 0;
             line.Rule.Enabled = true;
             return line;
+        }
+
+        /// <summary>Longest run of 2+ consecutive words of <paramref name="term"/> that the instruction contains, or null.</summary>
+        internal static string RequestedSubPhrase(string instruction, string term)
+        {
+            // Marks are exact (Mk.XIX is not Mk.XX); a marked name is never narrowed to its family.
+            if (Regex.IsMatch(term, @"(?<![\p{L}\p{N}])Mk\.?\s*(?:[IVXLCDM]+|[0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return null;
+            var words = term.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int len = words.Length - 1; len >= 2; len--)
+            {
+                for (int start = 0; start + len <= words.Length; start++)
+                {
+                    string phrase = string.Join(" ", words, start, len);
+                    if (MatchesRequestedTerm(instruction, phrase, allowShopMark: false)) return phrase;
+                }
+            }
+            return null;
+        }
+
+        private static bool MatchesRequestedTerm(string instruction, string term, bool allowShopMark)
+        {
+            const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            const string markSuffix = @"\s+Mk\.?\s*(?:[IVXLCDM]+|[0-9]+)";
+            const string wordStart = @"(?<![\p{L}\p{N}])";
+            const string wordEnd = @"(?:s|es)?(?![\p{L}\p{N}])";
+
+            if (Regex.IsMatch(instruction, wordStart + Regex.Escape(term) + wordEnd, options))
+                return true;
+            if (!allowShopMark) return false;
+
+            string family = Regex.Replace(term, markSuffix + "$", string.Empty, options);
+            // A family request can match a stocked mark. An explicitly requested mark must match as written.
+            return family.Length > 0 && family != term
+                && Regex.IsMatch(instruction, wordStart + Regex.Escape(family) + wordEnd + "(?!" + markSuffix + ")", options);
         }
 
         // ------------------------------------------------------------------ strict readers

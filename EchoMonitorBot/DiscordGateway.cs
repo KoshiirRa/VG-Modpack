@@ -378,7 +378,7 @@ public sealed class DiscordGateway : IDisposable
     {
         ["name"] = "shop",
         ["type"] = 1,
-        ["description"] = "Plan an ECHO shopping tour from plain English. Shows a route preview; nothing runs until you confirm.",
+        ["description"] = "Preview an ECHO shopping tour from plain English. Confirm before it starts.",
         ["options"] = new JsonArray
         {
             new JsonObject
