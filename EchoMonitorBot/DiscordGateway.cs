@@ -13,7 +13,8 @@ public sealed record DiscordInteraction(
     string? CommandName,
     string? CustomId,
     string? UserId,
-    IReadOnlyDictionary<string, string> Options);
+    IReadOnlyDictionary<string, string> Options,
+    string? FocusedOption = null);
 
 public sealed class DiscordGateway : IDisposable
 {
@@ -207,6 +208,7 @@ public sealed class DiscordGateway : IDisposable
             string? cmdName = null;
             string? customId = null;
             var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string? focused = null;
             if (data.TryGetProperty("data", out var idata) && idata.ValueKind == JsonValueKind.Object)
             {
                 if (idata.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String)
@@ -224,6 +226,8 @@ public sealed class DiscordGateway : IDisposable
                             string val = ov.ValueKind == JsonValueKind.String ? (ov.GetString() ?? string.Empty) : ov.ToString();
                             if (!string.IsNullOrEmpty(key))
                                 options[key] = val;
+                            if (opt.TryGetProperty("focused", out var fEl) && fEl.ValueKind == JsonValueKind.True)
+                                focused = key;
                         }
                     }
                 }
@@ -235,7 +239,7 @@ public sealed class DiscordGateway : IDisposable
             else if (data.TryGetProperty("user", out var du) && du.TryGetProperty("id", out var duid))
                 userId = duid.GetString();
 
-            var interaction = new DiscordInteraction(id, token, type, cmdName, customId, userId, options);
+            var interaction = new DiscordInteraction(id, token, type, cmdName, customId, userId, options, focused);
             if (OnInteraction != null)
             {
                 _ = Task.Run(async () =>
@@ -418,9 +422,18 @@ public sealed class DiscordGateway : IDisposable
             new JsonObject
             {
                 ["name"] = "recipe",
-                ["description"] = "Recipe name or id, as shown in the Forge",
+                ["description"] = "Recipe to plan (start typing to search the Forge recipes)",
                 ["type"] = 3,
-                ["required"] = true
+                ["required"] = true,
+                ["autocomplete"] = true
+            },
+            new JsonObject
+            {
+                ["name"] = "forge",
+                ["description"] = "Your Forge outpost (pick from the list)",
+                ["type"] = 3,
+                ["required"] = true,
+                ["autocomplete"] = true
             },
             new JsonObject
             {
@@ -445,13 +458,6 @@ public sealed class DiscordGateway : IDisposable
                 ["required"] = false,
                 ["min_value"] = 1,
                 ["max_value"] = 10000
-            },
-            new JsonObject
-            {
-                ["name"] = "forge",
-                ["description"] = "Forge outpost name (default: the docked Forge, else your only Forge)",
-                ["type"] = 3,
-                ["required"] = false
             }
         }
     };
@@ -568,6 +574,28 @@ public sealed class DiscordGateway : IDisposable
         using var resp = await _http.PostAsync($"{ApiBase}/interactions/{interaction.Id}/{interaction.Token}/callback", content, ct);
         if (!resp.IsSuccessStatusCode)
             Console.WriteLine($"[Discord] Reply interaction failed ({(int)resp.StatusCode}): {await resp.Content.ReadAsStringAsync(ct)}");
+    }
+
+    /// <summary>Answers an APPLICATION_COMMAND_AUTOCOMPLETE interaction (at most 25 choices; Discord allows 3 seconds).</summary>
+    public async Task RespondAutocompleteAsync(DiscordInteraction interaction, IEnumerable<(string Name, string Value)> choices, CancellationToken ct = default)
+    {
+        var arr = new JsonArray();
+        foreach (var (name, value) in choices.Take(25))
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 100) continue;
+            string label = string.IsNullOrEmpty(name) ? value : name;
+            if (label.Length > 100) label = label[..99] + "…";
+            arr.Add(new JsonObject { ["name"] = label, ["value"] = value });
+        }
+        var payload = new JsonObject
+        {
+            ["type"] = 8, // APPLICATION_COMMAND_AUTOCOMPLETE_RESULT
+            ["data"] = new JsonObject { ["choices"] = arr }
+        };
+        using var content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
+        using var resp = await _http.PostAsync($"{ApiBase}/interactions/{interaction.Id}/{interaction.Token}/callback", content, ct);
+        if (!resp.IsSuccessStatusCode)
+            Console.WriteLine($"[Discord] Autocomplete reply failed ({(int)resp.StatusCode}): {await resp.Content.ReadAsStringAsync(ct)}");
     }
 
     public async Task DeferInteractionAsync(DiscordInteraction interaction, bool ephemeral = true, CancellationToken ct = default)

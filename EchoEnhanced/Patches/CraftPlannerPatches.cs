@@ -10,8 +10,8 @@ namespace EchoEnhanced.Patches
 {
     /// <summary>
     /// Adds a "Plan craft" button to the vanilla Forge window (docked tab and remote Forge popup) at your own Forge
-    /// outposts. The button sits outside the craftable / not-craftable panels, so it works when the quantity slider is
-    /// zero. Clicking it only opens the read-only planner overlay. If the patch can't attach, the overlay hotkey remains.
+    /// outposts, just left of the result icon. The button sits outside the craftable / not-craftable panels, so it works
+    /// when the quantity slider is zero. Clicking it only opens the read-only planner overlay. If the patch can't attach, the overlay hotkey remains.
     /// </summary>
     public static class CraftPlannerPatches
     {
@@ -19,6 +19,8 @@ namespace EchoEnhanced.Patches
 
         internal static EchoEnhancedConfig Config;
         internal static CraftPlannerOverlay Overlay;
+
+        private static readonly AccessTools.FieldRef<ForgeTabContents, Image> RecipeIconRef = TryFieldRef("recipeIcon");
 
         private static bool _warned;
 
@@ -59,6 +61,7 @@ namespace EchoEnhanced.Patches
                 if (existing != null)
                 {
                     existing.gameObject.SetActive(true);
+                    PlaceButton(__instance, (RectTransform)existing);
                     return;
                 }
 
@@ -69,10 +72,10 @@ namespace EchoEnhanced.Patches
                 rt.anchorMin = new Vector2(1f, 1f);
                 rt.anchorMax = new Vector2(1f, 1f);
                 rt.pivot = new Vector2(1f, 1f);
-                rt.anchoredPosition = new Vector2(-12f, -12f);
                 var layout = button.GetComponent<LayoutElement>() ?? button.gameObject.AddComponent<LayoutElement>();
                 layout.ignoreLayout = true;
                 button.transform.SetAsLastSibling();
+                PlaceButton(tab, rt);
             }
             catch (Exception ex)
             {
@@ -81,6 +84,56 @@ namespace EchoEnhanced.Patches
                     _warned = true;
                     Plugin.Log?.LogWarning($"[CraftPlanner] Could not add the Plan craft button: {ex.Message}. Use the overlay hotkey instead.");
                 }
+            }
+        }
+
+        /// <summary>
+        /// Puts the button just left of the recipe's result icon, level with its top edge, so it never covers the icon
+        /// (or its tooltip). Falls back to a fixed offset from the top-right corner if the icon can't be found.
+        /// </summary>
+        private static void PlaceButton(ForgeTabContents tab, RectTransform button)
+        {
+            const float Gap = 8f;
+            var fallback = new Vector2(-84f, -12f);
+            try
+            {
+                var tabRt = (RectTransform)tab.transform;
+                var icon = RecipeIconRef != null ? RecipeIconRef(tab) : null;
+                if (icon == null)
+                {
+                    button.anchoredPosition = fallback;
+                    return;
+                }
+                var corners = new Vector3[4];
+                icon.rectTransform.GetWorldCorners(corners); // 0 bottom-left, 1 top-left, 2 top-right, 3 bottom-right
+                Vector3 topLeft = tabRt.InverseTransformPoint(corners[1]);
+                Vector3 topRight = tabRt.InverseTransformPoint(corners[2]);
+                Rect r = tabRt.rect;
+                if (topRight.x - topLeft.x < 1f || topLeft.x <= r.xMin || topLeft.y > r.yMax + 1f)
+                {
+                    button.anchoredPosition = fallback;
+                    return;
+                }
+                // Anchor and pivot are top-right, so the position is measured from the tab's top-right corner.
+                button.anchoredPosition = new Vector2(topLeft.x - r.xMax - Gap, Mathf.Min(0f, topLeft.y - r.yMax));
+            }
+            catch (Exception)
+            {
+                button.anchoredPosition = fallback;
+            }
+        }
+
+        private static AccessTools.FieldRef<ForgeTabContents, Image> TryFieldRef(string name)
+        {
+            try
+            {
+                return AccessTools.Field(typeof(ForgeTabContents), name) != null
+                    ? AccessTools.FieldRefAccess<ForgeTabContents, Image>(name)
+                    : null;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

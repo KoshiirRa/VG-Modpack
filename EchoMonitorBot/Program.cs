@@ -820,7 +820,109 @@ public static class Program
         {
             await HandleButtonAsync(interaction);
         }
+        else if (interaction.Type == 4) // APPLICATION_COMMAND_AUTOCOMPLETE
+        {
+            await HandleAutocompleteAsync(interaction);
+        }
     }
+
+    // --- /craftplan autocomplete (forges and recipes from the craft planner catalogue) ---
+
+    private static readonly SemaphoreSlim _craftCatalogLock = new(1, 1);
+    private static JsonElement? _craftCatalog;
+    private static DateTime _craftCatalogUtc = DateTime.MinValue;
+
+    private static async Task<JsonElement?> GetCraftCatalogAsync()
+    {
+        if (_craftCatalog.HasValue && DateTime.UtcNow - _craftCatalogUtc < TimeSpan.FromSeconds(60))
+            return _craftCatalog;
+        if (!await _craftCatalogLock.WaitAsync(TimeSpan.FromSeconds(2)))
+            return _craftCatalog;
+        try
+        {
+            if (_craftCatalog.HasValue && DateTime.UtcNow - _craftCatalogUtc < TimeSpan.FromSeconds(60))
+                return _craftCatalog;
+            using var doc = await _api.GetJsonAsync("/api/enhanced/craftplanner/catalog", TimeSpan.FromSeconds(2.2));
+            if (doc != null && GetBool(doc.RootElement, "ok"))
+            {
+                _craftCatalog = doc.RootElement.Clone();
+                _craftCatalogUtc = DateTime.UtcNow;
+            }
+            return _craftCatalog; // stale (or null) if EchoMonitor did not answer in time
+        }
+        finally
+        {
+            _craftCatalogLock.Release();
+        }
+    }
+
+    private static async Task HandleAutocompleteAsync(DiscordInteraction interaction)
+    {
+        var choices = new List<(string Name, string Value)>();
+        try
+        {
+            if (interaction.CommandName == "craftplan" && !string.IsNullOrEmpty(interaction.FocusedOption))
+            {
+                interaction.Options.TryGetValue(interaction.FocusedOption, out var typedRaw);
+                string typed = (typedRaw ?? string.Empty).Trim();
+                var catalog = await GetCraftCatalogAsync();
+                if (catalog.HasValue)
+                {
+                    if (string.Equals(interaction.FocusedOption, "forge", StringComparison.OrdinalIgnoreCase))
+                        choices.AddRange(CraftForgeChoices(catalog.Value, typed));
+                    else if (string.Equals(interaction.FocusedOption, "recipe", StringComparison.OrdinalIgnoreCase))
+                        choices.AddRange(CraftRecipeChoices(catalog.Value, typed));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Discord] Autocomplete failed: {ex.Message}");
+        }
+        await _discord.RespondAutocompleteAsync(interaction, choices);
+    }
+
+    private static IEnumerable<(string Name, string Value)> CraftForgeChoices(JsonElement catalog, string typed)
+    {
+        if (!catalog.TryGetProperty("forges", out var forges) || forges.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var f in forges.EnumerateArray())
+        {
+            string name = GetStr(f, "name"), system = GetStr(f, "systemName"), sector = GetStr(f, "sectorName"), guid = GetStr(f, "guid");
+            if (typed.Length > 0 && !(Has(name, typed) || Has(system, typed) || Has(sector, typed))) continue;
+            string tags = (GetBool(f, "docked") ? " · docked" : "") + (GetBool(f, "operational") ? "" : " · not operational");
+            yield return ($"{name} ({system}, T{GetInt(f, "tier")}){tags}", guid);
+        }
+    }
+
+    private static IEnumerable<(string Name, string Value)> CraftRecipeChoices(JsonElement catalog, string typed)
+    {
+        if (!catalog.TryGetProperty("recipes", out var recipes) || recipes.ValueKind != JsonValueKind.Array) return [];
+        var hits = new List<(int Rank, string Name, string Value)>();
+        foreach (var g in recipes.EnumerateArray())
+        {
+            string name = GetStr(g, "name"), parentId = GetStr(g, "parentId"), category = GetStr(g, "category");
+            int rank = typed.Length == 0 ? 1
+                : name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0
+                : Has(name, typed) || Has(parentId, typed) || Has(category, typed) ? 1 : -1;
+            if (rank < 0) continue;
+            var unlocked = new List<string>();
+            if (g.TryGetProperty("variants", out var vars) && vars.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var v in vars.EnumerateArray())
+                {
+                    if (!GetBool(v, "unlocked")) continue;
+                    string r = GetStr(v, "rarity");
+                    unlocked.Add(r switch { "Standard" => "Std", "Enhanced" => "Enh", "HighGrade" => "HG", "Exotic" => "Exo", "Legendary" => "Leg", _ => r });
+                }
+            }
+            string have = unlocked.Count > 0 ? "unlocked: " + string.Join("/", unlocked) : "locked";
+            hits.Add((rank, $"{name} · {category} ({have})", parentId));
+        }
+        return hits.OrderBy(h => h.Rank).ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase).Select(h => (h.Name, h.Value));
+    }
+
+    private static bool Has(string hay, string needle)
+        => !string.IsNullOrEmpty(hay) && hay.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
     private static async Task HandleSlashCommandAsync(DiscordInteraction interaction)
     {

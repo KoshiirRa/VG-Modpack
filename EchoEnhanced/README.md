@@ -150,10 +150,10 @@ Limits: only credit-priced items in each station's main shop are bought (never V
 Pick a Forge outpost, an exact recipe variant (rarity and level) and a quantity, and the planner works backwards through the recipe tree. It lists what you already have, what must be crafted or refined first and where, what the Global Depots would have to ship, and what is missing. **It never changes the game**: nothing is crafted, refined, shipped or bought, no Global Depots route is created and no credits are spent.
 
 **Where to open it**
-- **Forge window**: a **Plan craft** button in the vanilla Forge popup (top right; shown only at your own Forge outposts and also when the quantity slider is at zero) opens the in-game overlay for the selected recipe. If the button is missing (for example after a game update), use the hotkey.
+- **Forge window**: a **Plan craft** button in the vanilla Forge popup (just left of the result icon; shown only at your own Forge outposts and also when the quantity slider is at zero) opens the in-game overlay for the selected recipe. If the button is missing (for example after a game update), use the hotkey.
 - **Hotkey**: `Alt+P` (`[CraftPlanner] OverlayHotkey`) toggles the same overlay, with Forge cycling, recipe search and quantity controls.
 - **EchoMonitor Web UI**: *Enhanced → Craft Planner* shows the full table (shortages, steps with site options, stock and demand, Global Depots quote, items that cannot be shipped, ambiguities, warnings and unknowns).
-- **Discord**: `/craftplan recipe:<name> [rarity] [quantity] [forge]` posts a summary only (shortages and totals). A recipe name with more than one variant needs `rarity`; the planner never picks a rarity for you.
+- **Discord**: `/craftplan recipe:<recipe> forge:<forge> [rarity] [quantity]` posts a summary only (shortages and totals). `recipe` and `forge` autocomplete from your Forge recipes and Forge outposts. A recipe with more than one variant needs `rarity`; the planner never picks a rarity for you.
 
 All three use the same planner and the same wording, so the same inputs give the same plan.
 

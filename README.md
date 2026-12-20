@@ -21,6 +21,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
   - Main-thread-safe recovery actions: **Warp to Safe Station** (adjacent system), **Abandon Active Mission** (protects story quests), **Warp to Defend** (Empire raids), **Reset ECHO**, and **Pause/Resume ECHO**.
 - **Reverse-Proxy Ready**:
   - Strictly relative `./api/...` paths, SSE `Cache-Control: no-cache` & `X-Accel-Buffering: no`, and independent `RequireAuth` toggle for clean hosting behind **Pangolin**, **Tailscale**, or Nginx/Caddy.
+  - `[Security] AllowedOrigins` lists the public URL(s) you open the dashboard from (e.g. `https://echo.example.com`) so its buttons and settings work through the proxy.
 
 ### `EchoEnhanced/` — BepInEx 5 Automation Companion (`netstandard2.1`)
 - **Fleet Drone Loadouts & Auto-Swapping**: Save and apply fleet-wide drone presets via in-game overlay (`Alt+D`), quick-apply hotkeys (`Alt+1`/`2`/`3`), and automatic mission-type drone swapping.
@@ -201,6 +202,7 @@ Proton shares the host network namespace, so a native Linux `EchoMonitorBot` con
 ### Linux / Proton Quirks & Troubleshooting
 - **Game exits immediately on launch (no `BepInEx/LogOutput.log` created):** Check `~/.local/share/Steam/logs/console-linux.txt`. A typo or missing closing quote in Steam Launch Options causes `/bin/sh` to fail before Proton even starts. Also verify `chmod +x winhttp.dll`.
 - **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` defaults to binding `127.0.0.1` only. Set `AllowRemote = true` in `BepInEx/config/EchoMonitor.cfg` and restart the game so it binds to `+:8778` (all interfaces).
+- **Buttons or settings fail with "Cross-origin request rejected" behind a reverse proxy:** EchoMonitor only accepts browser POSTs from its own address unless you list the proxy URL. Set `AllowedOrigins = https://echo.example.com` (your public URL, comma-separated if several) under `[Security]` in `BepInEx/config/EchoMonitor.cfg` and restart the game. The error message shows the exact origin to add.
 
 ## Extending VG-Modpack (Modder Guides)
 

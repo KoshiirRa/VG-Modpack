@@ -208,6 +208,12 @@ namespace EchoEnhanced.CraftPlanner.Game
                 return false;
             }
             string q = query.Trim();
+            var byGuidQuery = cat.Forges.FirstOrDefault(f => string.Equals(f.Guid, q, StringComparison.OrdinalIgnoreCase));
+            if (byGuidQuery != null)
+            {
+                forgeGuid = byGuidQuery.Guid;
+                return true;
+            }
             var exact = cat.Forges.Where(f => string.Equals(f.Name, q, StringComparison.OrdinalIgnoreCase) || string.Equals(f.SystemName, q, StringComparison.OrdinalIgnoreCase)).ToList();
             var matches = exact.Count > 0 ? exact : cat.Forges.Where(f => Contains(f.Name, q) || Contains(f.SystemName, q) || Contains(f.SectorName, q)).ToList();
             if (matches.Count == 1)
@@ -245,14 +251,24 @@ namespace EchoEnhanced.CraftPlanner.Game
             }
 
             string q = query.Trim();
-            var byId = all.Where(x => string.Equals(x.Variant.Id, q, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (byId.Count == 1)
+            // A parent recipe id names the whole group (the parent is also one of its own variants), so it still
+            // goes through the rarity check below instead of silently resolving to the parent's rarity.
+            var groups = cat.Recipes.Where(g => string.Equals(g.ParentId, q, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (groups.Count == 0)
             {
-                resolvedId = byId[0].Variant.Id;
-                return true;
+                var byId = all.Where(x => string.Equals(x.Variant.Id, q, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (byId.Count == 1)
+                {
+                    if (!string.IsNullOrWhiteSpace(rarity) && !string.Equals(byId[0].Variant.Rarity, rarity.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        error = $"Recipe '{byId[0].Variant.Id}' is the {byId[0].Variant.Rarity} variant, not {rarity.Trim()}.";
+                        return false;
+                    }
+                    resolvedId = byId[0].Variant.Id;
+                    return true;
+                }
+                groups = cat.Recipes.Where(g => string.Equals(g.Name, q, StringComparison.OrdinalIgnoreCase)).ToList();
             }
-
-            var groups = cat.Recipes.Where(g => string.Equals(g.Name, q, StringComparison.OrdinalIgnoreCase) || string.Equals(g.ParentId, q, StringComparison.OrdinalIgnoreCase)).ToList();
             if (groups.Count == 0) groups = cat.Recipes.Where(g => Contains(g.Name, q) || Contains(g.ParentId, q)).ToList();
             if (groups.Count == 0)
             {
