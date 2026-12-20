@@ -9,13 +9,13 @@ using Source.Util;
 namespace FleetSkills.Patches;
 
 /// <summary>
-/// Admiralty branch: Officer Academy, upkeep, and Imperial Spoils. Order-hop range lives in
+/// Admiralty branch: Officer Corps, upkeep, and Imperial Spoils. Order-hop range lives in
 /// <see cref="DoctrineHopsPatches"/>; battle strength in <see cref="DoctrineBattleStrengthPatches"/>.
 /// </summary>
 [HarmonyPatch]
 internal static class DoctrineAdmiraltyPatches
 {
-    // Officer Academy: captain slots add on top of vanilla (and on top of CustomOutposts' Officer Academy
+    // Officer Corps: captain slots add on top of vanilla (and on top of CustomOutposts' Officer Academy
     // outposts, which postfix the same method), and the promotion discount multiplies with any other
     // discount because each postfix scales the price it receives (decision 2).
     [HarmonyPatch(typeof(ShipCaptains), nameof(ShipCaptains.MaxCaptains))]

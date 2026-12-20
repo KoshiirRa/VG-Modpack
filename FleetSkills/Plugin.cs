@@ -1,4 +1,6 @@
+using System.IO;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using FleetSkills.Patches;
 using HarmonyLib;
@@ -16,7 +18,11 @@ public sealed class Plugin : BaseUnityPlugin
     private void Awake()
     {
         Log = Logger;
-        Settings = new FleetSkillsConfig(Config);
+        string configPath = Path.Combine(Paths.ConfigPath, "EmpireDoctrine.cfg");
+        if (!File.Exists(configPath) && File.Exists(Config.ConfigFilePath))
+            File.Copy(Config.ConfigFilePath, configPath);
+
+        Settings = new FleetSkillsConfig(new ConfigFile(configPath, true, Info.Metadata));
 
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
 

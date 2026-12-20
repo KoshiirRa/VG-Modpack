@@ -240,7 +240,7 @@ public sealed class DoctrineLogicTests
 
         // Rapid Deployment would be a 150% reduction at 3x; travel time clamps at 10% of vanilla.
         AssertClose(DoctrineEffects.MinDeliveryTimeFactor, v.DeliveryTimeFactor);
-        // Officer Academy would be a 120% discount at 3x; the price clamps at 1 credit.
+        // Officer Corps would be a 120% discount at 3x; the price clamps at 1 credit.
         Assert.Equal(1L, DoctrineEffects.ApplyCostFactor(2_500_000L, v.PromoteCostFactor));
         Assert.Equal(1L, DoctrineEffects.ApplyCostFactor(2L, 0f));
         Assert.True(DoctrineEffects.ApplyCostFactor(1_000_000L, v.UpkeepFactor) > 0);

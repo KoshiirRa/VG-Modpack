@@ -75,7 +75,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 ## Installation
 
 1. Install **BepInEx 5 (x64)** into your Vanguard Galaxy game folder.
-2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, `FleetSkills.dll`, `WingCommander.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
+2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, `EmpireDoctrine.dll`, `WingCommander.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
 3. For Mod Manager controls, copy `MainMenuMods.Preloader.dll` into `BepInEx/patchers/`. Launch Vanguard Galaxy and look for the side panel or **Mods** button on the main menu.
 4. If you installed EchoMonitor, the first launch generates `BepInEx/config/EchoMonitor.cfg`. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
