@@ -30,6 +30,11 @@ public sealed class FrontierQuote
     public Dictionary<string, int> Available = new(StringComparer.Ordinal);
     public double Seconds;
     public int Level;
+    /// <summary>The level of the chosen base before the offset (the host system's level or your effective commander level).</summary>
+    public int BaseLevel;
+    /// <summary>The highest level a system may get (<c>MaxSystemLevel</c>); <see cref="Capped"/> is true when it cut the result.</summary>
+    public int LevelCap;
+    public bool Capped;
     public FrontierSpecialty Specialty;
     public FrontierLevelBase LevelBase;
     public int LevelOffset;
@@ -195,8 +200,13 @@ public static class SubspaceFrontierService
         quote.Credits = cfg.GetCredits(owned);
         quote.Seconds = cfg.GetChartSeconds(owned);
         quote.LevelOffset = SubspaceFrontierRules.ClampOffset(offset, cfg.GetMaxLevelOffset());
-        quote.Level = SubspaceFrontierRules.ResolveLevel(levelBase, quote.LevelOffset, station.system?.level ?? 1, gp?.effectiveLevel ?? 1,
-            cfg.GetMaxLevelOffset(), cfg.GetMaxSystemLevel());
+        int hostLevel = station.system?.level ?? 1;
+        int commanderLevel = gp?.effectiveLevel ?? 1;
+        quote.BaseLevel = Math.Max(1, levelBase == FrontierLevelBase.Commander ? commanderLevel : hostLevel);
+        quote.LevelCap = cfg.GetMaxSystemLevel();
+        quote.Level = SubspaceFrontierRules.ResolveLevel(levelBase, quote.LevelOffset, hostLevel, commanderLevel,
+            cfg.GetMaxLevelOffset(), quote.LevelCap);
+        quote.Capped = quote.BaseLevel + quote.LevelOffset > quote.Level && quote.Level >= quote.LevelCap;
 
         string unknown = null;
         quote.Materials = AnomalyGeneratorRules.MaterialCounts(cfg.GetPartsValue(owned), cfg.GetParts(), id =>

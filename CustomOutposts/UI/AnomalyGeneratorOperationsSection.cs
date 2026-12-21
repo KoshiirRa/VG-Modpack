@@ -333,7 +333,10 @@ public sealed class AnomalyGeneratorOperationsSection : StationOperationsSection
 
         var quote = SubspaceFrontierService.GetQuote(station, _frontierSpecialty, _frontierBase, _frontierOffset);
         UiCards.AddLabel(_contentRoot,
-            $"System {quote.Index}: {SubspaceFrontierRules.Describe(_frontierSpecialty)}, level {quote.Level} ({SubspaceFrontierRules.DescribeLevel(_frontierBase, quote.LevelOffset)})   |   Charting takes {AnomalyGeneratorService.FormatSeconds(quote.Seconds)}",
+            $"System {quote.Index}: {SubspaceFrontierRules.Describe(_frontierSpecialty)}, level {quote.Level} ({SubspaceFrontierRules.DescribeLevel(_frontierBase, quote.LevelOffset)}: {quote.BaseLevel}" +
+            (quote.LevelOffset != 0 ? (quote.LevelOffset > 0 ? " +" : " ") + quote.LevelOffset : string.Empty) +
+            (quote.Capped ? $", capped at {quote.LevelCap} by MaxSystemLevel in the config" : string.Empty) +
+            $")   |   Charting takes {AnomalyGeneratorService.FormatSeconds(quote.Seconds)}",
             12f, ColorHelper.offWhite);
         string parts = quote.Materials.Count == 0
             ? "no parts"
