@@ -7,6 +7,7 @@ using Behaviour.UI.Shared;
 using Behaviour.UI.Spacestation.Location;
 using Behaviour.UI.Spacestation.Location.StationWindow;
 using CustomOutposts.Academy;
+using CustomOutposts.AnomalyGenerator;
 using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
@@ -124,6 +125,14 @@ internal static class CustomOutpostUiPatches
             recyclerGo.AddComponent<RecyclerOperationsSection>();
             recyclerGo.SetActive(false);
         }
+
+        if (anchor.GetComponentInChildren<AnomalyGeneratorOperationsSection>(includeInactive: true) == null)
+        {
+            var anomalyGo = new GameObject("AnomalyGeneratorOperations", typeof(RectTransform));
+            anomalyGo.transform.SetParent(anchor, worldPositionStays: false);
+            anomalyGo.AddComponent<AnomalyGeneratorOperationsSection>();
+            anomalyGo.SetActive(false);
+        }
     }
 
     [HarmonyPatch(typeof(StationRateText), nameof(StationRateText.Build))]
@@ -131,6 +140,16 @@ internal static class CustomOutpostUiPatches
     private static bool StationRateText_Build_Prefix(PlayerStation station, ref StationRate __result)
     {
         if (station == null) return true;
+
+        if (AnomalyGeneratorService.IsGenerator(station))
+        {
+            string riftValue = AnomalyGeneratorService.FindRift(station) != null ? "Rift Open" : "Rift Ready";
+            string riftHint = AnomalyGeneratorService.IsRaided(station)
+                ? "Raided"
+                : $"Level {AnomalyGeneratorService.GetSystemLevel(station)}";
+            __result = new StationRate("Anomaly Generator", riftValue, riftHint);
+            return false;
+        }
 
         if (CrewBarracksService.IsBarracks(station))
         {
@@ -210,6 +229,23 @@ internal static class CustomOutpostUiPatches
                 __result = rState.AnyAutoRuleEnabled
                     ? "Idle - auto-recycle rules are watching for new items."
                     : "Idle - queue gear, parts, salvage or ships in the Recycler section.";
+                return false;
+            }
+            return true;
+        }
+
+        if (AnomalyGeneratorService.IsGenerator(station))
+        {
+            if (alert.reason == StationAlertReason.Working)
+            {
+                __result = AnomalyGeneratorService.FindRift(station) != null
+                    ? "Holding an artificial Rift Site open."
+                    : "Holding an Expedition Wormhole open.";
+                return false;
+            }
+            if (alert.reason == StationAlertReason.Idle)
+            {
+                __result = "Idle - open a Rift Site from the generator's operations panel.";
                 return false;
             }
             return true;
