@@ -109,6 +109,8 @@ namespace EchoEnhanced
         public ConfigEntry<bool> CraftOrdersEnabled { get; }
         public ConfigEntry<int> CraftOrdersStallMinutes { get; }
         public ConfigEntry<bool> CraftOrdersDiscordAlert { get; }
+        public ConfigEntry<bool> CraftPlannerSplitJobs { get; }
+        public ConfigEntry<int> CraftPlannerSplitMinJobMinutes { get; }
 
         public EchoEnhancedConfig(ConfigFile config)
         {
@@ -540,6 +542,12 @@ namespace EchoEnhanced
                 "Pause an order when a step's inputs are still missing this many minutes after everything it waits for has finished (1-120, default 3).");
             CraftOrdersDiscordAlert = config.Bind("CraftPlanner", "DiscordAlert", true,
                 "Post a Discord alert through EchoMonitor when a craft order pauses, finishes or is stopped.");
+            CraftPlannerSplitJobs = config.Bind("CraftPlanner", "SplitJobs", true,
+                "Start a long craft step as several smaller jobs in the selected Forge's free slots, which all craft at the same time. " +
+                "Same fee; canisters are rounded up per job, so a split can use up to one extra canister per material per extra job. " +
+                "Free slots are shared with the plan's other steps that could run at the same time.");
+            CraftPlannerSplitMinJobMinutes = config.Bind("CraftPlanner", "SplitMinJobMinutes", 10,
+                "Shortest job a split may create, in minutes (1-240, default 10). A step is split only when each job would still run at least this long.");
         }
     }
 }

@@ -185,6 +185,11 @@ namespace EchoEnhanced.CraftPlanner
         public int MaxNodes { get; set; } = 200;
         /// <summary>Largest quantity one plan may request.</summary>
         public int MaxQuantity { get; set; } = 10000;
+        /// <summary>
+        /// Shortest Forge job a split may create, in seconds. A craft step that would take longer than twice this is
+        /// started as several jobs in the selected Forge's free slots. 0 = never split.
+        /// </summary>
+        public double SplitMinJobSeconds { get; set; }
     }
 
     public sealed class CraftPlanInput

@@ -531,7 +531,7 @@ namespace EchoEnhanced.CraftPlanner.Game
                 foreach (var t in order.Tasks)
                 {
                     string detail = t.State == CraftOrderTaskState.Started ? _orders.ProgressFor(order, t) : t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty;
-                    _orderRows.Add(Text($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Name}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap));
+                    _orderRows.Add(Text($"  [{CraftOrderText.TaskStateLabel(t.State)}] {t.Label}{(string.IsNullOrEmpty(detail) ? string.Empty : " — " + detail)}", _wrap));
                 }
             }
 
@@ -574,6 +574,8 @@ namespace EchoEnhanced.CraftPlanner.Game
             _planRows.Add(Text(CraftPlanText.Headline(plan), _bold));
             if (!plan.Ok) return;
             _planRows.Add(Text(CraftPlanText.TotalsLine(plan), _wrap));
+            string split = CraftPlanText.SplitLine(plan);
+            if (split.Length > 0) _planRows.Add(Text(split, _wrap));
             AddStartRows(plan);
             var name = CraftPlanText.NameLookup(plan);
 
