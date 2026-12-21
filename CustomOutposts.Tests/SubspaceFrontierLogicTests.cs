@@ -320,6 +320,20 @@ public class SubspaceFrontierLogicTests
     }
 
     [Fact]
+    public void State_round_trips_a_home_station_and_omits_it_when_unset()
+    {
+        var state = SampleState();
+        state.SavedHomeStationGuid = "outpost-7";
+        var back = SubspaceFrontierState.FromJson(JsonValue.Parse(state.ToJson(JsonValue.Null).ToString()));
+        Assert.Equal("outpost-7", back.SavedHomeStationGuid);
+
+        state.SavedHomeStationGuid = string.Empty;
+        var json = state.ToJson(JsonValue.Null);
+        Assert.False(json.ContainsKey("home"));
+        Assert.Equal(string.Empty, SubspaceFrontierState.FromJson(JsonValue.Parse(json.ToString())).SavedHomeStationGuid);
+    }
+
+    [Fact]
     public void State_FromJson_survives_garbage()
     {
         Assert.Null(SubspaceFrontierState.FromJson(JsonValue.Null));

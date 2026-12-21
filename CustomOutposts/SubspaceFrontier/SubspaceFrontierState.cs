@@ -183,6 +183,9 @@ public sealed class SubspaceFrontierState
     public string SavedLocationSystemGuid { get; set; } = string.Empty;
     public string SavedLocationPoiGuid { get; set; } = string.Empty;
 
+    /// <summary>The home station when it is an outpost in the Frontier (the vanilla save drops it so a save loads without this mod).</summary>
+    public string SavedHomeStationGuid { get; set; } = string.Empty;
+
     /// <summary>Only set while loading: the saved Frontier sector JSON, consumed by the rebuild.</summary>
     public JsonValue SectorJson { get; set; } = JsonValue.Null;
 
@@ -218,6 +221,7 @@ public sealed class SubspaceFrontierState
             obj["locSystem"] = SavedLocationSystemGuid;
             obj["locPoi"] = SavedLocationPoiGuid ?? string.Empty;
         }
+        if (!string.IsNullOrEmpty(SavedHomeStationGuid)) obj["home"] = SavedHomeStationGuid;
         return obj;
     }
 
@@ -239,6 +243,8 @@ public sealed class SubspaceFrontierState
             state.SavedLocationSystemGuid = obj["locSystem"].AsString ?? string.Empty;
             if (obj["locPoi"].IsString) state.SavedLocationPoiGuid = obj["locPoi"].AsString ?? string.Empty;
         }
+
+        if (obj["home"].IsString) state.SavedHomeStationGuid = obj["home"].AsString ?? string.Empty;
 
         if (obj["systems"].IsJsonArray)
         {

@@ -681,6 +681,7 @@ public static class SubspaceFrontierService
 
         state.SavedLocationSystemGuid = string.Empty;
         state.SavedLocationPoiGuid = string.Empty;
+        state.SavedHomeStationGuid = state.HasFrontier && InFrontier(player.homeStation) ? player.homeStation.guid : string.Empty;
         if (state.HasFrontier && IsFrontierSystem(player.currentSystem))
         {
             state.SavedLocationSystemGuid = player.currentSystem.guid;
@@ -810,6 +811,14 @@ public static class SubspaceFrontierService
         }
         state.SavedLocationSystemGuid = string.Empty;
         state.SavedLocationPoiGuid = string.Empty;
+
+        // The vanilla save has no home station when it was an outpost in the Frontier: put it back if it still exists.
+        if (!string.IsNullOrEmpty(state.SavedHomeStationGuid))
+        {
+            if (state.HasFrontier && !val["homeStation"].IsString && map.GetPointOfInterest(state.SavedHomeStationGuid) is SpaceStation)
+                val["homeStation"] = state.SavedHomeStationGuid;
+            state.SavedHomeStationGuid = string.Empty;
+        }
 
         Plugin.Log?.LogInfo($"[SubspaceFrontier] Restored the Frontier: {state.Systems.Count} system(s), {built}/{state.Links.Count} link(s){(state.Job != null ? ", a chart in progress" : string.Empty)}.");
     }

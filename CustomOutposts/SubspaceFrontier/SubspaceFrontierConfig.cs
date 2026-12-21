@@ -28,6 +28,7 @@ public sealed class SubspaceFrontierConfig
     public ConfigEntry<int> RequiredTier { get; }
     public ConfigEntry<int> OutpostSlots { get; }
     public ConfigEntry<bool> CountsTowardUpkeep { get; }
+    public ConfigEntry<bool> OutpostsCanBeHome { get; }
 
     public ConfigEntry<long> BaseCredits { get; }
     public ConfigEntry<double> CostStep { get; }
@@ -64,6 +65,9 @@ public sealed class SubspaceFrontierConfig
         CountsTowardUpkeep = config.Bind("SubspaceFrontier", "CountsTowardEmpireUpkeep", false,
             "When false (default), Frontier systems do not count as held systems for the empire's system capacity and hourly upkeep. " +
             "Turn it on to charge them like any other system you hold.");
+        OutpostsCanBeHome = config.Bind("SubspaceFrontier", "OutpostsCanBeHome", true,
+            "Lets you set an outpost in a Frontier system as your home station (the game never allows it for outposts, and Frontier systems have no other stations). " +
+            "Outposts everywhere else are unchanged.");
 
         BaseCredits = config.Bind("SubspaceFrontier.Cost", "BaseCredits", DefaultBaseCredits,
             "Credit cost of the first system. Each further system costs BaseCredits x CostStep ^ (systems already charted).");

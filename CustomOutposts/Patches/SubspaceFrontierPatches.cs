@@ -112,4 +112,14 @@ internal static class SubspaceFrontierPatches
         else __result = null;
         return false;
     }
+
+    // 7. Outposts in Frontier systems can be the home station (the game never allows it for outposts, and a Frontier
+    //    system has no other station to pick)
+    [HarmonyPatch(typeof(PlayerStation), nameof(PlayerStation.canBeHomeStation), MethodType.Getter)]
+    [HarmonyPostfix]
+    private static void PlayerStation_canBeHomeStation_Postfix(PlayerStation __instance, ref bool __result)
+    {
+        if (__result || Plugin.FrontierConfig == null || !Plugin.FrontierConfig.OutpostsCanBeHome.Value) return;
+        if (SubspaceFrontierService.IsFrontierSystem(__instance.system)) __result = true;
+    }
 }
