@@ -92,12 +92,15 @@ namespace EchoMonitor
             EchoPatches.OnWaveSpawned = wave => _killTracker.RecordWave(wave);
             BossPatches.Tracker = _bossKillTracker;
             FieldPatches.Tracker = _fieldReportTracker;
+            CratePatches.OnCrateObtained = (saveId, name, rarity, ilvl, count) =>
+                _sessionManager.RecordLockedCrateObtained(saveId, name, rarity, ilvl, count);
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             Patches.InventoryTriggerPatches.Apply(_harmony);
             EchoPatches.Apply(_harmony);
             BossPatches.Apply(_harmony);
             FieldPatches.Apply(_harmony);
+            CratePatches.Apply(_harmony);
 
             UnityEngine.Application.quitting += Shutdown;
             AppDomain.CurrentDomain.ProcessExit += OnProcessExit;

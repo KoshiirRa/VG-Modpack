@@ -107,6 +107,28 @@ namespace EchoMonitor
             sb.Append(']');
         }
 
+        public static string SerializeLockedCrates(Dictionary<string, int> tally)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\"lockedCrates\":");
+            AppendStringIntDict(sb, tally);
+            sb.Append('}');
+            return sb.ToString();
+        }
+
+        public static Dictionary<string, int> DeserializeLockedCrates(string json)
+        {
+            var res = new Dictionary<string, int>(StringComparer.Ordinal);
+            if (Parse(json) is Dictionary<string, object> root)
+            {
+                foreach (var kv in GetStringIntDict(root, "lockedCrates"))
+                {
+                    res[kv.Key] = kv.Value;
+                }
+            }
+            return res;
+        }
+
         public static string SerializePlayerSnapshot(PlayerSnapshot s)
         {
             var sb = new StringBuilder(2048);
