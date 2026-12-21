@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using CustomOutposts.JumpGates;
 using Source.Galaxy;
 using Source.Galaxy.POI;
 using Source.Galaxy.Trade;
@@ -69,9 +70,11 @@ public static class DepotNetworkGraph
                 _sectorAdjacency[fromSector.guid] = neighbors;
             }
 
-            foreach (var adj in system.GetAdjacentSystems())
+            foreach (var poi in system.pointsOfInterest)
             {
-                var toSector = adj?.sector;
+                // Player-built Jump Gate Outpost links do not extend depot reach.
+                if (poi is not JumpGate gate || gate is PlayerJumpGate) continue;
+                var toSector = gate.targetSystem?.sector;
                 if (toSector == null || string.IsNullOrEmpty(toSector.guid) || toSector.guid == fromSector.guid)
                     continue;
 

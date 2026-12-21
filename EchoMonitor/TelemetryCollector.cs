@@ -288,6 +288,7 @@ namespace EchoMonitor
                     bool isCustomBarracksOutpost = (int)st.stationType == 102;
                     bool isCustomRecyclerOutpost = (int)st.stationType == 103;
                     bool isCustomAnomalyOutpost = (int)st.stationType == 104;
+                    bool isCustomJumpGateOutpost = (int)st.stationType == 105;
                     if (isCustomDepotOutpost && st.useDepot)
                     {
                         depots.Add(st);
@@ -338,6 +339,10 @@ namespace EchoMonitor
                     {
                         TryAppendAnomalyGeneratorJobs(st, jobs);
                     }
+                    if (isCustomJumpGateOutpost)
+                    {
+                        TryAppendJumpGateJobs(st, jobs);
+                    }
                     bool hasStalled = PlayerStationStatus.HasStalledRepeatingJob(st)
                         || stationState == PlayerStationState.MissingMaterials
                         || stationState == PlayerStationState.StorageFull
@@ -376,6 +381,10 @@ namespace EchoMonitor
                         else if (isCustomAnomalyOutpost)
                         {
                             stationTypeName = "Anomaly Generator";
+                        }
+                        else if (isCustomJumpGateOutpost)
+                        {
+                            stationTypeName = "Jump Gate";
                         }
                     }
 
@@ -2069,6 +2078,95 @@ namespace EchoMonitor
                     Paused = !active,
                     TimeRemainingSec = ReadDictDouble(slot, "etaSeconds"),
                 });
+            }
+        }
+
+        private static bool _jumpGateLookedUp;
+        private static System.Reflection.MethodInfo _jumpGateTelemetryMethod;
+
+        // Optional integration with the CustomOutposts Jump Gate: one summary row (links used, range, lifetime
+        // totals), plus one row per link with the partner outpost and whether its gates are open.
+        private static void TryAppendJumpGateJobs(PlayerStation st, List<OutpostJobInfo> jobs)
+        {
+            if (st == null || jobs == null) return;
+            if (!_jumpGateLookedUp)
+            {
+                _jumpGateLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "CustomOutposts", StringComparison.OrdinalIgnoreCase)) continue;
+                        var bt = asm.GetType("CustomOutposts.JumpGates.JumpGateTelemetryBridge", throwOnError: false);
+                        _jumpGateTelemetryMethod = bt?.GetMethod("GetJumpGateTelemetry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (_jumpGateTelemetryMethod == null) return;
+            try
+            {
+                var dict = _jumpGateTelemetryMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                if (dict == null) return;
+
+                bool active = ReadDictBool(dict, "active");
+                int linkCount = ReadDictInt(dict, "linkCount");
+                int maxLinks = ReadDictInt(dict, "maxLinks");
+                int openLinks = ReadDictInt(dict, "openLinks");
+                int linksMade = ReadDictInt(dict, "totalLinksMade");
+                double creditsSpent = ReadDictDouble(dict, "totalCreditsSpent");
+                string rangeText = ReadDictString(dict, "rangeText", string.Empty);
+
+                string summary = $"{linkCount}/{maxLinks} link{(maxLinks == 1 ? "" : "s")}";
+                if (linkCount > 0 && openLinks < linkCount) summary += $" ({openLinks} open)";
+                if (!string.IsNullOrEmpty(rangeText)) summary += $" | Range: {rangeText}";
+                summary += $" | Made {linksMade} link{(linksMade == 1 ? "" : "s")}";
+                if (creditsSpent > 0) summary += $" for {creditsSpent:N0} cr";
+                if (!active) summary += " (Raided)";
+
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = "Jump Gate",
+                    Name = summary,
+                    ProgressPct = ReadDictDouble(dict, "slotsUsedPct"),
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Paused = !active,
+                });
+
+                if (dict.TryGetValue("links", out var l) && l is System.Collections.IEnumerable linkRows)
+                {
+                    foreach (var row in linkRows)
+                    {
+                        if (!(row is Dictionary<string, object> link)) continue;
+                        string status = ReadDictString(link, "status", string.Empty);
+                        string system = ReadDictString(link, "partnerSystem", string.Empty);
+                        string sector = ReadDictString(link, "partnerSector", string.Empty);
+                        int partnerTier = ReadDictInt(link, "partnerTier");
+                        string hops = ReadDictString(link, "hopsText", string.Empty);
+
+                        string name = string.IsNullOrEmpty(system) ? "Unknown outpost" : system;
+                        if (!string.IsNullOrEmpty(sector)) name += $" ({sector})";
+                        if (partnerTier > 0) name += $", Tier {partnerTier}";
+                        if (!string.IsNullOrEmpty(hops)) name += $", {hops}";
+                        if (!string.IsNullOrEmpty(status)) name += $": {status}";
+
+                        jobs.Add(new OutpostJobInfo
+                        {
+                            JobType = "Jump Link",
+                            Name = name,
+                            ProgressPct = status == "Open" ? 100.0 : 0.0,
+                            InitialAmount = 0,
+                            RemainingAmount = 0,
+                            Paused = status != "Open",
+                        });
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore reflective telemetry failures.
             }
         }
 
