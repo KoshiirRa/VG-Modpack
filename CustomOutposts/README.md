@@ -1,6 +1,6 @@
 # CustomOutposts (Vanguard Galaxy BepInEx 5 Mod)
 
-Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost**, **Crew Barracks**, **Recycler Outpost** and **Anomaly Generator Outpost**.
+Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost**, **Crew Barracks**, **Recycler Outpost**, **Anomaly Generator Outpost** and **Jump Gate Outpost**.
 
 ## Features
 
@@ -57,6 +57,21 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
 - **Caps & placement**: 1 Rift Site (+1 Wormhole at T4–T5) per outpost, counted from the tagged Rifts / Wormholes in the save so the cap survives save and load. Max 1 per system, 1 per sector, 3 empire-wide. Excluded from allied-space leasing through `OutpostLeasingApi.RegisterDisallowedType`.
 - **EchoMonitor**: Read-only Empire & Refining rows via `AnomalyGeneratorTelemetryBridge`: a summary (system level, level boost, Rift / Wormhole status, totals opened, raided) plus a bar for an open Rift Site or Wormhole (level, restriction, time until it collapses, fleet inside or cache waiting) or for a recharging slot (time until ready).
 - Every number above is configurable under the `AnomalyGenerator.*` sections of `BepInEx/config/CustomOutposts.cfg`.
+
+### Jump Gate Outpost (`JumpGates/`)
+- **What it does**: Links two of your Jump Gate Outposts with a pair of jump gates, one in each system, modelled on the factions' embassy gates. The gates are ordinary game jump gates to travel, the gate scene, galaxy map lines and route finding, so you, ECHO, convoys and fleets path through them like any other gate.
+- **Tiers (T1–T5, configurable under `[JumpGate.*]` in `BepInEx/config/CustomOutposts.cfg`)**:
+  - **Links**: `1 / 1 / 1 / 2 / 3`. A gate holds one link at T1–T3 (1-to-1), two at T4 (regional hub) and three at T5 (empire hub).
+  - **Range**: same sector / `+1` / `+2` / `+4` sector hops / galaxy-wide. Hops follow the game's own gates between sectors (player gates never shorten the count). A link's range uses the **lower** tier of its two gates by default (`RangeTierRule = Higher` to use the higher one).
+  - **Link cost**: `100k / 150k / 200k / 300k / 400k` cr, by the tier of the gate you link from. Breaking a link is free.
+- **Links**: Made, broken or re-assigned at any time from the Station Window **Jump Gate Operations** section, which lists this gate's links and every other Jump Gate Outpost you own with its distance and, if it cannot be linked, why. A link cannot be broken while you are at one of its gates. Dismantling or losing an outpost closes all its links at both ends, cancels a route of yours that ran through them, and forces routes through them to be re-planned.
+- **Traffic**:
+  - **Allowed**: your ship, wingmen, personal ships, trade and supply convoys and Empire fleets (all of which use the game's player routing), plus NPC ships and fleets of factions allied with you: not at war with you and at least **Friendly** standing (`AlliedMinReputation`; `AllowAlliedTraffic = false` shuts them out).
+  - **Blocked**: neutral and hostile NPC traffic. The game's NPC route finding does not say whose route it is, so the faction planners, fleet movement, warship deliveries, NPC cargo routes and the intertrade market are wrapped to tell the gate which faction is asking; with no faction known the gate stays shut to NPCs.
+  - Like embassy gates, player gates do not count as war-zone borders (`ConquestScope.IsWarZoneEdge`), are left out of the sector link layout (`ConquestLinkClassifier`), and do not extend Depot Outpost sector reach.
+- **Raids**: a gate locks while either of its outposts is being raided and reopens when the raid ends. It stays open while upgrading.
+- **Vanilla-safe persistence**: The outpost saves as `ConstructionYard` + `"customOutpostType": "jump_gate"` + `"jumpGateData"` (partner outposts, gate guids and positions). The gates themselves are never written to the save (`persistent` is false), and if you save while at a gate or with one on your route, the save names the outpost (or another station in that system) instead. On load the gates are rebuilt before your location is restored, with the same guids. Removing the mod therefore leaves no gates, broken or otherwise, and the outposts load as Construction Yards.
+- **Placement**: Max 1 per system, 3 per sector and 10 empire-wide (configurable). Signature part: `Conduit Cell`.
 
 ## Building (via `dev-vm`)
 

@@ -11,6 +11,7 @@ using CustomOutposts.AnomalyGenerator;
 using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
+using CustomOutposts.JumpGates;
 using CustomOutposts.Recycler;
 using CustomOutposts.UI;
 using HarmonyLib;
@@ -133,6 +134,14 @@ internal static class CustomOutpostUiPatches
             anomalyGo.AddComponent<AnomalyGeneratorOperationsSection>();
             anomalyGo.SetActive(false);
         }
+
+        if (anchor.GetComponentInChildren<JumpGateOperationsSection>(includeInactive: true) == null)
+        {
+            var jumpGateGo = new GameObject("JumpGateOperations", typeof(RectTransform));
+            jumpGateGo.transform.SetParent(anchor, worldPositionStays: false);
+            jumpGateGo.AddComponent<JumpGateOperationsSection>();
+            jumpGateGo.SetActive(false);
+        }
     }
 
     [HarmonyPatch(typeof(StationRateText), nameof(StationRateText.Build))]
@@ -140,6 +149,18 @@ internal static class CustomOutpostUiPatches
     private static bool StationRateText_Build_Prefix(PlayerStation station, ref StationRate __result)
     {
         if (station == null) return true;
+
+        if (JumpGateService.IsJumpGate(station))
+        {
+            var jgCfg = Plugin.JumpGateConfig;
+            int links = JumpGateService.GetOrCreateState(station).LinkCount;
+            int maxLinks = jgCfg?.GetMaxLinks(station.tier) ?? 0;
+            string jgHint = JumpGateService.IsRaided(station)
+                ? "Raided"
+                : JumpGateRules.DescribeRange(jgCfg?.GetRangeHops(station.tier) ?? 0);
+            __result = new StationRate("Jump Gate", $"{links}/{maxLinks} Links", jgHint);
+            return false;
+        }
 
         if (AnomalyGeneratorService.IsGenerator(station))
         {
@@ -229,6 +250,22 @@ internal static class CustomOutpostUiPatches
                 __result = rState.AnyAutoRuleEnabled
                     ? "Idle - auto-recycle rules are watching for new items."
                     : "Idle - queue gear, parts, salvage or ships in the Recycler section.";
+                return false;
+            }
+            return true;
+        }
+
+        if (JumpGateService.IsJumpGate(station))
+        {
+            if (alert.reason == StationAlertReason.Working)
+            {
+                int links = JumpGateService.GetOrCreateState(station).LinkCount;
+                __result = $"Holding {links} subspace link{(links == 1 ? string.Empty : "s")} open.";
+                return false;
+            }
+            if (alert.reason == StationAlertReason.Idle)
+            {
+                __result = "Idle - link it to another Jump Gate Outpost from its operations panel.";
                 return false;
             }
             return true;

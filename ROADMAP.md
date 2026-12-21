@@ -88,7 +88,8 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
   - Higher tiers unlock larger Rift sizes, longer collapse timers, and a small optional **level boost** (up to `CommanderLevel` or `system.level + 10`, configurable).
 - **Engine Hooks**: `RiftCombatSite`, `RiftMiningSite`, `RiftSalvageSite`, `IRiftSite`, `RiftRenewal`, `ExpeditionWormhole`, `SupplyNetwork`.
 
-#### Jump Gate Outpost (`jump_gate`) — [#15](../../issues/15)
+#### Jump Gate Outpost (`jump_gate`) — [#15](../../issues/15) ✅ Implemented
+- **Shipped** in **CustomOutposts** (`JumpGates/`, `PlayerStationType` 105). Player gates are a non-persistent `JumpGate` subclass rather than an `EmbassyJumpgate` (the Conquest storyteller re-links or deletes embassy gates in faction systems), rebuilt from `jumpGateData` before the player's location loads and never written to the save. Link cost, placement caps and the allied standing threshold are set in `CustomOutposts.cfg` (see the CustomOutposts README).
 - **Role**: Player-built subspace jump gate network modeled on faction `EmbassyJumpgate` links (`JumpGate` POIs with galaxy map `JumpgateLineVisual` lines).
 - **Link Topology**:
   - **T1–T3**: **1-to-1 paired link** between two Jump Gate Outposts (like Embassy ↔ Conquest HQ).

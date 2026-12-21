@@ -50,7 +50,8 @@ Custom outpost types use integer values `>= 100` cast to `PlayerStationType`. To
 | `102` | **Crew Barracks** (`crew_barracks`) | `CustomOutposts` |
 | `103` | **Recycler Outpost** (`recycler`) | `CustomOutposts` |
 | `104` | **Anomaly Generator** (`anomaly_generator`) | `CustomOutposts` |
-| `105–199` | Reserved for future `VG-Modpack` outposts | `VG-Modpack` |
+| `105` | **Jump Gate Outpost** (`jump_gate`) | `CustomOutposts` |
+| `106–199` | Reserved for future `VG-Modpack` outposts | `VG-Modpack` |
 | `200+` | Open for community / third-party mods | Community |
 
 ---

@@ -5,6 +5,7 @@ using CustomOutposts.AnomalyGenerator;
 using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
+using CustomOutposts.JumpGates;
 using CustomOutposts.Recycler;
 using HarmonyLib;
 
@@ -26,6 +27,8 @@ public sealed class Plugin : BaseUnityPlugin
     internal static RecyclerDefinition RecyclerDefinition { get; private set; }
     internal static AnomalyGeneratorConfig AnomalyConfig { get; private set; }
     internal static AnomalyGeneratorDefinition AnomalyDefinition { get; private set; }
+    internal static JumpGateConfig JumpGateConfig { get; private set; }
+    internal static JumpGateDefinition JumpGateDefinition { get; private set; }
 
     private Harmony _harmony;
 
@@ -42,12 +45,15 @@ public sealed class Plugin : BaseUnityPlugin
         RecyclerDefinition = new RecyclerDefinition(RecyclerConfig);
         AnomalyConfig = new AnomalyGeneratorConfig(Config);
         AnomalyDefinition = new AnomalyGeneratorDefinition(AnomalyConfig);
+        JumpGateConfig = new JumpGateConfig(Config);
+        JumpGateDefinition = new JumpGateDefinition(JumpGateConfig);
 
         CustomOutpostRegistry.Register(DepotDefinition);
         CustomOutpostRegistry.Register(AcademyDefinition);
         CustomOutpostRegistry.Register(BarracksDefinition);
         CustomOutpostRegistry.Register(RecyclerDefinition);
         CustomOutpostRegistry.Register(AnomalyDefinition);
+        CustomOutpostRegistry.Register(JumpGateDefinition);
 
         if (LeasingExclusion.TryRegisterDisallowedType(AnomalyDefinition.StationType, AnomalyGeneratorDefinition.LeasingRefusal))
             Log.LogInfo("Anomaly Generator excluded from allied-space leasing (OutpostLeasing).");
