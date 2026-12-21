@@ -107,7 +107,8 @@ internal static class JumpGatePatches
         if (!npcTraffic || __instance is not PlayerJumpGate gate)
             return true;
 
-        __result = gate.canUseJumpGate && JumpGateTraffic.AllowsCurrentNpcTraffic();
+        // Frontier links carry no NPC traffic at all (there is nobody out there, and it keeps the Frontier unraidable).
+        __result = gate.canUseJumpGate && !gate.IsFrontierLink && JumpGateTraffic.AllowsCurrentNpcTraffic();
         return false;
     }
 
