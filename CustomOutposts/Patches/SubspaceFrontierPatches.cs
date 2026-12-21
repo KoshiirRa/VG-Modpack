@@ -89,7 +89,17 @@ internal static class SubspaceFrontierPatches
         }
     }
 
-    // 5. Frontier systems hold more outposts than the game's 2
+    // 5. Frontier systems are not charged empire upkeep unless the config says so (charting them is the price)
+    [HarmonyPatch(typeof(EmpireSystems), nameof(EmpireSystems.CountHeld))]
+    [HarmonyPostfix]
+    private static void EmpireSystems_CountHeld_Postfix(ref int __result)
+    {
+        if (__result <= 0 || Plugin.FrontierConfig == null || Plugin.FrontierConfig.CountsTowardUpkeep.Value) return;
+        int frontier = SubspaceFrontierService.CountHeldFrontierSystems();
+        if (frontier > 0) __result = Math.Max(0, __result - frontier);
+    }
+
+    // 6. Frontier systems hold more outposts than the game's 2
     [HarmonyPatch(typeof(StationSiteRules), nameof(StationSiteRules.GetRefusal))]
     [HarmonyPrefix]
     private static bool StationSiteRules_GetRefusal_Prefix(SystemMapData system, ref string __result)

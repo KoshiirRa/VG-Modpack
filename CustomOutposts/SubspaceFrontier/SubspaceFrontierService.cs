@@ -48,9 +48,14 @@ public static class SubspaceFrontierService
 {
     public const string CreditCategory = "SubspaceFrontier";
 
-    /// <summary>Quadrant id of the Frontier sector. The game's own ids are 0-8.</summary>
-    public const int QuadrantId = 40;
+    /// <summary>
+    /// The Frontier sector lives in the game's expedition quadrant (a quadrant of its own would be the eighth, and the
+    /// backdrop shader only holds seven plus the expedition one: <c>BackdropQuadrantAnchors</c> throws on more). The
+    /// sector is not flagged as an expedition sector, so the expedition code never removes it.
+    /// </summary>
+    public static readonly int QuadrantId = SectorMapData.quadrantExpedition;
     public const string SectorName = "Subspace Frontier";
+    public const string SharedQuadrantName = "Expeditions & Subspace Frontier";
 
     private const float LinkIntervalSec = 2f;
 
@@ -122,7 +127,24 @@ public static class SubspaceFrontierService
     {
         var state = State;
         if (state == null || string.IsNullOrEmpty(state.AnchorStationGuid)) return null;
-        return PlayerStation.GetAllOwned().FirstOrDefault(st => st.guid == state.AnchorStationGuid);
+        // The anchor stands in the host system, so look there instead of scanning every outpost in the galaxy.
+        var host = GalaxyMapData.current?.GetSystem(state.HostSystemGuid);
+        return host?.pointsOfInterest.OfType<PlayerStation>().FirstOrDefault(st => st.guid == state.AnchorStationGuid);
+    }
+
+    /// <summary>How many charted Frontier systems you currently hold (for the empire upkeep count).</summary>
+    public static int CountHeldFrontierSystems()
+    {
+        var state = State;
+        var map = GalaxyMapData.current;
+        if (state == null || map == null || state.Systems.Count == 0) return 0;
+        int count = 0;
+        foreach (var record in state.Systems)
+        {
+            var system = map.GetSystem(record.Guid);
+            if (system != null && system.faction == Faction.player) count++;
+        }
+        return count;
     }
 
     /// <summary>System record for a system, or null if it is not a charted Frontier system.</summary>
@@ -409,7 +431,6 @@ public static class SubspaceFrontierService
             if (newSector && sector != null)
             {
                 map.RemoveSector(sector);
-                RemoveQuadrantIfEmpty(map);
                 state.SectorGuid = string.Empty;
             }
             GalaxyMapData.MarkSystemsChanged();
@@ -473,18 +494,12 @@ public static class SubspaceFrontierService
     private static void EnsureQuadrant(GalaxyMapData map)
     {
         if (map.GetQuadrantObject(QuadrantId) != null) return;
-        map.AddQuadrant(new Quadrant(QuadrantId, SectorName, new Vector2Int(10 + QuadrantId, 0), isDiscovered: true)
+        // Same shape the game gives its expedition quadrant (shared frame, grid 10 + id). An empty quadrant is fine: the
+        // game leaves it behind after an expedition ends too.
+        map.AddQuadrant(new Quadrant(QuadrantId, SharedQuadrantName, new Vector2Int(10 + QuadrantId, 0), isDiscovered: true)
         {
             inSharedFrame = true,
         });
-    }
-
-    private static void RemoveQuadrantIfEmpty(GalaxyMapData map)
-    {
-        if (map.allSectors.Any(s => s.quadrant == QuadrantId)) return;
-        var quadrants = typeof(GalaxyMapData).GetField("quadrants", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(map) as List<Quadrant>;
-        quadrants?.RemoveAll(q => q.id == QuadrantId);
-        map.MarkLayoutDirty();
     }
 
     private static SystemMapData CreateSystem(SectorMapData sector, FrontierChartJob job, SubspaceFrontierState state)
@@ -650,8 +665,8 @@ public static class SubspaceFrontierService
         if (state.HasFrontier && data["map"].IsJsonObject)
         {
             var mapJson = data["map"].AsJsonObject;
-            sectorJson = ExtractSector(mapJson, state.SectorGuid);
-            StripQuadrant(mapJson);
+            sectorJson = SubspaceFrontierSaveJson.ExtractSector(mapJson, state.SectorGuid);
+            SubspaceFrontierSaveJson.StripQuadrantIfUnused(mapJson, QuadrantId);
         }
 
         state.SavedLocationSystemGuid = string.Empty;
@@ -669,32 +684,6 @@ public static class SubspaceFrontierService
         }
 
         data[SubspaceFrontierState.JsonKey] = state.ToJson(sectorJson);
-    }
-
-    private static JsonValue ExtractSector(JsonObject mapJson, string sectorGuid)
-    {
-        if (!mapJson["sectors"].IsJsonArray) return JsonValue.Null;
-        var kept = new JsonArray();
-        JsonValue found = JsonValue.Null;
-        foreach (var item in mapJson["sectors"].AsJsonArray)
-        {
-            if (item.IsJsonObject && item["guid"].IsString && item["guid"].AsString == sectorGuid) found = item;
-            else kept.Add(item);
-        }
-        mapJson["sectors"] = kept;
-        return found;
-    }
-
-    private static void StripQuadrant(JsonObject mapJson)
-    {
-        if (!mapJson["quadrants"].IsJsonArray) return;
-        var kept = new JsonArray();
-        foreach (var item in mapJson["quadrants"].AsJsonArray)
-        {
-            if (item.IsJsonObject && item["id"].IsNumber && item["id"].AsInteger == QuadrantId) continue;
-            kept.Add(item);
-        }
-        mapJson["quadrants"] = kept;
     }
 
     private static bool InFrontier(MapPointOfInterest poi) => poi != null && IsFrontierSystem(poi.system);
@@ -722,12 +711,13 @@ public static class SubspaceFrontierService
     {
         if (player.waypoints != null && player.waypoints.Any(InFrontier) && data["waypoints"].IsJsonArray)
         {
+            // Drop only the waypoints that sit in the Frontier; the Jump Gate patch has already swapped its own gates.
+            var inFrontier = new HashSet<string>(player.waypoints.Where(InFrontier).Select(w => w.guid), StringComparer.Ordinal);
             var kept = new JsonArray();
-            foreach (var waypoint in player.waypoints)
+            foreach (var entry in data["waypoints"].AsJsonArray)
             {
-                if (waypoint == null || InFrontier(waypoint) || string.IsNullOrEmpty(waypoint.guid)) continue;
-                if (waypoint is PlayerJumpGate) continue; // the Jump Gate patch has already substituted these
-                kept.Add(waypoint.guid);
+                if (entry.IsString && inFrontier.Contains(entry.AsString)) continue;
+                kept.Add(entry);
             }
             data["waypoints"] = kept;
         }

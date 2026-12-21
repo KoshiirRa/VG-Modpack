@@ -27,6 +27,7 @@ public sealed class SubspaceFrontierConfig
     public ConfigEntry<int> MaxSystems { get; }
     public ConfigEntry<int> RequiredTier { get; }
     public ConfigEntry<int> OutpostSlots { get; }
+    public ConfigEntry<bool> CountsTowardUpkeep { get; }
 
     public ConfigEntry<long> BaseCredits { get; }
     public ConfigEntry<double> CostStep { get; }
@@ -60,6 +61,9 @@ public sealed class SubspaceFrontierConfig
             "Anomaly Generator tier needed to chart a Frontier system.");
         OutpostSlots = config.Bind("SubspaceFrontier", "OutpostSlotsPerSystem", DefaultOutpostSlots,
             "Outposts you can build in each Frontier system (the game allows 2 everywhere else). There are no NPC stations here, so you build them all.");
+        CountsTowardUpkeep = config.Bind("SubspaceFrontier", "CountsTowardEmpireUpkeep", false,
+            "When false (default), Frontier systems do not count as held systems for the empire's system capacity and hourly upkeep. " +
+            "Turn it on to charge them like any other system you hold.");
 
         BaseCredits = config.Bind("SubspaceFrontier.Cost", "BaseCredits", DefaultBaseCredits,
             "Credit cost of the first system. Each further system costs BaseCredits x CostStep ^ (systems already charted).");

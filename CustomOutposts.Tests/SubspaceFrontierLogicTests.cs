@@ -339,3 +339,133 @@ public class SubspaceFrontierLogicTests
         Assert.Null(state.FindSystem(1));
     }
 }
+
+public class SubspaceFrontierTelemetryTests
+{
+    [Fact]
+    public void Idle_frontier_reports_counts_and_no_chart()
+    {
+        var counts = new Dictionary<string, int> { ["Rich Mining"] = 2, ["Quiet Industrial"] = 1 };
+        var t = SubspaceFrontierTelemetryBridge.BuildTelemetry(true, true, 3, 12, counts, null, true, 500.0, "Charted Aldera.");
+
+        Assert.Equal("Idle", t["status"]);
+        Assert.Equal(3, t["systemsCharted"]);
+        Assert.Equal(12, t["maxSystems"]);
+        Assert.Equal("1 Quiet Industrial, 2 Rich Mining", t["specialties"]);
+        Assert.Equal(true, t["linkOpen"]);
+        Assert.Equal(0, t["chartIndex"]);
+        Assert.Equal(-1.0, t["etaSeconds"]);
+        Assert.Equal("Charted Aldera.", t["lastNote"]);
+    }
+
+    [Fact]
+    public void A_running_chart_reports_progress_and_eta()
+    {
+        var job = new FrontierChartJob { Index = 4, Specialty = FrontierSpecialty.HighLevelCombat, Level = 55, StartedAt = 0, EndsAt = 1000 };
+        var t = SubspaceFrontierTelemetryBridge.BuildTelemetry(true, true, 3, 12, null, job, true, 250.0, null);
+
+        Assert.Equal("Charting", t["status"]);
+        Assert.Equal(4, t["chartIndex"]);
+        Assert.Equal("High-Level Combat", t["chartSpecialty"]);
+        Assert.Equal(55, t["chartLevel"]);
+        Assert.Equal(25.0, t["progressPct"]);
+        Assert.Equal(750.0, t["etaSeconds"]);
+        Assert.Equal(string.Empty, t["specialties"]);
+        Assert.Equal(string.Empty, t["lastNote"]);
+    }
+
+    [Fact]
+    public void A_chart_waits_while_the_host_is_not_operating()
+    {
+        var job = new FrontierChartJob { Index = 1, StartedAt = 0, EndsAt = 100 };
+        var t = SubspaceFrontierTelemetryBridge.BuildTelemetry(true, false, 0, 12, null, job, false, 10.0, null);
+        Assert.Equal("Paused", t["status"]);
+        Assert.Equal(false, t["linkOpen"]);
+    }
+
+    [Fact]
+    public void A_full_frontier_says_so()
+    {
+        var t = SubspaceFrontierTelemetryBridge.BuildTelemetry(true, true, 12, 12, null, null, true, 0.0, null);
+        Assert.Equal("Full", t["status"]);
+        var empty = SubspaceFrontierTelemetryBridge.BuildTelemetry(false, true, 0, 0, null, null, true, 0.0, null);
+        Assert.Equal("Idle", empty["status"]);
+    }
+}
+
+public class SubspaceFrontierSaveJsonTests
+{
+    private static JsonObject Map(params (string guid, int quadrant)[] sectors)
+    {
+        var sectorArray = new JsonArray();
+        foreach (var (guid, quadrant) in sectors)
+            sectorArray.Add(new JsonObject { { "guid", guid }, { "quadrant", quadrant }, { "systems", new JsonArray() } });
+        return new JsonObject
+        {
+            { "sectors", sectorArray },
+            { "quadrants", new JsonArray { new JsonObject { { "id", 0 } }, new JsonObject { { "id", 8 }, { "name", "Expeditions & Subspace Frontier" } } } },
+        };
+    }
+
+    [Fact]
+    public void ExtractSector_lifts_only_the_frontier_sector_and_keeps_order()
+    {
+        var map = Map(("a", 1), ("frontier", 8), ("b", 2));
+        var found = SubspaceFrontierSaveJson.ExtractSector(map, "frontier");
+
+        Assert.True(found.IsJsonObject);
+        Assert.Equal("frontier", found["guid"].AsString);
+        var left = map["sectors"].AsJsonArray.Select(s => s["guid"].AsString).ToList();
+        Assert.Equal(new[] { "a", "b" }, left);
+    }
+
+    [Fact]
+    public void ExtractSector_leaves_the_map_alone_when_the_sector_is_missing()
+    {
+        var map = Map(("a", 1), ("b", 2));
+        Assert.True(SubspaceFrontierSaveJson.ExtractSector(map, "nope").IsNull);
+        Assert.Equal(2, map["sectors"].AsJsonArray.Count);
+        Assert.True(SubspaceFrontierSaveJson.ExtractSector(null, "x").IsNull);
+        Assert.True(SubspaceFrontierSaveJson.ExtractSector(new JsonObject(), "x").IsNull);
+    }
+
+    [Fact]
+    public void The_shared_quadrant_is_dropped_when_no_saved_sector_uses_it()
+    {
+        var map = Map(("a", 1), ("frontier", 8));
+        SubspaceFrontierSaveJson.ExtractSector(map, "frontier");
+        SubspaceFrontierSaveJson.StripQuadrantIfUnused(map, 8);
+
+        var ids = map["quadrants"].AsJsonArray.Select(q => q["id"].AsInteger).ToList();
+        Assert.Equal(new[] { 0 }, ids);
+    }
+
+    [Fact]
+    public void The_shared_quadrant_stays_while_an_expedition_sector_is_saved_in_it()
+    {
+        var map = Map(("a", 1), ("frontier", 8), ("expedition", 8));
+        SubspaceFrontierSaveJson.ExtractSector(map, "frontier");
+        SubspaceFrontierSaveJson.StripQuadrantIfUnused(map, 8);
+
+        Assert.Equal(2, map["quadrants"].AsJsonArray.Count);
+        Assert.Equal(new[] { "a", "expedition" }, map["sectors"].AsJsonArray.Select(s => s["guid"].AsString).ToArray());
+    }
+
+    [Fact]
+    public void A_stripped_save_has_nothing_of_the_frontier_left_in_the_vanilla_map()
+    {
+        var map = Map(("a", 1), ("frontier", 8));
+        var sector = SubspaceFrontierSaveJson.ExtractSector(map, "frontier");
+        SubspaceFrontierSaveJson.StripQuadrantIfUnused(map, 8);
+
+        string vanilla = map.ToString();
+        Assert.DoesNotContain("frontier", vanilla);
+        Assert.DoesNotContain("Subspace", vanilla);
+
+        // ...and the lifted sector round-trips through frontierData intact.
+        var state = new SubspaceFrontierState { SectorGuid = "frontier" };
+        var back = SubspaceFrontierState.FromJson(JsonValue.Parse(state.ToJson(sector).ToString()));
+        Assert.Equal("frontier", back.SectorJson["guid"].AsString);
+        Assert.Equal(8, back.SectorJson["quadrant"].AsInteger);
+    }
+}
