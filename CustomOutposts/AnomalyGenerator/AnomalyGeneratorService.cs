@@ -129,6 +129,17 @@ public static class AnomalyGeneratorService
         return state;
     }
 
+    /// <summary>Read-only lookup (never creates state), for telemetry.</summary>
+    public static bool TryGetState(string stationGuid, out AnomalyGeneratorState state)
+    {
+        if (string.IsNullOrEmpty(stationGuid))
+        {
+            state = null;
+            return false;
+        }
+        return StatesByStationGuid.TryGetValue(stationGuid, out state);
+    }
+
     public static void SetLoadedStateForSession(object session, string stationGuid, AnomalyGeneratorState state)
     {
         if (string.IsNullOrEmpty(stationGuid)) return;

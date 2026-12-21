@@ -441,6 +441,113 @@ public sealed class AnomalyGeneratorLogicTests
     }
 
     // -----------------------------------------------------------------
+    // EchoMonitor telemetry bridge
+    // -----------------------------------------------------------------
+
+    private static Dictionary<string, object> Slot(Dictionary<string, object> telemetry, string key)
+        => Assert.IsType<Dictionary<string, object>>(telemetry[key]);
+
+    [Fact]
+    public void Telemetry_ReportsOpenRiftWithTimeLeftAndReadyWormhole()
+    {
+        var state = new AnomalyGeneratorState { TotalRiftsOpened = 3, TotalWormholesOpened = 1, BoostSelected = true };
+        var rift = new AnomalyOpenInfo
+        {
+            Open = true, Label = "Combat Rift", Level = 58, Restriction = "2 ships up to Size 3",
+            OpenedAt = 1000.0, CollapseAt = 1000.0 + 3600.0,
+        };
+
+        var t = AnomalyGeneratorTelemetryBridge.BuildTelemetry(state, active: true, tier: 5, systemLevel: 52, levelBoost: 6,
+            wormholeAvailable: true, rift, default, now: 1900.0, riftCooldownMinutes: 15f, wormholeCooldownMinutes: 240f);
+
+        Assert.Equal(true, t["active"]);
+        Assert.Equal(52, t["systemLevel"]);
+        Assert.Equal(6, t["levelBoost"]);
+        Assert.Equal(true, t["boostSelected"]);
+        Assert.Equal(3, t["totalRiftsOpened"]);
+        Assert.Equal(1, t["totalWormholesOpened"]);
+
+        var r = Slot(t, "rift");
+        Assert.Equal("Open", r["status"]);
+        Assert.Equal("Combat Rift", r["label"]);
+        Assert.Equal(58, r["level"]);
+        Assert.Equal("2 ships up to Size 3", r["restriction"]);
+        Assert.Equal(25.0, (double)r["progressPct"], 1);
+        Assert.Equal(2700.0, (double)r["etaSeconds"], 3);
+        Assert.Equal(false, r["heldOpen"]);
+
+        Assert.Equal("Ready", Slot(t, "wormhole")["status"]);
+    }
+
+    [Fact]
+    public void Telemetry_ReportsCooldownProgressAndLockedWormhole()
+    {
+        // Rift closed at 1000 with a 30 min cooldown; 600 s in.
+        var state = new AnomalyGeneratorState { RiftCooldownUntil = 1000.0 + 1800.0 };
+        var t = AnomalyGeneratorTelemetryBridge.BuildTelemetry(state, active: true, tier: 3, systemLevel: 45, levelBoost: 2,
+            wormholeAvailable: false, default, default, now: 1600.0, riftCooldownMinutes: 30f, wormholeCooldownMinutes: 0f);
+
+        var r = Slot(t, "rift");
+        Assert.Equal("Recharging", r["status"]);
+        Assert.Equal(33.3, (double)r["progressPct"], 1);
+        Assert.Equal(1200.0, (double)r["etaSeconds"], 3);
+        Assert.Equal(string.Empty, r["label"]);
+
+        var w = Slot(t, "wormhole");
+        Assert.Equal("Locked", w["status"]);
+        Assert.Equal(-1.0, (double)w["etaSeconds"]);
+        Assert.Equal(false, t["boostSelected"]);
+    }
+
+    [Fact]
+    public void Telemetry_HeldOpenRiftAndEnteredWormholeHaveNoEta()
+    {
+        var rift = new AnomalyOpenInfo { Open = true, Label = "Mining Rift", Level = 60, OpenedAt = 0, CollapseAt = 100, CacheWaiting = true };
+        var wormhole = new AnomalyOpenInfo { Open = true, Label = "Expedition Wormhole", Level = 70, OpenedAt = 0, CollapseAt = 50, InUse = true, NoExpiry = true };
+
+        var t = AnomalyGeneratorTelemetryBridge.BuildTelemetry(null, active: false, tier: 4, systemLevel: 60, levelBoost: 4,
+            wormholeAvailable: true, rift, wormhole, now: 200.0, riftCooldownMinutes: 20f, wormholeCooldownMinutes: 360f);
+
+        Assert.Equal(false, t["active"]);
+        Assert.Equal(0, t["totalRiftsOpened"]);
+
+        var r = Slot(t, "rift");
+        Assert.Equal("Open", r["status"]);
+        Assert.Equal(true, r["heldOpen"]);
+        Assert.Equal(true, r["cacheWaiting"]);
+        Assert.Equal(100.0, (double)r["progressPct"]);
+        Assert.Equal(-1.0, (double)r["etaSeconds"]);
+
+        var w = Slot(t, "wormhole");
+        Assert.Equal("Open", w["status"]);
+        Assert.Equal(true, w["inUse"]);
+        Assert.Equal(false, w["heldOpen"]);
+        Assert.Equal(-1.0, (double)w["etaSeconds"]);
+    }
+
+    [Fact]
+    public void Telemetry_OpenWormholeShowsEvenIfTierDropsBelowTheGate()
+    {
+        var wormhole = new AnomalyOpenInfo { Open = true, Label = "Expedition Wormhole", Level = 65, OpenedAt = 0, CollapseAt = 7200 };
+        var t = AnomalyGeneratorTelemetryBridge.BuildTelemetry(new AnomalyGeneratorState(), true, 3, 50, 2,
+            wormholeAvailable: false, default, wormhole, now: 3600.0, 30f, 0f);
+        var w = Slot(t, "wormhole");
+        Assert.Equal("Open", w["status"]);
+        Assert.Equal(50.0, (double)w["progressPct"], 1);
+        Assert.Equal(3600.0, (double)w["etaSeconds"], 3);
+    }
+
+    [Fact]
+    public void Telemetry_SpanProgressClampsAndHandlesEmptySpans()
+    {
+        Assert.Equal(0.0, AnomalyGeneratorTelemetryBridge.SpanProgressPct(-5, 0, 100));
+        Assert.Equal(50.0, AnomalyGeneratorTelemetryBridge.SpanProgressPct(50, 0, 100));
+        Assert.Equal(100.0, AnomalyGeneratorTelemetryBridge.SpanProgressPct(500, 0, 100));
+        Assert.Equal(100.0, AnomalyGeneratorTelemetryBridge.SpanProgressPct(10, 10, 10));
+        Assert.Equal(0.0, AnomalyGeneratorTelemetryBridge.SpanProgressPct(5, 10, 10));
+    }
+
+    // -----------------------------------------------------------------
     // Registration and leasing exclusion
     // -----------------------------------------------------------------
 

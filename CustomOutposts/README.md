@@ -55,6 +55,7 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
   - Rift Site: `250k / 300k / 350k / 400k / 450k` cr + `200k–400k` cr worth of Conduit Cell, Signal Array and Circuit Board.
   - Expedition Wormhole: `2M / 1.75M` cr + `1.5M / 1.25M` cr worth of Signal Array, Computing Unit and Durable Alloy.
 - **Caps & placement**: 1 Rift Site (+1 Wormhole at T4–T5) per outpost, counted from the tagged Rifts / Wormholes in the save so the cap survives save and load. Max 1 per system, 1 per sector, 3 empire-wide. Excluded from allied-space leasing through `OutpostLeasingApi.RegisterDisallowedType`.
+- **EchoMonitor**: Read-only Empire & Refining rows via `AnomalyGeneratorTelemetryBridge`: a summary (system level, level boost, Rift / Wormhole status, totals opened, raided) plus a bar for an open Rift Site or Wormhole (level, restriction, time until it collapses, fleet inside or cache waiting) or for a recharging slot (time until ready).
 - Every number above is configurable under the `AnomalyGenerator.*` sections of `BepInEx/config/CustomOutposts.cfg`.
 
 ## Building (via `dev-vm`)
