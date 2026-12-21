@@ -106,6 +106,16 @@ public class SubspaceFrontierLogicTests
     }
 
     [Fact]
+    public void ResolveLevel_goes_past_100_with_the_default_cap()
+    {
+        int cap = SubspaceFrontierConfig.DefaultMaxSystemLevel;
+        Assert.True(cap > 100);
+        Assert.Equal(116, SubspaceFrontierRules.ResolveLevel(FrontierLevelBase.Host, 10, 106, 100, 20, cap));
+        // Commander level with Vanguard levels (effective level above 100).
+        Assert.Equal(125, SubspaceFrontierRules.ResolveLevel(FrontierLevelBase.Commander, 20, 80, 105, 20, cap));
+    }
+
+    [Fact]
     public void DescribeLevel_reads_naturally()
     {
         Assert.Equal("Host system level", SubspaceFrontierRules.DescribeLevel(FrontierLevelBase.Host, 0));

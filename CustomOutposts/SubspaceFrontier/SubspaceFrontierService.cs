@@ -195,7 +195,7 @@ public static class SubspaceFrontierService
         quote.Credits = cfg.GetCredits(owned);
         quote.Seconds = cfg.GetChartSeconds(owned);
         quote.LevelOffset = SubspaceFrontierRules.ClampOffset(offset, cfg.GetMaxLevelOffset());
-        quote.Level = SubspaceFrontierRules.ResolveLevel(levelBase, quote.LevelOffset, station.system?.level ?? 1, gp?.level ?? 1,
+        quote.Level = SubspaceFrontierRules.ResolveLevel(levelBase, quote.LevelOffset, station.system?.level ?? 1, gp?.effectiveLevel ?? 1,
             cfg.GetMaxLevelOffset(), cfg.GetMaxSystemLevel());
 
         string unknown = null;

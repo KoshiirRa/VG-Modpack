@@ -21,7 +21,7 @@ public sealed class SubspaceFrontierConfig
     public const float DefaultExtraChartHoursPerSystem = 2f;
     public const int DefaultOutpostSlots = 4;
     public const int DefaultMaxLevelOffset = 20;
-    public const int DefaultMaxSystemLevel = 100;
+    public const int DefaultMaxSystemLevel = 1000;
 
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<int> MaxSystems { get; }
@@ -83,7 +83,7 @@ public sealed class SubspaceFrontierConfig
         MaxLevelOffset = config.Bind("SubspaceFrontier.Level", "MaxLevelOffset", DefaultMaxLevelOffset,
             "The level offset you can choose at chart time runs from -MaxLevelOffset to +MaxLevelOffset.");
         MaxSystemLevel = config.Bind("SubspaceFrontier.Level", "MaxSystemLevel", DefaultMaxSystemLevel,
-            "A Frontier system never gets a level above this.");
+            "A Frontier system never gets a level above this. The default is high enough to never apply: the game has systems above level 100 and Vanguard levels push them higher.");
         MiningLevelBase = config.Bind("SubspaceFrontier.Level", "RichMiningBase", FrontierLevelBase.Host,
             "Default level base offered for Rich Mining systems: Host (the generator's system level) or Commander.");
         MiningLevelOffset = config.Bind("SubspaceFrontier.Level", "RichMiningOffset", 0, "Default level offset offered for Rich Mining systems.");
