@@ -16,6 +16,26 @@ public static class DepotNetworkGraph
 {
     public const int MaxRouteJumps = 200;
 
+    /// <summary>
+    /// How long a computed cluster or depot list is reused. The vanilla Forge window asks for depot stock once per
+    /// ingredient of every recipe row twice a second, and each answer used to rebuild the relay cluster and sort
+    /// depots by jump distance from scratch. A one-second reuse keeps the answers effectively live.
+    /// </summary>
+    public const long LookupCacheMs = 1000;
+
+    private static readonly TimedLookupCache<string, HashSet<string>> ClusterCache =
+        new TimedLookupCache<string, HashSet<string>>(LookupCacheMs, comparer: System.StringComparer.Ordinal);
+
+    private static readonly TimedLookupCache<(SystemMapData Origin, SpaceStation Exclude), List<SpaceStation>> ReachableCache =
+        new TimedLookupCache<(SystemMapData Origin, SpaceStation Exclude), List<SpaceStation>>(LookupCacheMs);
+
+    /// <summary>Forget cached clusters and depot lists, e.g. when a Depot Outpost is removed.</summary>
+    public static void InvalidateLookups()
+    {
+        ClusterCache.Clear();
+        ReachableCache.Clear();
+    }
+
     private static GalaxyMapData _cachedGalaxy;
     private static Dictionary<string, HashSet<string>> _sectorAdjacency;
     private static Dictionary<string, SectorMapData> _sectorsByGuid;
@@ -125,8 +145,14 @@ public static class DepotNetworkGraph
     /// </summary>
     public static HashSet<string> GetConnectedSectorCluster(SectorMapData originSector)
     {
+        if (originSector == null || string.IsNullOrEmpty(originSector.guid)) return new HashSet<string>();
+        // Callers get their own copy, so changing it can't affect the cache.
+        return new HashSet<string>(ClusterCache.GetOrAdd(GalaxyMapData.current, originSector.guid, _ => ComputeConnectedSectorCluster(originSector)));
+    }
+
+    private static HashSet<string> ComputeConnectedSectorCluster(SectorMapData originSector)
+    {
         var cluster = new HashSet<string>();
-        if (originSector == null || string.IsNullOrEmpty(originSector.guid)) return cluster;
 
         cluster.Add(originSector.guid);
 
@@ -188,9 +214,16 @@ public static class DepotNetworkGraph
     /// </summary>
     public static List<SpaceStation> GetReachableDepotsNearestFirst(SystemMapData originSystem, SpaceStation excludeStation = null)
     {
-        var result = new List<SpaceStation>();
         if (originSystem?.sector == null || GalaxyMapData.current == null || GamePlayer.current == null)
-            return result;
+            return new List<SpaceStation>();
+        // Callers get their own copy, so changing it can't affect the cache.
+        return new List<SpaceStation>(ReachableCache.GetOrAdd(GalaxyMapData.current, (originSystem, excludeStation),
+            key => ComputeReachableDepotsNearestFirst(key.Origin, key.Exclude)));
+    }
+
+    private static List<SpaceStation> ComputeReachableDepotsNearestFirst(SystemMapData originSystem, SpaceStation excludeStation)
+    {
+        var result = new List<SpaceStation>();
 
         var clusterSectors = GetConnectedSectorCluster(originSystem.sector);
         var seen = new HashSet<SpaceStation>();
@@ -218,13 +251,14 @@ public static class DepotNetworkGraph
             }
         }
 
-        // Filter out unreachable (jumpDistance < 0) and sort nearest-first (ties prefer same sector, then more free space)
-        result.RemoveAll(d => GetJumpDistanceSafe(originSystem, d.system) < 0);
+        // Filter out unreachable (jumpDistance < 0) and sort nearest-first (ties prefer same sector, then GUID).
+        // Each depot's jump distance is looked up once, not again in every comparison.
+        var jumps = new Dictionary<SpaceStation, int>();
+        foreach (var d in result) jumps[d] = GetJumpDistanceSafe(originSystem, d.system);
+        result.RemoveAll(d => jumps[d] < 0);
         result.Sort((a, b) =>
         {
-            int ja = GetJumpDistanceSafe(originSystem, a.system);
-            int jb = GetJumpDistanceSafe(originSystem, b.system);
-            int cmp = ja.CompareTo(jb);
+            int cmp = jumps[a].CompareTo(jumps[b]);
             if (cmp != 0) return cmp;
 
             bool aSame = a.system?.sector == originSystem.sector;

@@ -86,6 +86,8 @@ public static class DepotOutpostService
     /// </summary>
     public static void RedirectIncomingConvoys(PlayerStation removedDepot)
     {
+        // The removed depot must not be served from a cached cluster or depot list (here or anywhere else).
+        DepotNetworkGraph.InvalidateLookups();
         if (removedDepot == null || GamePlayer.current?.supplyRoutes == null) return;
 
         var candidates = DepotNetworkGraph.GetReachableDepotsNearestFirst(removedDepot.system, excludeStation: removedDepot);
