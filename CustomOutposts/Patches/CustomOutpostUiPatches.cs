@@ -10,6 +10,7 @@ using CustomOutposts.Academy;
 using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
+using CustomOutposts.Recycler;
 using CustomOutposts.UI;
 using HarmonyLib;
 using Source.Galaxy;
@@ -115,6 +116,14 @@ internal static class CustomOutpostUiPatches
             barracksGo.AddComponent<CrewBarracksOperationsSection>();
             barracksGo.SetActive(false);
         }
+
+        if (anchor.GetComponentInChildren<RecyclerOperationsSection>(includeInactive: true) == null)
+        {
+            var recyclerGo = new GameObject("RecyclerOperations", typeof(RectTransform));
+            recyclerGo.transform.SetParent(anchor, worldPositionStays: false);
+            recyclerGo.AddComponent<RecyclerOperationsSection>();
+            recyclerGo.SetActive(false);
+        }
     }
 
     [HarmonyPatch(typeof(StationRateText), nameof(StationRateText.Build))]
@@ -132,6 +141,17 @@ internal static class CustomOutpostUiPatches
                 ? "Raided"
                 : (CrewBarracksService.GetOrCreateState(station).PassiveEnabled ? "Recruiting" : "Manual");
             __result = new StationRate("Barracks", $"+{cap} Res | {disc}% Off", bHint);
+            return false;
+        }
+
+        if (RecyclerService.IsRecycler(station))
+        {
+            var rCfg = Plugin.RecyclerConfig;
+            var rState = RecyclerService.GetOrCreateState(station);
+            string rHint = RecyclerService.IsRaided(station)
+                ? "Raided"
+                : (rState.Jobs.Count > 0 ? $"{rState.Jobs.Count} queued" : "Idle");
+            __result = new StationRate("Recycler Yield", RecyclerDefinition.FormatPct(rCfg.GetYield(station.tier)), rHint);
             return false;
         }
 
@@ -174,6 +194,26 @@ internal static class CustomOutpostUiPatches
     {
         if (station == null)
             return true;
+
+        if (RecyclerService.IsRecycler(station))
+        {
+            var rState = RecyclerService.GetOrCreateState(station);
+            if (alert.reason == StationAlertReason.Working)
+            {
+                __result = rState.PausedStorageFull
+                    ? $"Recycling {rState.Jobs.Count} job(s) - waiting for output storage room."
+                    : $"Recycling {rState.Jobs.Count} job(s).";
+                return false;
+            }
+            if (alert.reason == StationAlertReason.Idle)
+            {
+                __result = rState.AnyAutoRuleEnabled
+                    ? "Idle - auto-recycle rules are watching for new items."
+                    : "Idle - queue gear, parts, salvage or ships in the Recycler section.";
+                return false;
+            }
+            return true;
+        }
 
         if (OfficerAcademyService.IsAcademy(station))
         {
