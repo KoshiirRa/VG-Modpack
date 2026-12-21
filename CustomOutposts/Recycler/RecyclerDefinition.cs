@@ -36,7 +36,8 @@ public sealed class RecyclerDefinition : CustomOutpostDefinition
         "(fitted modules return to the Armory intact); T4-T5 can recover Aspects from high-rarity gear. Never touches equipped, " +
         "favourite or locked items or active fleet ships, and grants no Workshop Credit.";
 
-    public override Color AccentColor => new Color(0.86f, 0.62f, 0.28f, 1f);
+    // Recycling-symbol green (#00A651), deeper than the Crew Barracks mint so the two stay apart.
+    public override Color AccentColor => new Color(0f, 0.651f, 0.318f, 1f);
     public override string SignaturePart => "Tungsten Carbide";
     public override int MaxPerSystem => 1;
     public override bool HasDedicatedOperationsSection => true;
