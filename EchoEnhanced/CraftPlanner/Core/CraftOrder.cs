@@ -76,7 +76,17 @@ namespace EchoEnhanced.CraftPlanner
         /// <summary>Set by Resume: this task's next start accepts the live fee and level instead of pausing again.</summary>
         public bool AcceptLive { get; set; }
 
+        /// <summary>When a plan step was split into several Forge jobs: this task's job number (1-based) and the job count.</summary>
+        public int Part { get; set; }
+        public int Parts { get; set; }
+
         public bool IsOpen => State == CraftOrderTaskState.Pending || State == CraftOrderTaskState.Started;
+
+        /// <summary>Tasks of one split step share this key; empty when the step runs as one job.</summary>
+        public string GroupKey => Parts > 1 ? Kind + ":" + ProducerId : string.Empty;
+
+        /// <summary>The name to show: "Tungsten Carbide (job 2/4)" for a split step.</summary>
+        public string Label => Parts > 1 ? $"{Name} (job {Part}/{Parts})" : Name;
     }
 
     public sealed class CraftOrderLogEntry
@@ -111,6 +121,8 @@ namespace EchoEnhanced.CraftPlanner
 
         public bool IsActive => State == CraftOrderState.Running || State == CraftOrderState.Paused;
         public bool HasOpenJobs => Tasks.Any(t => t.State == CraftOrderTaskState.Started);
+        /// <summary>The final craft, or every job of it when it was split.</summary>
+        public IEnumerable<CraftOrderTask> FinalTasks => Tasks.Where(t => t.Kind == CraftOrderTaskKind.Final);
         public long FeesPaid => Tasks.Sum(t => t.FeePaid);
         public CraftOrderTask Task(string id) => Tasks.FirstOrDefault(t => t.Id == id);
 
@@ -194,28 +206,43 @@ namespace EchoEnhanced.CraftPlanner
                 .SelectMany(s => s.Inputs).Where(i => i.Count > 0).Select(i => i.ItemId));
 
             // 2. Steps in plan order (deepest first, final last), each remote step followed by its output shipment.
+            //    A split step becomes one task per Forge job; the jobs don't wait for each other.
             foreach (var step in plan.Steps)
             {
                 if (step.Cycles <= 0) continue;
-                var task = new CraftOrderTask
+                var kind = step.Kind == PlanStepKind.Refine ? CraftOrderTaskKind.Refine : step.Kind == PlanStepKind.Final ? CraftOrderTaskKind.Final : CraftOrderTaskKind.Craft;
+                bool split = step.Jobs > 1 && kind != CraftOrderTaskKind.Refine;
+                var parts = split
+                    ? step.Parts.Select(p => (p.Cycles, p.Inputs, p.Outputs, p.Fee)).ToList()
+                    : new List<(int Cycles, List<PlanItemQty> Inputs, List<PlanItemQty> Outputs, long Fee)> { (step.Cycles, step.Inputs, step.Outputs, step.Fee) };
+                var stepTasks = new List<CraftOrderTask>();
+                for (int n = 0; n < parts.Count; n++)
                 {
-                    Id = NewId(),
-                    Kind = step.Kind == PlanStepKind.Refine ? CraftOrderTaskKind.Refine : step.Kind == PlanStepKind.Final ? CraftOrderTaskKind.Final : CraftOrderTaskKind.Craft,
-                    Name = step.Name,
-                    ProducerId = step.ProducerId,
-                    Amount = step.Cycles,
-                    SiteId = step.SiteId,
-                    SiteName = step.SiteName,
-                    Inputs = step.Inputs.Where(i => i.Count > 0).Select(i => new PlanItemQty(i.ItemId, i.Count)).ToList(),
-                    Outputs = step.Outputs.Where(o => o.Count > 0).Select(o => new PlanItemQty(o.ItemId, o.Count)).ToList(),
-                    QuotedFee = step.Fee,
-                    QuotedLevel = step.Kind == PlanStepKind.Final ? plan.Target.Level : 0
-                };
-                order.Tasks.Add(task);
+                    var part = parts[n];
+                    if (part.Cycles <= 0) continue;
+                    var task = new CraftOrderTask
+                    {
+                        Id = NewId(),
+                        Kind = kind,
+                        Name = step.Name,
+                        ProducerId = step.ProducerId,
+                        Amount = part.Cycles,
+                        SiteId = step.SiteId,
+                        SiteName = step.SiteName,
+                        Inputs = part.Inputs.Where(i => i.Count > 0).Select(i => new PlanItemQty(i.ItemId, i.Count)).ToList(),
+                        Outputs = part.Outputs.Where(o => o.Count > 0).Select(o => new PlanItemQty(o.ItemId, o.Count)).ToList(),
+                        QuotedFee = part.Fee,
+                        QuotedLevel = step.Kind == PlanStepKind.Final ? plan.Target.Level : 0,
+                        Part = split ? n + 1 : 0,
+                        Parts = split ? parts.Count : 0
+                    };
+                    order.Tasks.Add(task);
+                    stepTasks.Add(task);
+                }
 
-                if (step.SiteId != forge)
+                if (step.SiteId != forge && stepTasks.Count > 0)
                 {
-                    var carry = task.Outputs.Where(o => forgeInputs.Contains(o.ItemId)).Select(o => new PlanItemQty(o.ItemId, o.Count)).ToList();
+                    var carry = step.Outputs.Where(o => o.Count > 0 && forgeInputs.Contains(o.ItemId)).Select(o => new PlanItemQty(o.ItemId, o.Count)).ToList();
                     if (carry.Count > 0)
                     {
                         order.Tasks.Add(new CraftOrderTask
@@ -229,7 +256,7 @@ namespace EchoEnhanced.CraftPlanner
                             DestinationName = plan.Target.ForgeName,
                             Items = carry,
                             QuotedFee = step.TransportFee,
-                            DependsOn = new List<string> { task.Id }
+                            DependsOn = stepTasks.Select(x => x.Id).ToList()
                         });
                     }
                 }
@@ -241,7 +268,7 @@ namespace EchoEnhanced.CraftPlanner
                 var needs = new HashSet<string>(t.Inputs.Select(i => i.ItemId));
                 foreach (var other in order.Tasks)
                 {
-                    if (ReferenceEquals(other, t)) continue;
+                    if (ReferenceEquals(other, t) || (t.GroupKey.Length > 0 && other.GroupKey == t.GroupKey)) continue;
                     bool feeds = other.Kind == CraftOrderTaskKind.Ship
                         ? other.DestinationId == t.SiteId && other.Items.Any(i => needs.Contains(i.ItemId))
                         : other.SiteId == t.SiteId && other.Kind != CraftOrderTaskKind.Final && other.Outputs.Any(o => needs.Contains(o.ItemId));
@@ -255,7 +282,9 @@ namespace EchoEnhanced.CraftPlanner
                 order = null;
                 return false;
             }
-            order.AddLog($"Order confirmed: {order.Quantity}× {order.TargetLabel} at {order.ForgeName}, {order.Tasks.Count} task(s), quoted fees {order.QuotedTotalFees:N0} cr.", nowUtc);
+            int splitSteps = plan.Steps.Count(s => s.Jobs > 1 && s.Kind != PlanStepKind.Refine);
+            order.AddLog($"Order confirmed: {order.Quantity}× {order.TargetLabel} at {order.ForgeName}, {order.Tasks.Count} task(s), quoted fees {order.QuotedTotalFees:N0} cr."
+                + (splitSteps > 0 ? $" {splitSteps} long step(s) run as parallel Forge jobs." : string.Empty), nowUtc);
             return true;
         }
 

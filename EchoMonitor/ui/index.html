@@ -8410,6 +8410,7 @@
     let html = '<div class="card" style="margin-bottom:12px">';
     html += '<div style="font-weight:600;margin-bottom:6px">' + esc(sum.headline || "") + "</div>";
     html += '<div class="mono" style="font-size:12px">' + esc(sum.totalsLine || "") + "</div>";
+    if (res.totals && res.totals.splitText) html += '<div class="mono" style="font-size:12px">' + esc(res.totals.splitText) + "</div>";
     html += '<div class="muted" style="font-size:11px;margin-top:6px">Credits ' + cpCr(t.credits) + " · reserve " + cpCr(t.creditReserve) + (t.withinReserve ? "" : ' · <span style="color:var(--red,#e5484d)">fees would breach the reserve</span>') + "</div>";
     if (res.canStart && res.draftId) {
       const queueMode = res.startMode === "queue";
@@ -8431,7 +8432,7 @@
     for (const s of res.steps || []) {
       const outs = (s.outputs || []).map(o => fmtNum(o.count) + "× " + esc(o.name)).join(", ");
       const ins = (s.inputs || []).map(o => fmtNum(o.count) + "× " + esc(o.name)).join(", ");
-      stepRows.push("<tr>" + cpTd(String(s.index), true) + cpTd(esc(s.kind)) + cpTd(esc(s.name) + " ×" + fmtNum(s.cycles)) + cpTd(esc(s.siteName) + (s.local ? "" : ' <span class="muted">(remote)</span>')) +
+      stepRows.push("<tr>" + cpTd(String(s.index), true) + cpTd(esc(s.kind)) + cpTd(esc(s.name) + " ×" + fmtNum(s.cycles) + ((s.jobs || 1) > 1 ? '<br><span class="muted" style="font-size:11px">' + fmtNum(s.jobs) + " parallel jobs: " + (s.parts || []).map(p => fmtNum(p.cycles)).join(" / ") + " (~" + cpDur(s.unsplitSeconds) + " as one job)</span>" : "")) + cpTd(esc(s.siteName) + (s.local ? "" : ' <span class="muted">(remote)</span>')) +
         cpTd('<span style="font-size:11px">' + ins + "</span>") + cpTd('<span style="font-size:11px">' + outs + "</span>") + cpTd(cpCr((s.fee || 0) + (s.transportFee || 0)), true) +
         cpTd(cpDur(s.waitSeconds) + " / " + cpDur(s.durationSeconds) + (s.transportSeconds > 0 ? " / " + cpDur(s.transportSeconds) : ""), true) + cpTd(cpDur(s.finishSeconds), true) + "</tr>");
       if ((s.siteOptions || []).length > 1) {

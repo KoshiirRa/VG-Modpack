@@ -109,6 +109,25 @@ namespace EchoEnhanced.CraftPlanner
         /// <summary>All sites that could run the step, with the default marked. The plan never commits to one.</summary>
         public List<PlanSiteOption> SiteOptions { get; set; } = new List<PlanSiteOption>();
         public List<string> Notes { get; set; } = new List<string>();
+        /// <summary>
+        /// Set when the step is split: one entry per Forge job, all crafting at the same time in the Forge's slots.
+        /// Empty when the step runs as one job.
+        /// </summary>
+        public List<PlanStepPart> Parts { get; set; } = new List<PlanStepPart>();
+        /// <summary>How long crafting would take as one job (only set when the step is split).</summary>
+        public double UnsplitSeconds { get; set; }
+
+        /// <summary>Number of Forge jobs the step is started as (1 when not split).</summary>
+        public int Jobs => Parts.Count > 1 ? Parts.Count : 1;
+    }
+
+    /// <summary>One job of a split step. The parts add up to the step, except that canisters are rounded up per job.</summary>
+    public sealed class PlanStepPart
+    {
+        public int Cycles { get; set; }
+        public List<PlanItemQty> Inputs { get; set; } = new List<PlanItemQty>();
+        public List<PlanItemQty> Outputs { get; set; } = new List<PlanItemQty>();
+        public long Fee { get; set; }
     }
 
     public sealed class PlanPullItem
@@ -200,6 +219,10 @@ namespace EchoEnhanced.CraftPlanner
         public long CreditReserve { get; set; }
         public bool WithinReserve => Credits - TotalFees >= CreditReserve;
         public double FinishSeconds { get; set; }
+        /// <summary>When steps were split: the finish time the same plan would have as one job per step. 0 otherwise.</summary>
+        public double UnsplitFinishSeconds { get; set; }
+        /// <summary>Steps started as more than one Forge job.</summary>
+        public int SplitSteps { get; set; }
         public int CraftSteps { get; set; }
         public int RefineSteps { get; set; }
         public int PullLegs { get; set; }

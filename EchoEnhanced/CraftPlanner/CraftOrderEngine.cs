@@ -401,8 +401,7 @@ namespace EchoEnhanced.CraftPlanner.Game
         public void OnForgeDelivery(string supplyKey, string location)
         {
             var order = Active;
-            var final = order?.Tasks.FirstOrDefault(t => t.Kind == CraftOrderTaskKind.Final);
-            if (final == null || final.JobKey != supplyKey || string.IsNullOrEmpty(location)) return;
+            if (order == null || string.IsNullOrEmpty(location) || !order.FinalTasks.Any(t => t.JobKey == supplyKey)) return;
             if (string.IsNullOrEmpty(order.DeliveredTo)) order.DeliveredTo = location;
             else if (!order.DeliveredTo.Split(new[] { " and " }, StringSplitOptions.None).Contains(location)) order.DeliveredTo += " and " + location;
         }
@@ -526,7 +525,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                     { "inputs", Qty(t.Inputs) }, { "outputs", Qty(t.Outputs) }, { "items", Qty(t.Items) },
                     { "deps", new JsonArray(t.DependsOn.Select(d => (JsonValue)d).ToArray()) },
                     { "fee", t.QuotedFee }, { "level", t.QuotedLevel }, { "state", t.State.ToString() }, { "key", t.JobKey },
-                    { "paid", t.FeePaid }, { "started", Iso(t.StartedUtc) }, { "done", Iso(t.DoneUtc) }
+                    { "paid", t.FeePaid }, { "started", Iso(t.StartedUtc) }, { "done", Iso(t.DoneUtc) },
+                    { "part", t.Part }, { "parts", t.Parts }
                 });
             }
             return new JsonObject
@@ -561,7 +561,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                         DestinationName = Str(t, "destName"), Inputs = QtyList(t["inputs"]), Outputs = QtyList(t["outputs"]), Items = QtyList(t["items"]),
                         DependsOn = t["deps"].IsJsonArray ? t["deps"].AsJsonArray.Where(d => d.IsString).Select(d => d.AsString).ToList() : new List<string>(),
                         QuotedFee = Long(t, "fee"), QuotedLevel = Int(t, "level"), State = Enum(t, "state", CraftOrderTaskState.Pending),
-                        JobKey = Str(t, "key"), FeePaid = Long(t, "paid"), StartedUtc = Date(t, "started"), DoneUtc = Date(t, "done")
+                        JobKey = Str(t, "key"), FeePaid = Long(t, "paid"), StartedUtc = Date(t, "started"), DoneUtc = Date(t, "done"),
+                        Part = Int(t, "part"), Parts = Int(t, "parts")
                     });
                 }
             }
@@ -725,8 +726,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                 string progress = t.State == CraftOrderTaskState.Started ? _world.Progress(o, t) : string.Empty;
                 tasks.Add(new JsonObject
                 {
-                    { "id", t.Id }, { "kind", t.Kind.ToString() }, { "name", t.Name }, { "amount", t.Amount },
-                    { "siteName", t.SiteName }, { "destinationName", t.DestinationName }, { "state", t.State.ToString() },
+                    { "id", t.Id }, { "kind", t.Kind.ToString() }, { "name", t.Label }, { "amount", t.Amount },
+                    { "part", t.Part }, { "parts", t.Parts }, { "siteName", t.SiteName }, { "destinationName", t.DestinationName }, { "state", t.State.ToString() },
                     { "waiting", t.State == CraftOrderTaskState.Pending ? t.Waiting : string.Empty }, { "progress", progress },
                     { "quotedFee", t.QuotedFee }, { "feePaid", t.FeePaid }, { "dependsOn", new JsonArray(t.DependsOn.Select(d => (JsonValue)d).ToArray()) }
                 });

@@ -27,12 +27,45 @@ namespace EchoEnhanced.CraftPlanner
             if (input == null) return CraftPlan.Failure("No planner input.");
             try
             {
-                return new Run(input).Execute();
+                return WithSplitJobs(input, new Run(input, null).Execute());
             }
             catch (Exception ex)
             {
                 return CraftPlan.Failure("The planner hit an unexpected error: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Plans again with long craft steps split across the selected Forge's free slots (see <see cref="CraftJobSplitter"/>).
+        /// The split plan is used only when it is still feasible, costs no more in fees or freight and finishes sooner.
+        /// </summary>
+        private static CraftPlan WithSplitJobs(CraftPlanInput input, CraftPlan plan)
+        {
+            double minJob = input.Limits?.SplitMinJobSeconds ?? 0;
+            if (!plan.Ok || !plan.Feasible || minJob <= 0) return plan;
+            var forge = input.Sites?.FirstOrDefault(s => s != null && s.Id == input.ForgeSiteId);
+            var splits = CraftJobSplitter.Choose(plan, input.ForgeSiteId, forge?.FreeJobSlots ?? 0, minJob);
+            if (splits.Count == 0) return plan;
+
+            var split = new Run(input, splits).Execute();
+            if (!split.Ok || !split.Feasible)
+            {
+                plan.Warnings.Add("Long steps were not split into parallel Forge jobs: each job rounds its canisters up on its own, and the extra canisters are not available.");
+                return plan;
+            }
+            if (split.Totals.FreightFees > plan.Totals.FreightFees)
+            {
+                plan.Warnings.Add("Long steps were not split into parallel Forge jobs: the extra canisters each job rounds up to would need more Global Depots freight.");
+                return plan;
+            }
+            if (split.Totals.TotalFees > plan.Totals.TotalFees)
+            {
+                plan.Warnings.Add($"Long steps were not split into parallel Forge jobs: making the extra canisters each job rounds up to would cost {split.Totals.TotalFees - plan.Totals.TotalFees:N0} cr more in fees.");
+                return plan;
+            }
+            if (split.Totals.FinishSeconds >= plan.Totals.FinishSeconds - 1) return plan;
+            split.Totals.UnsplitFinishSeconds = plan.Totals.FinishSeconds;
+            return split;
         }
 
         // ------------------------------------------------------------------ internals
@@ -103,6 +136,8 @@ namespace EchoEnhanced.CraftPlanner
             public Producer Producer;
             public PlanSite Site;
             public int Units;
+            /// <summary>"craft:&lt;recipe&gt;" or "refine:&lt;ore&gt;"; matches <see cref="CraftJobSplitter.Key"/> for craft steps.</summary>
+            public string Key = string.Empty;
             public readonly List<string> InputItems = new List<string>();
             public bool FinishComputed;
         }
@@ -125,16 +160,25 @@ namespace EchoEnhanced.CraftPlanner
             private readonly Dictionary<string, LegState> _legs = new Dictionary<string, LegState>(StringComparer.Ordinal);
             private readonly Dictionary<string, StepState> _steps = new Dictionary<string, StepState>(StringComparer.Ordinal);
             private readonly List<StepState> _stepOrder = new List<StepState>();
+            private readonly Dictionary<string, int> _splits;
             private PlanSite _forge;
             private PlanRecipe _target;
             private long _freightFees;
             private int _nodeCount;
 
-            public Run(CraftPlanInput input)
+            public Run(CraftPlanInput input, Dictionary<string, int> splits)
             {
                 _in = input;
                 _limits = input.Limits ?? new PlanLimits();
+                _splits = splits;
             }
+
+            /// <summary>Jobs a craft step runs as in this run (1 = not split). Never more jobs than crafts.</summary>
+            private int Parts(string key, int units)
+                => _splits != null && _splits.TryGetValue(key, out int parts) ? Math.Max(1, Math.Min(parts, Math.Max(1, units))) : 1;
+
+            private int StepCanisters(string key, double amountPerUnit, int units)
+                => CraftJobSplitter.Canisters(amountPerUnit, units, Parts(key, units));
 
             public CraftPlan Execute()
             {
@@ -394,7 +438,7 @@ namespace EchoEnhanced.CraftPlanner
                 }
                 foreach (var m in _target.MaterialInputs)
                 {
-                    if (m != null && m.AmountPerUnit > 0) AddDemand(m.CanisterItemId, _forge.Id, RoundUpToCanisters(m.AmountPerUnit * qty));
+                    if (m != null && m.AmountPerUnit > 0) AddDemand(m.CanisterItemId, _forge.Id, StepCanisters(CraftJobSplitter.FinalKey, m.AmountPerUnit, qty));
                 }
             }
 
@@ -687,8 +731,8 @@ namespace EchoEnhanced.CraftPlanner
                 foreach (var m in r.MaterialInputs)
                 {
                     if (m.AmountPerUnit <= 0) continue;
-                    int extra = RoundUpToCanisters(m.AmountPerUnit * step.Units) - RoundUpToCanisters(m.AmountPerUnit * oldCycles);
-                    AddDemand(m.CanisterItemId, step.Site.Id, extra);
+                    int extra = StepCanisters(step.Key, m.AmountPerUnit, step.Units) - StepCanisters(step.Key, m.AmountPerUnit, oldCycles);
+                    AddDemand(m.CanisterItemId, step.Site.Id, Math.Max(0, extra));
                 }
                 return got;
             }
@@ -855,6 +899,7 @@ namespace EchoEnhanced.CraftPlanner
                 {
                     Producer = p,
                     Site = site,
+                    Key = key,
                     Step = new PlanStep
                     {
                         Kind = kind,
@@ -959,7 +1004,10 @@ namespace EchoEnhanced.CraftPlanner
                 st.WaitSeconds = s.Site.FreeJobSlots > 0 ? 0 : Math.Max(0, s.Site.SlotWaitSeconds);
                 if (s.Producer.Recipe != null)
                 {
-                    st.DurationSeconds = s.Units * s.Producer.Recipe.CraftSeconds / Math.Max(0.0001, s.Site.CraftSpeed);
+                    int parts = Parts(s.Key, s.Units);
+                    double perUnit = s.Producer.Recipe.CraftSeconds / Math.Max(0.0001, s.Site.CraftSpeed);
+                    st.DurationSeconds = CraftJobSplitter.LargestJob(s.Units, parts) * perUnit;
+                    st.UnsplitSeconds = parts > 1 ? s.Units * perUnit : 0;
                     st.Fee = FeePerUnit(s.Producer.Recipe.CraftCost, s.Site.FeeShare) * s.Units;
                 }
                 else if (s.Producer.Ore != null)
@@ -1040,12 +1088,16 @@ namespace EchoEnhanced.CraftPlanner
                     Local = true,
                     StartSeconds = start,
                     WaitSeconds = _forge.FreeJobSlots > 0 ? 0 : Math.Max(0, _forge.SlotWaitSeconds),
-                    DurationSeconds = qty * _target.CraftSeconds / Math.Max(0.0001, _forge.CraftSpeed),
                     Fee = FeePerUnit(_target.CraftCost, _forge.FeeShare) * qty
                 };
+                int finalParts = Parts(CraftJobSplitter.FinalKey, qty);
+                double finalPerUnit = _target.CraftSeconds / Math.Max(0.0001, _forge.CraftSpeed);
+                final.DurationSeconds = CraftJobSplitter.LargestJob(qty, finalParts) * finalPerUnit;
+                final.UnsplitSeconds = finalParts > 1 ? qty * finalPerUnit : 0;
                 final.Outputs.Add(new PlanItemQty(_target.Id, qty));
                 foreach (var i in _target.ItemInputs) if (i.Count > 0) final.Inputs.Add(new PlanItemQty(i.ItemId, i.Count * qty));
-                foreach (var m in _target.MaterialInputs) if (m.AmountPerUnit > 0) final.Inputs.Add(new PlanItemQty(m.CanisterItemId, RoundUpToCanisters(m.AmountPerUnit * qty)));
+                foreach (var m in _target.MaterialInputs) if (m.AmountPerUnit > 0) final.Inputs.Add(new PlanItemQty(m.CanisterItemId, StepCanisters(CraftJobSplitter.FinalKey, m.AmountPerUnit, qty)));
+                AddParts(final, _target, finalParts, perCraftOutputs: new[] { new PlanItemQty(_target.Id, 1) }, feePerUnit: FeePerUnit(_target.CraftCost, _forge.FeeShare));
                 final.FinishSeconds = final.StartSeconds + final.WaitSeconds + final.DurationSeconds;
                 final.SiteOptions.Add(new PlanSiteOption { SiteId = _forge.Id, SiteName = _forge.Name, SystemName = _forge.SystemName, Local = true, Default = true, FinishSeconds = final.FinishSeconds, Fee = final.Fee, Note = "final assembly stays at the selected Forge" });
 
@@ -1056,8 +1108,10 @@ namespace EchoEnhanced.CraftPlanner
                     st.Cycles = s.Units;
                     if (s.Producer.Recipe != null)
                     {
-                        foreach (var i in s.Producer.Recipe.ItemInputs) if (i.Count > 0) st.Inputs.Add(new PlanItemQty(i.ItemId, i.Count * s.Units));
-                        foreach (var m in s.Producer.Recipe.MaterialInputs) if (m.AmountPerUnit > 0) st.Inputs.Add(new PlanItemQty(m.CanisterItemId, RoundUpToCanisters(m.AmountPerUnit * s.Units)));
+                        var r = s.Producer.Recipe;
+                        foreach (var i in r.ItemInputs) if (i.Count > 0) st.Inputs.Add(new PlanItemQty(i.ItemId, i.Count * s.Units));
+                        foreach (var m in r.MaterialInputs) if (m.AmountPerUnit > 0) st.Inputs.Add(new PlanItemQty(m.CanisterItemId, StepCanisters(s.Key, m.AmountPerUnit, s.Units)));
+                        AddParts(st, r, Parts(s.Key, s.Units), r.Outputs.Where(o => o.Count > 0), FeePerUnit(r.CraftCost, s.Site.FeeShare));
                     }
                     else if (s.Producer.Ore != null)
                     {
@@ -1152,6 +1206,11 @@ namespace EchoEnhanced.CraftPlanner
                 {
                     _plan.Unknowns.Add($"Intermediates crafted at {_forge.Name} are assumed usable by the next step there (station storage or your docked hold). Check this in game for each intermediate.");
                 }
+                foreach (var st in _plan.Steps.Where(x => x.Jobs > 1))
+                {
+                    st.Notes.Add($"Split into {st.Jobs} jobs of {string.Join(" / ", st.Parts.Select(x => x.Cycles.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)))} crafts that run at the same time in {_forge.Name}'s slots: "
+                        + $"~{CraftPlanText.Duration(st.DurationSeconds)} of crafting instead of ~{CraftPlanText.Duration(st.UnsplitSeconds)}. Same fee; canisters are rounded up per job.");
+                }
                 int localSteps = _stepOrder.Count(s => s.Units > 0 && s.Site.Id == _forge.Id) + 1;
                 if (localSteps > Math.Max(0, _forge.FreeJobSlots))
                 {
@@ -1168,6 +1227,7 @@ namespace EchoEnhanced.CraftPlanner
                 t.Credits = _limits.Credits;
                 t.CreditReserve = _limits.CreditReserve;
                 t.FinishSeconds = final.FinishSeconds;
+                t.SplitSteps = _plan.Steps.Count(s => s.Jobs > 1);
                 t.CraftSteps = _plan.Steps.Count(s => s.Kind != PlanStepKind.Refine);
                 t.RefineSteps = _plan.Steps.Count(s => s.Kind == PlanStepKind.Refine);
                 t.PullLegs = _plan.Pulls.Count;
@@ -1184,6 +1244,22 @@ namespace EchoEnhanced.CraftPlanner
                 _plan.Message = _plan.Feasible
                     ? $"Plan ready: {qty:N0}x {DisplayTarget()} at {_forge.Name}."
                     : $"{_plan.Shortages.Count} shortage(s): {string.Join(", ", _plan.Shortages.Take(3).Select(s => $"{s.Missing:N0}x {s.Name}"))}{(_plan.Shortages.Count > 3 ? ", ..." : string.Empty)}.";
+            }
+
+            /// <summary>Fills <see cref="PlanStep.Parts"/> for a step that runs as several jobs.</summary>
+            private static void AddParts(PlanStep step, PlanRecipe r, int parts, IEnumerable<PlanItemQty> perCraftOutputs, long feePerUnit)
+            {
+                step.Parts.Clear();
+                if (parts < 2) return;
+                var outs = perCraftOutputs.ToList();
+                foreach (int units in CraftJobSplitter.SplitUnits(step.Cycles, parts))
+                {
+                    var part = new PlanStepPart { Cycles = units, Fee = feePerUnit * units };
+                    foreach (var i in r.ItemInputs) if (i.Count > 0) part.Inputs.Add(new PlanItemQty(i.ItemId, i.Count * units));
+                    foreach (var m in r.MaterialInputs) if (m.AmountPerUnit > 0) part.Inputs.Add(new PlanItemQty(m.CanisterItemId, RoundUpToCanisters(m.AmountPerUnit * units)));
+                    foreach (var o in outs) part.Outputs.Add(new PlanItemQty(o.ItemId, o.Count * units));
+                    step.Parts.Add(part);
+                }
             }
 
             // -------------------------------------------------------------- helpers

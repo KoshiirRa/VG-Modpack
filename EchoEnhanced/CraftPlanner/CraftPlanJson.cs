@@ -77,6 +77,9 @@ namespace EchoEnhanced.CraftPlanner.Game
                         { "transportSeconds", Math.Round(s.TransportSeconds, 1) },
                         { "startSeconds", Math.Round(s.StartSeconds, 1) },
                         { "finishSeconds", Math.Round(s.FinishSeconds, 1) },
+                        { "jobs", s.Jobs },
+                        { "unsplitSeconds", Math.Round(s.UnsplitSeconds, 1) },
+                        { "parts", Arr(s.Parts, p => new JsonObject { { "cycles", p.Cycles }, { "fee", p.Fee } }) },
                         { "siteOptions", Arr(s.SiteOptions, o => new JsonObject
                             {
                                 { "siteGuid", o.SiteId },
@@ -154,6 +157,9 @@ namespace EchoEnhanced.CraftPlanner.Game
                         { "withinReserve", plan.Totals.WithinReserve },
                         { "finishSeconds", Math.Round(plan.Totals.FinishSeconds, 1) },
                         { "finishText", CraftPlanText.Duration(plan.Totals.FinishSeconds) },
+                        { "unsplitFinishSeconds", Math.Round(plan.Totals.UnsplitFinishSeconds, 1) },
+                        { "splitSteps", plan.Totals.SplitSteps },
+                        { "splitText", CraftPlanText.SplitLine(plan) },
                         { "craftSteps", plan.Totals.CraftSteps },
                         { "refineSteps", plan.Totals.RefineSteps },
                         { "pullLegs", plan.Totals.PullLegs },

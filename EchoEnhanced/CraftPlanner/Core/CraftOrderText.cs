@@ -37,10 +37,10 @@ namespace EchoEnhanced.CraftPlanner
             string head = $"{StateLabel(o.State)}: {o.Quantity}× {o.TargetLabel} at {o.ForgeName}, {done}/{o.Tasks.Count} task(s) done, fees {CraftPlanText.Credits(o.FeesPaid)} of {CraftPlanText.Credits(o.QuotedTotalFees)} quoted.";
             if (o.State == CraftOrderState.Paused || o.State == CraftOrderState.Stopped || o.State == CraftOrderState.Completed)
                 return string.IsNullOrEmpty(o.Message) ? head : head + " " + o.Message;
-            var running = o.Tasks.Where(t => t.State == CraftOrderTaskState.Started).Select(t => t.Name).ToList();
+            var running = o.Tasks.Where(t => t.State == CraftOrderTaskState.Started).Select(t => t.Label).ToList();
             var next = o.Tasks.FirstOrDefault(t => t.State == CraftOrderTaskState.Pending);
             if (running.Count > 0) head += " Running: " + string.Join(", ", running.Take(3)) + (running.Count > 3 ? $" +{running.Count - 3} more." : ".");
-            if (next != null) head += $" Next: {next.Name}" + (string.IsNullOrEmpty(next.Waiting) ? "." : $" ({next.Waiting}).");
+            if (next != null) head += $" Next: {next.Label}" + (string.IsNullOrEmpty(next.Waiting) ? "." : $" ({next.Waiting}).");
             return head;
         }
 
@@ -52,7 +52,7 @@ namespace EchoEnhanced.CraftPlanner
             foreach (var t in o.Tasks.Take(max))
             {
                 string extra = t.State == CraftOrderTaskState.Pending && !string.IsNullOrEmpty(t.Waiting) ? $" ({t.Waiting})" : string.Empty;
-                lines.Add($"{TaskStateLabel(t.State)}: {t.Name}{extra}");
+                lines.Add($"{TaskStateLabel(t.State)}: {t.Label}{extra}");
             }
             if (o.Tasks.Count > max) lines.Add($"+{o.Tasks.Count - max} more task(s)");
             return lines;

@@ -86,7 +86,16 @@ namespace EchoEnhanced.CraftPlanner
             string where = s.Local ? s.SiteName : $"{s.SiteName} (remote)";
             string kind = s.Kind == PlanStepKind.Refine ? "Refine" : (s.Kind == PlanStepKind.Final ? "Final" : "Craft");
             string extra = s.SiteOptions.Count > 1 ? $" · {s.SiteOptions.Count} site options" : string.Empty;
+            if (s.Jobs > 1) extra = $" · {s.Jobs} parallel jobs" + extra;
             return $"{s.Index}. {kind} {s.Name} x{Count(s.Cycles)} at {where} -> {outs} · {Credits(s.Fee + s.TransportFee)} · done ~{Duration(s.FinishSeconds)}{extra}";
+        }
+
+        /// <summary>"2 long step(s) run as parallel Forge jobs: ready in ~1h 5m instead of ~3h 40m." Empty when nothing is split.</summary>
+        public static string SplitLine(CraftPlan plan)
+        {
+            var t = plan?.Totals;
+            if (t == null || t.SplitSteps <= 0 || t.UnsplitFinishSeconds <= 0) return string.Empty;
+            return $"{t.SplitSteps} long step(s) run as parallel Forge jobs: ready in ~{Duration(t.FinishSeconds)} instead of ~{Duration(t.UnsplitFinishSeconds)}.";
         }
 
         public static string PullLine(PlanPullLeg p)
@@ -104,6 +113,8 @@ namespace EchoEnhanced.CraftPlanner
                 if (plan.Shortages.Count > maxShortages) lines.Add($"- ... and {plan.Shortages.Count - maxShortages} more");
             }
             lines.Add(TotalsLine(plan));
+            string split = SplitLine(plan);
+            if (split.Length > 0) lines.Add(split);
             if (plan.Ambiguities.Count > 0) lines.Add($"{plan.Ambiguities.Count} item(s) have more than one producer; defaults are marked in the full plan.");
             if (plan.NotShippable.Count > 0) lines.Add($"{plan.NotShippable.Count} stack(s) are present but not shippable (move manually).");
             return lines;

@@ -208,7 +208,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                 MaxJumps = Math.Max(0, _config.CraftPlannerMaxJumps.Value),
                 MaxFeePerLeg = Math.Max(0L, _config.CraftPlannerMaxFeePerLeg.Value),
                 CreditReserve = Math.Max(0L, _config.CraftPlannerMinCreditReserve.Value),
-                MaxDepth = Math.Max(1, Math.Min(32, _config.CraftPlannerMaxExpansionDepth.Value))
+                MaxDepth = Math.Max(1, Math.Min(32, _config.CraftPlannerMaxExpansionDepth.Value)),
+                SplitMinJobSeconds = _config.CraftPlannerSplitJobs.Value ? 60.0 * Math.Max(1, Math.Min(240, _config.CraftPlannerSplitMinJobMinutes.Value)) : 0
             };
         }
 
@@ -241,7 +242,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                     MaxFeePerLeg = lim.MaxFeePerLeg,
                     CreditReserve = lim.CreditReserve,
                     Credits = gp.credits,
-                    MaxDepth = lim.MaxDepth
+                    MaxDepth = lim.MaxDepth,
+                    SplitMinJobSeconds = lim.SplitMinJobSeconds
                 }
             };
 
@@ -680,5 +682,6 @@ namespace EchoEnhanced.CraftPlanner.Game
         public long MaxFeePerLeg { get; set; }
         public long CreditReserve { get; set; }
         public int MaxDepth { get; set; }
+        public double SplitMinJobSeconds { get; set; }
     }
 }

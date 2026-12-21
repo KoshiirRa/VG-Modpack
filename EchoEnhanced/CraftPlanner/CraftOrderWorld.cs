@@ -161,7 +161,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                 probe.Hold = "production paused while the outpost recovers from a raid";
                 return;
             }
-            probe.SlotFree = forge.jobs.Count < forge.maxJobs;
+            probe.FreeSlots = Math.Max(0, forge.maxJobs - forge.jobs.Count);
+            probe.SlotFree = probe.FreeSlots > 0;
             int can = recipe.CountAvailableForCrafting(forge, withDepot: true);
             probe.Ready = can >= task.Amount;
             if (!probe.Ready) probe.Waiting = MissingText(task.Inputs, id => CountForForge(st, id)) is string m && m.Length > 0 ? m : $"inputs for {can}/{task.Amount} crafts";

@@ -198,9 +198,15 @@ Starting re-plans with live data first. It refuses if the plan now has shortages
 - Fees are charged by the game when each job or shipment starts, exactly as if you started it yourself. The finished item is delivered by the game: to your docked ship's cargo, the Armory or station storage, and the order tells you where.
 - **Never twice**: every task records the job or route it started, and the order is stored in your save game next to those jobs. After a reload it carries on from the same point and never starts or pays for a task a second time. A job that disappears counts as finished; it is never recreated.
 
+**Parallel Forge jobs (job splitting)**
+- Every job in a Forge's slots crafts at the same time, so the planner starts a long craft step (or the final craft) as several smaller jobs in the selected Forge's free slots. A 4-hour step split into 4 jobs takes about 1 hour. The plan shows it on the step ("4 parallel jobs: 4,068 / 4,067 / …") and in the summary ("ready in ~1h 05m instead of ~4h 10m"), and the order lists each job as `<step> (job 2/4)`. The next step waits for all of them.
+- The fee is the same: it is charged per craft. Each job rounds its canisters up on its own, so a split can use up to one extra canister per material per extra job. The planner counts those canisters, and only splits when they are available without extra fees or freight. Otherwise the plan says why it didn't split.
+- Free slots are shared fairly with the plan's other steps that could run at the same time. While the order runs, a further job of a split step also waits if starting it would take the last free slot from another step of the order that still needs one.
+- Each job runs at least `SplitMinJobMinutes`. Only the selected Forge is used; splitting across other Forges is planned separately. Orders confirmed before this version keep their single jobs.
+
 **When an order pauses** (it never retries on its own; fix the cause, then **Resume**)
 - You cancel one of its jobs or shipments in the game. Resume starts that task again.
-- A job's fee is higher than quoted, or the final item's level changed (Resume accepts the new value for that task).
+- A job's fee is higher than quoted, or the final item's level changed (Resume accepts the new value for that task, and for the other jobs of a split step).
 - Starting the next task would take your credits below `MinCreditReserve`.
 - Inputs are still missing `StallMinutes` after everything they depend on has finished (for example, a vanilla Supply Export, Auto-Refine or another route took them).
 - A site is no longer usable (outpost lost, recipe no longer available at the Forge, trade routes locked, item can no longer be shipped) or the game refused to start a job.
@@ -211,7 +217,7 @@ Starting re-plans with live data first. It refuses if the plan now has shortages
 
 Limits: items in a ship's hold, the Armory or data items at other outposts are not moved by an order (move them yourself before starting). Other automation (vanilla exports, Auto-Refine, other Global Depots rules) can take inputs and make an order pause.
 
-**Config (`[CraftPlanner]`)**: `Orders` (true; false keeps plans preview only), `StallMinutes` (3; range 1–120, how long missing inputs may wait before the order pauses), `DiscordAlert` (true; post Discord alerts when an order pauses or ends). `MinCreditReserve` above also applies to orders. Orders need `Enabled` = true.
+**Config (`[CraftPlanner]`)**: `Orders` (true; false keeps plans preview only), `StallMinutes` (3; range 1–120, how long missing inputs may wait before the order pauses), `DiscordAlert` (true; post Discord alerts when an order pauses or ends), `SplitJobs` (true; start long craft steps as parallel jobs in the selected Forge's free slots), `SplitMinJobMinutes` (10; range 1–240, the shortest job a split may create). `MinCreditReserve` above also applies to orders. Orders need `Enabled` = true.
 
 **HTTP API**
 - `GET /api/enhanced/craftorders`: the active order with its tasks, progress and recent log, plus the last finished orders.
