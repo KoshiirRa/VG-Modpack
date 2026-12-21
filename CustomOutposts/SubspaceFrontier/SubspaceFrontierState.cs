@@ -167,10 +167,16 @@ public sealed class SubspaceFrontierState
     public const string JsonKey = "frontierData";
     public const int Version = 1;
 
+    /// <summary>Bumped when the Frontier sector's map spot is worked out differently; an older save is moved once on load.</summary>
+    public const int CurrentLayoutVersion = 2;
+
     /// <summary>Guid of the Anomaly Generator that anchors the Frontier (it may no longer exist).</summary>
     public string AnchorStationGuid { get; set; } = string.Empty;
     public string HostSystemGuid { get; set; } = string.Empty;
     public string SectorGuid { get; set; } = string.Empty;
+
+    /// <summary>The layout rule the sector's map position came from (0 for a save made before this was recorded).</summary>
+    public int LayoutVersion { get; set; }
     public List<FrontierSystemRecord> Systems { get; } = new();
     public List<FrontierLinkRecord> Links { get; } = new();
     public FrontierChartJob Job { get; set; }
@@ -208,6 +214,7 @@ public sealed class SubspaceFrontierState
             { "anchor", AnchorStationGuid ?? string.Empty },
             { "host", HostSystemGuid ?? string.Empty },
             { "sectorGuid", SectorGuid ?? string.Empty },
+            { "layout", LayoutVersion },
             { "systems", new JsonArray(Systems.Select(s => (JsonValue)s.ToJson()).ToArray()) },
             { "links", new JsonArray(Links.Select(l => (JsonValue)l.ToJson()).ToArray()) },
             { "totalCharted", TotalSystemsCharted },
@@ -235,6 +242,7 @@ public sealed class SubspaceFrontierState
         if (obj["anchor"].IsString) state.AnchorStationGuid = obj["anchor"].AsString ?? string.Empty;
         if (obj["host"].IsString) state.HostSystemGuid = obj["host"].AsString ?? string.Empty;
         if (obj["sectorGuid"].IsString) state.SectorGuid = obj["sectorGuid"].AsString ?? string.Empty;
+        if (obj["layout"].IsNumber) state.LayoutVersion = Math.Max(0, obj["layout"].AsInteger);
         if (obj["totalCharted"].IsNumber) state.TotalSystemsCharted = Math.Max(0, obj["totalCharted"].AsInteger);
         if (obj["totalCredits"].IsNumber) state.TotalCreditsSpent = Math.Max(0L, obj["totalCredits"].AsLong);
         if (obj["note"].IsString) state.LastNote = obj["note"].AsString ?? string.Empty;

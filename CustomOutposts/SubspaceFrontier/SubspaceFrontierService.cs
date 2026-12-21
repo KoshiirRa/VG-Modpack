@@ -407,6 +407,7 @@ public static class SubspaceFrontierService
             {
                 sector = CreateSector(map, host);
                 state.SectorGuid = sector.guid;
+                state.LayoutVersion = SubspaceFrontierState.CurrentLayoutVersion;
             }
 
             var (fromIndex, toIndex) = SubspaceFrontierRules.LinkFor(job.Index);
@@ -471,8 +472,7 @@ public static class SubspaceFrontierService
             quadrant = QuadrantId,
             isDiscovered = true,
         };
-        // Positioned beyond the rightmost real quadrant, the way the game places expedition sectors, with extra
-        // room so an expedition in progress (which sits in the same strip) does not overlap it.
+        // Positioned beyond the rightmost real quadrant, the way the game places expedition sectors.
         sector.position = SectorPosition(map, host);
         map.AddSector(sector);
         map.MarkLayoutDirty();
@@ -480,6 +480,16 @@ public static class SubspaceFrontierService
     }
 
     private static Vector2 SectorPosition(GalaxyMapData map, SystemMapData host)
+    {
+        if (TrySectorPosition(map, host, out var position)) return position;
+        return new Vector2(4000f, 0f);
+    }
+
+    /// <summary>
+    /// The spot the game gives an expedition sector: just past the rightmost real quadrant, with room for the Frontier's
+    /// full cluster, at the height of the host system.
+    /// </summary>
+    private static bool TrySectorPosition(GalaxyMapData map, SystemMapData host, out Vector2 position)
     {
         try
         {
@@ -492,12 +502,14 @@ public static class SubspaceFrontierService
             float right = expansion.Count > 0 ? expansion.Max(r => r.xMax) : 0f;
             float reach = SystemHexPlacement.ClusterReachFromAnchor(Mathf.Max(1, Cfg?.GetMaxSystems() ?? 12));
             float y = host?.sector != null ? layout.GetSectorOffset(host.sector).y + host.position.y : 0f;
-            return new Vector2(right + 150f + reach + 400f, y);
+            position = new Vector2(right + 150f + reach, y);
+            return true;
         }
         catch (Exception ex)
         {
-            Plugin.Log?.LogWarning($"[SubspaceFrontier] Could not place the Frontier sector from the galaxy layout ({ex.Message}); using a fixed spot.");
-            return new Vector2(4000f, 0f);
+            Plugin.Log?.LogWarning($"[SubspaceFrontier] Could not place the Frontier sector from the galaxy layout ({ex.Message}).");
+            position = default;
+            return false;
         }
     }
 
@@ -775,8 +787,20 @@ public static class SubspaceFrontierService
             state.SectorJson = JsonValue.Null;
             state.SectorGuid = sector.guid;
 
+            // A Frontier saved with an older map spot is moved once to the current one (the position is only layout).
+            if (state.LayoutVersion < SubspaceFrontierState.CurrentLayoutVersion)
+            {
+                if (TrySectorPosition(map, map.GetSystem(state.HostSystemGuid), out var spot))
+                {
+                    sector.position = spot;
+                    Verbose($"Moved the Frontier sector to the current map spot ({spot.x:0}, {spot.y:0}).");
+                }
+                state.LayoutVersion = SubspaceFrontierState.CurrentLayoutVersion;
+            }
+
             EnsureQuadrant(map);
             map.AddSector(sector);
+            map.MarkLayoutDirty();
             GalaxyMapData.MarkSystemsChanged();
             foreach (var system in sector.allSystems)
             {

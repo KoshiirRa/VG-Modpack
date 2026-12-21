@@ -334,6 +334,21 @@ public class SubspaceFrontierLogicTests
     }
 
     [Fact]
+    public void State_round_trips_the_layout_version_and_treats_a_missing_one_as_old()
+    {
+        var state = SampleState();
+        state.LayoutVersion = SubspaceFrontierState.CurrentLayoutVersion;
+        var back = SubspaceFrontierState.FromJson(JsonValue.Parse(state.ToJson(JsonValue.Null).ToString()));
+        Assert.Equal(SubspaceFrontierState.CurrentLayoutVersion, back.LayoutVersion);
+
+        var json = state.ToJson(JsonValue.Null);
+        json.Remove("layout");
+        var old = SubspaceFrontierState.FromJson(JsonValue.Parse(json.ToString()));
+        Assert.Equal(0, old.LayoutVersion);
+        Assert.True(old.LayoutVersion < SubspaceFrontierState.CurrentLayoutVersion);
+    }
+
+    [Fact]
     public void State_FromJson_survives_garbage()
     {
         Assert.Null(SubspaceFrontierState.FromJson(JsonValue.Null));
