@@ -118,7 +118,8 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
   - **Safety Guards**: Never touches equipped, favorited, or locked items, and never touches active player/wingman/assigned fleet ships.
 - **Engine Hooks**: `SupplyNetwork`, `CraftingRecipe`, `InventoryItemType`, `SpaceShipData`, `EquipAspect`, `StationOptionsWindow`.
 
-#### Peaceful Expansion Stage 2: Subspace Frontier System Charting — [#17](../../issues/17)
+#### Peaceful Expansion Stage 2: Subspace Frontier System Charting — [#17](../../issues/17) ✅ Implemented
+- **Shipped** in **CustomOutposts** (`SubspaceFrontier/`), built to the agreed spec in the issue. Differences from the plan below: the sector uses the game's expedition quadrant and is not flagged `isPlayerSector` (the game expects exactly one player sector), links are `PlayerJumpGate` pairs rather than a vanilla wormhole (an `ExpeditionWormhole` is a one-shot door and cannot be pathed), the cost is `10M x 1.5^n`, systems have 4 outpost slots, and the sector is saved whole under `frontierData` instead of in the vanilla map. See the CustomOutposts README.
 Late-game personal empire expansion powered by the **Anomaly Generator** (T5).
 
 - **Galaxy Map Layout**:
