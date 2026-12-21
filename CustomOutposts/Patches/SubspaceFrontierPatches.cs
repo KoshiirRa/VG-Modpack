@@ -1,8 +1,5 @@
 using System;
-using System.Reflection;
-using Behaviour.UI.Spacestation;
 using Behaviour.UI.Tooltip;
-using UnityEngine;
 using CustomOutposts.SubspaceFrontier;
 using HarmonyLib;
 using LightJson;
@@ -11,7 +8,6 @@ using Source.Galaxy.POI;
 using Source.Player;
 using Source.Simulation.Expeditions;
 using Source.Spacestation;
-using Source.Util;
 
 namespace CustomOutposts.Patches;
 
@@ -128,9 +124,8 @@ internal static class SubspaceFrontierPatches
         if (SubspaceFrontierService.IsFrontierSystem(__instance.system)) __result = true;
     }
 
-    // 8. The game shows and checks a hard-coded 2 build slots in three more places. Without these the Empire window hides
-    //    its "+ N slots free" build row (the usual way to build from the map) and the map tooltip and airlock button
-    //    say the system is full.
+    // 8. The game shows and checks a hard-coded 2 build slots in two more places. Without these the Empire window hides
+    //    its "+ N slots free" build row (the way to build from the map) and the map tooltip says the system is full.
     [HarmonyPatch(typeof(EmpireSystemInfo), nameof(EmpireSystemInfo.GetBuildSlots))]
     [HarmonyPostfix]
     private static void EmpireSystemInfo_GetBuildSlots_Postfix(SystemMapData system, ref int __result)
@@ -143,29 +138,5 @@ internal static class SubspaceFrontierPatches
     private static void MapTooltipCardBuilder_GetBuildSlots_Postfix(SystemMapData system, ref int __result)
     {
         if (__result > 0 && SubspaceFrontierService.IsFrontierSystem(system)) __result = SubspaceFrontierService.OutpostCap(system);
-    }
-
-    private static readonly MethodInfo AirlockSetButtonLabel = AccessTools.Method(typeof(Airlock), "SetButtonLabel");
-
-    // The airlock's Build Outpost button labels itself "n / 2" and "Full" from the same hard-coded 2 (the button is
-    // enabled by the refusal check above), so relabel it for Frontier systems.
-    [HarmonyPatch(typeof(Airlock), "RefreshBuildOutpostButton")]
-    [HarmonyPostfix]
-    private static void Airlock_RefreshBuildOutpostButton_Postfix(GameObject ___buildOutpostButton)
-    {
-        try
-        {
-            var system = SpaceStation.current?.system;
-            if (___buildOutpostButton == null || AirlockSetButtonLabel == null || !SubspaceFrontierService.IsFrontierSystem(system)) return;
-
-            int cap = SubspaceFrontierService.OutpostCap(system);
-            int used = StationSiteRules.CountUsedSlots(system);
-            string key = used >= cap ? "@StationBuildOutpostButtonFull" : "@StationBuildOutpostButton";
-            AirlockSetButtonLabel.Invoke(null, new object[] { ___buildOutpostButton, Translation.Translate(key, used, cap) });
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log?.LogWarning($"[SubspaceFrontier] Could not relabel the Build Outpost button: {ex.Message}");
-        }
     }
 }
