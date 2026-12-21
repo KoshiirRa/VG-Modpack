@@ -33,7 +33,7 @@ public sealed class AnomalyGeneratorDefinition : CustomOutpostDefinition
     public override string CustomIconKey => PoiIconKeys.JumpGate;
 
     public override string DisplayName => "Anomaly Generator";
-    public override string BuildTitle => "Anomaly Generator Outpost";
+    public override string BuildTitle => "Anomaly Generator";
     public override string BuildDescription =>
         "Tears open artificial Rift Sites in this system on demand, paid for with credits and station parts from the outpost's " +
         "storage or connected Depots. T1 opens a random combat, mining or salvage Rift; T2+ lets you choose the type, with larger " +
