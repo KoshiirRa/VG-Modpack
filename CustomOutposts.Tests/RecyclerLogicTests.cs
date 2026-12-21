@@ -421,6 +421,53 @@ public sealed class RecyclerLogicTests
     }
 
     // ---------------------------------------------------------------------
+    // EchoMonitor telemetry bridge
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public void Telemetry_ReportsSlotsWaitingJobsEtaAndAutoRules()
+    {
+        var st = new RecyclerState { AutoGearEnabled = true, AutoPartsEnabled = true, PausedStorageFull = true, TotalCanistersProduced = 12 };
+        st.Jobs.Add(new RecyclerJob { Class = RecycleClass.Equipment, Label = "Laser", Duration = 60f, Elapsed = 30f, ItemData = new JsonObject(), FromAutoRule = true });
+        st.Jobs.Add(new RecyclerJob { Class = RecycleClass.Ship, Label = "Old Hauler", Duration = 540f, Elapsed = 540f, ShipGuid = "s1", WaitingForSpace = true });
+        st.Jobs.Add(new RecyclerJob { Class = RecycleClass.Salvage, Label = "40x Scrap", Duration = 120f, ItemData = new JsonObject() });
+
+        var t = RecyclerTelemetryBridge.BuildTelemetry(st, active: true, yieldFraction: 0.6f, slots: 2, speed: 1.5f, maxQueued: 30);
+
+        Assert.Equal(60, t["yieldPct"]);
+        Assert.Equal(3, t["queued"]);
+        Assert.Equal(2, t["running"]);
+        Assert.Equal(1, t["waiting"]);
+        Assert.Equal(true, t["pausedStorageFull"]);
+        Assert.Equal("Gear, Parts", t["autoRules"]);
+        Assert.Equal(12, t["totalCanistersProduced"]);
+
+        var jobs = Assert.IsType<List<Dictionary<string, object>>>(t["jobs"]);
+        Assert.Equal(3, jobs.Count);
+        Assert.Equal("Equipment", jobs[0]["kind"]);
+        Assert.Equal(true, jobs[0]["running"]);
+        Assert.Equal(true, jobs[0]["auto"]);
+        Assert.Equal(50.0, (double)jobs[0]["progressPct"], 1);
+        Assert.Equal(20.0, (double)jobs[0]["etaSeconds"], 3); // 30 s left at x1.5 speed
+        Assert.Equal("Ship", jobs[1]["kind"]);
+        Assert.Equal(-1.0, (double)jobs[1]["etaSeconds"]);    // waiting for room: no ETA
+        Assert.Equal(false, jobs[2]["running"]);
+        Assert.Equal(-1.0, (double)jobs[2]["etaSeconds"]);    // beyond the job slots
+    }
+
+    [Fact]
+    public void Telemetry_EmptyStateIsIdleWithAutoRulesOff()
+    {
+        var t = RecyclerTelemetryBridge.BuildTelemetry(null, active: false, yieldFraction: 0.4f, slots: 0, speed: 0f, maxQueued: 30);
+        Assert.Equal(40, t["yieldPct"]);
+        Assert.Equal(1, t["jobSlots"]);
+        Assert.Equal(0, t["queued"]);
+        Assert.Equal(string.Empty, t["autoRules"]);
+        Assert.Equal(false, t["active"]);
+        Assert.Empty(Assert.IsType<List<Dictionary<string, object>>>(t["jobs"]));
+    }
+
+    // ---------------------------------------------------------------------
     // Workshop Credit stays exclusive to vanilla Salvage Workshops
     // ---------------------------------------------------------------------
 

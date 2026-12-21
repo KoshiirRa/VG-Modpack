@@ -41,6 +41,7 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
 - **Opt-in auto-recycle rules** (all off by default, set per outpost): Armory gear up to a chosen rarity and level with no Aspect installed; all salvage in storage; crafted parts above a stock floor (station construction parts are always kept, and the parts and salvage rules pause while the outpost upgrades).
 - **Safety**: Never touches equipped, favourite or locked items (vanilla has no player item lock, so "locked" means mission, critical or unsellable items). Never touches your flagship, Personal Fleet ships, ships with a carrier, patrol, work bay or Empire Fleet assignment, ships with officers, a Ship Captain, assigned fighters or cargo, ships tied to a mission or in a Dry Dock repair, or ships being boarded. Ships stay in the hangar until their job finishes and are checked again then.
 - **Placement**: Max 1 per system, 1 per sector and 3 empire-wide (configurable). Signature part: `Tungsten Carbide`. Pauses while raided.
+- **EchoMonitor**: Read-only Empire & Refining rows via `RecyclerTelemetryBridge`: a summary (yield, busy slots, waiting jobs, canisters produced, ships broken, active auto rules, output-full or raided) plus a progress bar with ETA for each running job.
 
 ## Building (via `dev-vm`)
 

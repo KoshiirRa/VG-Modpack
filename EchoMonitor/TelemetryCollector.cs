@@ -286,6 +286,7 @@ namespace EchoMonitor
                     bool isCustomDepotOutpost = (int)st.stationType == 100;
                     bool isCustomAcademyOutpost = (int)st.stationType == 101;
                     bool isCustomBarracksOutpost = (int)st.stationType == 102;
+                    bool isCustomRecyclerOutpost = (int)st.stationType == 103;
                     if (isCustomDepotOutpost && st.useDepot)
                     {
                         depots.Add(st);
@@ -328,6 +329,10 @@ namespace EchoMonitor
                     {
                         TryAppendCrewBarracksJobs(st, jobs);
                     }
+                    if (isCustomRecyclerOutpost)
+                    {
+                        TryAppendRecyclerJobs(st, jobs);
+                    }
                     bool hasStalled = PlayerStationStatus.HasStalledRepeatingJob(st)
                         || stationState == PlayerStationState.MissingMaterials
                         || stationState == PlayerStationState.StorageFull
@@ -358,6 +363,10 @@ namespace EchoMonitor
                         else if (isCustomBarracksOutpost)
                         {
                             stationTypeName = "Crew Barracks";
+                        }
+                        else if (isCustomRecyclerOutpost)
+                        {
+                            stationTypeName = "Recycler";
                         }
                     }
 
@@ -1859,6 +1868,92 @@ namespace EchoMonitor
                 });
             }
             catch { }
+        }
+
+        private static bool _recyclerLookedUp;
+        private static System.Reflection.MethodInfo _recyclerTelemetryMethod;
+
+        // Optional integration with the CustomOutposts Recycler: one summary row plus a bar per running job.
+        private static void TryAppendRecyclerJobs(PlayerStation st, List<OutpostJobInfo> jobs)
+        {
+            if (st == null || jobs == null) return;
+            if (!_recyclerLookedUp)
+            {
+                _recyclerLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "CustomOutposts", StringComparison.OrdinalIgnoreCase)) continue;
+                        var bt = asm.GetType("CustomOutposts.Recycler.RecyclerTelemetryBridge", throwOnError: false);
+                        _recyclerTelemetryMethod = bt?.GetMethod("GetRecyclerTelemetry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (_recyclerTelemetryMethod == null) return;
+            try
+            {
+                var dict = _recyclerTelemetryMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                if (dict == null) return;
+
+                bool active = ReadDictBool(dict, "active");
+                bool storageFull = ReadDictBool(dict, "pausedStorageFull");
+                int yieldPct = ReadDictInt(dict, "yieldPct");
+                int slots = ReadDictInt(dict, "jobSlots");
+                int running = ReadDictInt(dict, "running");
+                int waiting = ReadDictInt(dict, "waiting");
+                int canisters = ReadDictInt(dict, "totalCanistersProduced");
+                int shipsBroken = ReadDictInt(dict, "totalShipsBroken");
+                string autoRules = ReadDictString(dict, "autoRules", string.Empty);
+
+                string summary = $"{yieldPct}% Yield | {running}/{slots} slots";
+                if (waiting > 0) summary += $" | {waiting} waiting";
+                summary += $" | {canisters} canisters";
+                if (shipsBroken > 0) summary += $" | {shipsBroken} ships broken";
+                summary += string.IsNullOrEmpty(autoRules) ? " | Auto: off" : $" | Auto: {autoRules}";
+                if (storageFull) summary += " (Output Full)";
+                else if (!active) summary += " (Raided)";
+
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = "Recycler",
+                    Name = summary,
+                    ProgressPct = slots > 0 ? Math.Round(Math.Min(100.0, running * 100.0 / slots), 1) : 0.0,
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Repeat = !string.IsNullOrEmpty(autoRules),
+                    Paused = !active,
+                    Stalled = storageFull,
+                });
+
+                if (!dict.TryGetValue("jobs", out var jobsObj) || !(jobsObj is System.Collections.IEnumerable jobList)) return;
+                foreach (var item in jobList)
+                {
+                    if (!(item is Dictionary<string, object> j) || !ReadDictBool(j, "running")) continue;
+                    string kind = ReadDictString(j, "kind", "Item");
+                    bool waitingForSpace = ReadDictBool(j, "waitingForSpace");
+                    string label = ReadDictString(j, "label", "Item");
+                    jobs.Add(new OutpostJobInfo
+                    {
+                        JobType = kind == "Ship" ? "Shipbreaker" : "Recycling",
+                        Name = (kind == "Ship" ? "Shipbreaking: " : "Recycling: ") + label
+                            + (ReadDictBool(j, "auto") ? " (auto)" : string.Empty)
+                            + (waitingForSpace ? " (waiting for room)" : string.Empty),
+                        ProgressPct = ReadDictDouble(j, "progressPct"),
+                        InitialAmount = 0,
+                        RemainingAmount = 0,
+                        Paused = !active,
+                        Stalled = waitingForSpace,
+                        TimeRemainingSec = ReadDictDouble(j, "etaSeconds"),
+                    });
+                }
+            }
+            catch
+            {
+                // Ignore reflective telemetry failures.
+            }
         }
 
         private static bool _outpostLeasingLookedUp;
