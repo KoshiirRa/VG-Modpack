@@ -55,6 +55,12 @@ namespace EchoMonitor
         private EmpireActivityDelta _empireActivity = new EmpireActivityDelta();
         private DateTime _lastHistoryWriteUtc = DateTime.MinValue;
 
+        // Locked crates obtained this session, counted as they arrive (see Patches.CratePatches).
+        // Key: "name\u001frarity\u001filvl" -> count. Persisted to locked_crates.json beside
+        // baseline.json so the tally survives a game restart, like the baseline does.
+        private const string LockedCratesFileName = "locked_crates.json";
+        private readonly Dictionary<string, int> _lockedCratesObtained = new Dictionary<string, int>(StringComparer.Ordinal);
+
         // The game clock (GamePlayer.elapsedTime) only advances inside GameplayManager.Update with
         // Time.deltaTime, so it stands still while the game is paused (dialogues, popups, Steam
         // overlay: Time.timeScale = 0) and during system-to-system world transfers. The session
@@ -112,6 +118,7 @@ namespace EchoMonitor
                 EnsureSessionLoaded(telemetry.Snapshot);
 
                 var deltas = ComputeDeltas(_baseline, telemetry.Snapshot, out double durationHours);
+                FillLockedCrateDeltasLocked(deltas);
                 PopulateEmpireMetricsLocked(telemetry.Empire, _baseline, telemetry.Snapshot, durationHours);
                 double sessionDurationHours = ComputeSessionDurationLocked(telemetry.Snapshot, durationHours);
 
@@ -191,6 +198,93 @@ namespace EchoMonitor
         {
             _stalledHours = 0.0;
             _lastDurationTickUtc = DateTime.MinValue;
+        }
+
+        /// <summary>
+        /// Records locked crates obtained in the given save. When that save's session is not the one
+        /// loaded (yet), the count goes straight into its locked_crates.json and is read when it loads.
+        /// </summary>
+        public void RecordLockedCrateObtained(string saveId, string name, string rarity, int itemLevel, int count)
+        {
+            if (count <= 0) return;
+            string sid = SanitizeSaveId(saveId);
+            string key = (name ?? string.Empty) + KeySep + (rarity ?? string.Empty) + KeySep + itemLevel;
+            lock (_lock)
+            {
+                bool active = _baseline != null && string.Equals(sid, _activeSaveId, StringComparison.Ordinal);
+                var tally = active ? _lockedCratesObtained : LoadLockedCratesLocked(sid);
+                tally.TryGetValue(key, out int prev);
+                tally[key] = prev + count;
+                SaveLockedCratesLocked(sid, tally);
+            }
+        }
+
+        private Dictionary<string, int> LoadLockedCratesLocked(string saveId)
+        {
+            string path = Path.Combine(GetSaveDir(saveId), LockedCratesFileName);
+            if (!File.Exists(path)) return new Dictionary<string, int>(StringComparer.Ordinal);
+            try
+            {
+                return JsonUtil.DeserializeLockedCrates(File.ReadAllText(path, Encoding.UTF8));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogWarning($"Failed to load {LockedCratesFileName} for {saveId}: {ex.Message}");
+                return new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+        }
+
+        private void SaveLockedCratesLocked(string saveId, Dictionary<string, int> tally)
+        {
+            try
+            {
+                string saveDir = GetSaveDir(saveId);
+                Directory.CreateDirectory(saveDir);
+                File.WriteAllText(Path.Combine(saveDir, LockedCratesFileName), JsonUtil.SerializeLockedCrates(tally), Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogWarning($"Failed to write {LockedCratesFileName} for {saveId}: {ex.Message}");
+            }
+        }
+
+        private void DeleteLockedCratesFileLocked(string saveId)
+        {
+            try
+            {
+                string path = Path.Combine(GetSaveDir(saveId), LockedCratesFileName);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogWarning($"Failed to delete {LockedCratesFileName} for {saveId}: {ex.Message}");
+            }
+        }
+
+        private void FillLockedCrateDeltasLocked(ComputedDeltas deltas)
+        {
+            int total = 0;
+            foreach (var kv in _lockedCratesObtained)
+            {
+                if (kv.Value <= 0) continue;
+                total += kv.Value;
+                var parts = kv.Key.Split(KeySep);
+                deltas.NewLockedCrates.Add(new LockedCrateDeltaEntry
+                {
+                    Name = parts.Length > 0 ? parts[0] : kv.Key,
+                    Rarity = parts.Length > 1 ? parts[1] : "Standard",
+                    ItemLevel = parts.Length > 2 && int.TryParse(parts[2], out int l) ? l : 0,
+                    Gained = kv.Value
+                });
+            }
+            deltas.LockedCratesTotal = total;
+            deltas.NewLockedCrates.Sort((a, z) =>
+            {
+                int cmp = z.ItemLevel.CompareTo(a.ItemLevel);
+                if (cmp != 0) return cmp;
+                cmp = string.Compare(a.Rarity, z.Rarity, StringComparison.Ordinal);
+                return cmp != 0 ? cmp : string.Compare(a.Name, z.Name, StringComparison.Ordinal);
+            });
         }
 
         public void RecordEmpireRefined(string itemName, int amount)
@@ -464,6 +558,8 @@ namespace EchoMonitor
                 _backlogSamples.Clear();
                 _missionLog.Clear();
                 _empireActivity = new EmpireActivityDelta();
+                _lockedCratesObtained.Clear();
+                DeleteLockedCratesFileLocked(_activeSaveId);
 
                 string saveDir = GetSaveDir(_activeSaveId);
                 Directory.CreateDirectory(saveDir);
@@ -501,6 +597,7 @@ namespace EchoMonitor
             _baseline = null;
             ResetSessionDurationLocked();
             _lastHistoryWriteUtc = DateTime.MinValue;
+            _lockedCratesObtained.Clear();
 
             string saveDir = GetSaveDir(saveId);
             Directory.CreateDirectory(saveDir);
@@ -552,9 +649,16 @@ namespace EchoMonitor
             {
                 _baseline = current;
                 File.WriteAllText(baselinePath, JsonUtil.SerializePlayerSnapshot(_baseline), Encoding.UTF8);
+                // A crate tally left over from a discarded baseline belongs to that old session.
+                DeleteLockedCratesFileLocked(saveId);
                 var deltas = ComputeDeltas(_baseline, current, out _);
                 AppendHistoryEntryLocked(current, deltas);
                 return;
+            }
+
+            foreach (var kv in LoadLockedCratesLocked(saveId))
+            {
+                _lockedCratesObtained[kv.Key] = kv.Value;
             }
 
             if (File.Exists(historyPath))
@@ -897,39 +1001,9 @@ namespace EchoMonitor
                 deltas.NewCapturedShips.Sort((a, z) => string.Compare(a.DisplayName, z.DisplayName, StringComparison.Ordinal));
             }
 
-            // Locked crates
-            if (c.LockedCrates != null)
-            {
-                int totalGained = 0;
-                foreach (var kv in c.LockedCrates)
-                {
-                    int bv = b.LockedCrates != null && b.LockedCrates.TryGetValue(kv.Key, out int x) ? x : 0;
-                    int diff = kv.Value - bv;
-                    if (diff > 0)
-                    {
-                        totalGained += diff;
-                        var parts = kv.Key.Split(KeySep);
-                        string name = parts.Length > 0 ? parts[0] : kv.Key;
-                        string rarity = parts.Length > 1 ? parts[1] : "Standard";
-                        int ilvl = parts.Length > 2 && int.TryParse(parts[2], out int l) ? l : 0;
-                        deltas.NewLockedCrates.Add(new LockedCrateDeltaEntry
-                        {
-                            Name = name,
-                            Rarity = rarity,
-                            ItemLevel = ilvl,
-                            Gained = diff
-                        });
-                    }
-                }
-                deltas.LockedCratesTotal = totalGained;
-                deltas.NewLockedCrates.Sort((a, z) =>
-                {
-                    int cmp = z.ItemLevel.CompareTo(a.ItemLevel);
-                    if (cmp != 0) return cmp;
-                    cmp = string.Compare(a.Rarity, z.Rarity, StringComparison.Ordinal);
-                    return cmp != 0 ? cmp : string.Compare(a.Name, z.Name, StringComparison.Ordinal);
-                });
-            }
+            // Locked crates are not diffed here: opening crates removes them from inventory, so a
+            // difference against the baseline stalls. FillLockedCrateDeltasLocked adds the crates
+            // counted as they were obtained.
 
             return deltas;
         }

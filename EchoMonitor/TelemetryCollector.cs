@@ -654,7 +654,7 @@ namespace EchoMonitor
             return resp;
         }
 
-        private static string TranslateIfNeeded(string value)
+        internal static string TranslateIfNeeded(string value)
         {
             if (string.IsNullOrEmpty(value)) return string.Empty;
             if (!value.StartsWith("@", StringComparison.Ordinal)) return value;
@@ -1638,7 +1638,7 @@ namespace EchoMonitor
             }
         }
 
-        private static string ResolveSaveId(GamePlayer gp)
+        internal static string ResolveSaveId(GamePlayer gp)
         {
             string cmdr = gp.commander?.lastName ?? "Commander";
             string starter = gp.starterSpaceshipName ?? "Ship";
