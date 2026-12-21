@@ -72,6 +72,7 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
 - **Raids**: a gate locks while either of its outposts is being raided and reopens when the raid ends. It stays open while upgrading.
 - **Vanilla-safe persistence**: The outpost saves as `ConstructionYard` + `"customOutpostType": "jump_gate"` + `"jumpGateData"` (partner outposts, gate guids and positions). The gates themselves are never written to the save (`persistent` is false), and if you save while at a gate or with one on your route, the save names the outpost (or another station in that system) instead. On load the gates are rebuilt before your location is restored, with the same guids. Removing the mod therefore leaves no gates, broken or otherwise, and the outposts load as Construction Yards.
 - **Placement**: Max 1 per system, 3 per sector and 10 empire-wide (configurable). Signature part: `Conduit Cell`.
+- **EchoMonitor**: Read-only Empire & Refining rows via `JumpGateTelemetryBridge`: a summary (links used of the tier's maximum, how many are open, link range, links made and credits spent, raided) plus one row per link with the partner outpost's system, sector and tier, the sector hops between them and whether the link is open, locked by a raid, being rebuilt or waiting to close because its partner is gone.
 
 ## Building (via `dev-vm`)
 

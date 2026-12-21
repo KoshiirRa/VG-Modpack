@@ -586,4 +586,108 @@ public sealed class JumpGateLogicTests
         Assert.NotNull(ctorField.GetValue(null));
         Assert.True(Enum.IsDefined(typeof(GateLockKind), GateLockKind.ClosedForNow));
     }
+
+    // =====================================================================
+    // EchoMonitor telemetry bridge
+    // =====================================================================
+
+    private static List<Dictionary<string, object>> LinkRows(Dictionary<string, object> t)
+        => Assert.IsType<List<Dictionary<string, object>>>(t["links"]);
+
+    [Fact]
+    public void Telemetry_SummarisesLinksRangeAndTotals()
+    {
+        var state = new JumpGateState { TotalLinksMade = 4, TotalCreditsSpent = 700000 };
+        var links = new[]
+        {
+            new JumpLinkTelemetryInfo
+            {
+                PartnerGuid = "b", PartnerFound = true, PartnerSystem = "Kepler", PartnerSector = "Outer Rim",
+                PartnerTier = 4, GatesPresent = true, Open = true, SectorHops = 2, CreatedAt = 100.0,
+            },
+            new JumpLinkTelemetryInfo
+            {
+                PartnerGuid = "c", PartnerFound = true, PartnerSystem = "Vega", PartnerSector = "Core",
+                PartnerTier = 5, GatesPresent = true, Open = false, SectorHops = 0, CreatedAt = 0.0,
+            },
+        };
+
+        var t = JumpGateTelemetryBridge.BuildTelemetry(state, active: true, tier: 5, maxLinks: 3, rangeHops: -1, links, now: 400.0);
+
+        Assert.Equal(true, t["active"]);
+        Assert.Equal(5, t["tier"]);
+        Assert.Equal(3, t["maxLinks"]);
+        Assert.Equal(2, t["linkCount"]);
+        Assert.Equal(1, t["openLinks"]);
+        Assert.Equal(JumpGateRules.GalaxyWide, t["rangeHops"]);
+        Assert.Equal(JumpGateRules.DescribeRange(-1), t["rangeText"]);
+        Assert.Equal(66.7, (double)t["slotsUsedPct"], 1);
+        Assert.Equal(4, t["totalLinksMade"]);
+        Assert.Equal(700000.0, (double)t["totalCreditsSpent"]);
+
+        var rows = LinkRows(t);
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(JumpGateTelemetryBridge.StatusOpen, rows[0]["status"]);
+        Assert.Equal("Kepler", rows[0]["partnerSystem"]);
+        Assert.Equal("Outer Rim", rows[0]["partnerSector"]);
+        Assert.Equal(4, rows[0]["partnerTier"]);
+        Assert.Equal(2, rows[0]["sectorHops"]);
+        Assert.Equal("2 sector hops", rows[0]["hopsText"]);
+        Assert.Equal(300.0, (double)rows[0]["linkedSeconds"], 3);
+        Assert.Equal(JumpGateTelemetryBridge.StatusLocked, rows[1]["status"]);
+        Assert.Equal("same sector", rows[1]["hopsText"]);
+        Assert.Equal(-1.0, (double)rows[1]["linkedSeconds"]);
+    }
+
+    [Fact]
+    public void Telemetry_FlagsRebuildingAndMissingPartners()
+    {
+        var links = new[]
+        {
+            new JumpLinkTelemetryInfo { PartnerGuid = "b", PartnerFound = true, PartnerSystem = "Kepler", GatesPresent = false, Open = false, SectorHops = 1 },
+            new JumpLinkTelemetryInfo { PartnerGuid = "gone", PartnerFound = false, SectorHops = -1 },
+        };
+
+        var t = JumpGateTelemetryBridge.BuildTelemetry(null, active: false, tier: 4, maxLinks: 2, rangeHops: 4, links, now: 10.0);
+
+        Assert.Equal(false, t["active"]);
+        Assert.Equal(0, t["openLinks"]);
+        Assert.Equal(100.0, (double)t["slotsUsedPct"]);
+        Assert.Equal(4, t["rangeHops"]);
+        Assert.Equal(0, t["totalLinksMade"]);
+
+        var rows = LinkRows(t);
+        Assert.Equal(JumpGateTelemetryBridge.StatusRebuilding, rows[0]["status"]);
+        Assert.Equal("1 sector hop", rows[0]["hopsText"]);
+        Assert.Equal(JumpGateTelemetryBridge.StatusMissing, rows[1]["status"]);
+        Assert.Equal(string.Empty, rows[1]["partnerSystem"]);
+        Assert.Equal("no sector route", rows[1]["hopsText"]);
+    }
+
+    [Fact]
+    public void Telemetry_EmptyGateHasNoLinksAndSafePercentages()
+    {
+        var t = JumpGateTelemetryBridge.BuildTelemetry(new JumpGateState(), active: true, tier: 1, maxLinks: 0, rangeHops: 0, null, now: 0.0);
+
+        Assert.Equal(0, t["linkCount"]);
+        Assert.Equal(0, t["maxLinks"]);
+        Assert.Equal(0.0, (double)t["slotsUsedPct"]);
+        Assert.Empty(LinkRows(t));
+    }
+
+    [Fact]
+    public void Telemetry_BridgeEntryPointMatchesEchoMonitorLookup()
+    {
+        var asm = typeof(JumpGateService).Assembly;
+        Assert.Equal("CustomOutposts", asm.GetName().Name);
+        var bridge = asm.GetType("CustomOutposts.JumpGates.JumpGateTelemetryBridge", throwOnError: false);
+        Assert.NotNull(bridge);
+        var method = bridge.GetMethod("GetJumpGateTelemetry", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        Assert.Equal(typeof(Dictionary<string, object>), method.ReturnType);
+        var ps = method.GetParameters();
+        Assert.Single(ps);
+        Assert.Equal(typeof(PlayerStation), ps[0].ParameterType);
+        Assert.Null(method.Invoke(null, new object[] { null }));
+    }
 }
