@@ -1,6 +1,6 @@
 # CustomOutposts (Vanguard Galaxy BepInEx 5 Mod)
 
-Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost** and **Officer Academy Outpost**.
+Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost** and **Recycler Outpost**.
 
 ## Features
 
@@ -29,6 +29,19 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
   - Timed **Officer Skill Retraining** (T2+, `RerollSkills`) and non-deterministic **Ship Captain Tree Retraining** (T3+, choosing both `ShipCaptainTreeType` and `Regular`/`Drones` variant) for unassigned personnel.
   - **Reserve Ship Captain Implant Upgrades** (T4 up to Exotic, T5 up to Legendary) consuming vanilla Officer Upgrade Implants while preserving existing `captainNodes` and appending newly unlocked higher-rarity slots.
 - **UI & Ecosystem**: Native 4-subtab `OfficerAcademyOperationsSection` inside `StationOptionsWindow` (**Overview**, **Training**, **Headhunting**, **Retraining & Implants**) with paged officer pickers, vanilla-safe `"academyData"` JSON persistence, and read-only **EchoMonitor** Empire & Refining visibility.
+
+### Recycler Outpost (`Recycler/`)
+- **What it does**: Breaks down Armory gear (turrets, modules, boosters, defensive turrets) and the crafted parts and salvage in its own storage into **Refined Material** canisters. The canisters land in the outpost's storage and export to the nearest depot like Refinery output. Parts and salvage waiting to be recycled are not exported by default. It never grants Workshop Credit, which stays with vanilla Salvage Workshops.
+- **Tiers (T1–T5, configurable under `[Recycler.*]` in `BepInEx/config/CustomOutposts.cfg`)**:
+  - **Yield**: `40% / 50% / 60% / 70% / 80%` of recipe value (Forge recipe for crafted gear and parts, refining contents for salvage, base value when neither exists) or of hull value (`shipCost`) for ships. Leftover fractions carry over to the next job.
+  - **Throughput**: `1 / 2 / 3 / 4 / 5` jobs at once at `x1.0 / x1.25 / x1.5 / x1.75 / x2.0` speed. Up to 30 queued jobs.
+  - **Shipbreaker Bay (T3+)**: Breaks spare hangar ships and captured ships. Fitted modules, turrets and boosters go back to the Armory intact and hired crew go back to the Crew Reserve.
+  - **Aspect recovery (T4–T5)**: `5% / 10%` chance per broken-down Exotic or Legendary item with an installed Aspect to recover one of them.
+- **Manual batch queue**: Station Window **Recycler Operations** section with **Queue**, **Armory Gear**, **Parts & Salvage**, **Shipbreaker** and **Auto Rules** tabs. Queued items are held by the job and go back to where they came from if you cancel it or the outpost is lost.
+- **Opt-in auto-recycle rules** (all off by default, set per outpost): Armory gear up to a chosen rarity and level with no Aspect installed; all salvage in storage; crafted parts above a stock floor (station construction parts are always kept, and the parts and salvage rules pause while the outpost upgrades).
+- **Safety**: Never touches equipped, favourite or locked items (vanilla has no player item lock, so "locked" means mission, critical or unsellable items). Never touches your flagship, Personal Fleet ships, ships with a carrier, patrol, work bay or Empire Fleet assignment, ships with officers, a Ship Captain, assigned fighters or cargo, ships tied to a mission or in a Dry Dock repair, or ships being boarded. Ships stay in the hangar until their job finishes and are checked again then.
+- **Placement**: Max 1 per system, 1 per sector and 3 empire-wide (configurable). Signature part: `Tungsten Carbide`. Pauses while raided.
+- **EchoMonitor**: Read-only Empire & Refining rows via `RecyclerTelemetryBridge`: a summary (yield, busy slots, waiting jobs, canisters produced, ships broken, active auto rules, output-full or raided) plus a progress bar with ETA for each running job.
 
 ## Building (via `dev-vm`)
 

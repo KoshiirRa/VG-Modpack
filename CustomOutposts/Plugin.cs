@@ -4,6 +4,7 @@ using CustomOutposts.Academy;
 using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
+using CustomOutposts.Recycler;
 using HarmonyLib;
 
 namespace CustomOutposts;
@@ -18,6 +19,8 @@ public sealed class Plugin : BaseUnityPlugin
     internal static OfficerAcademyDefinition AcademyDefinition { get; private set; }
     internal static CrewBarracksConfig BarracksConfig { get; private set; }
     internal static CrewBarracksDefinition BarracksDefinition { get; private set; }
+    internal static RecyclerConfig RecyclerConfig { get; private set; }
+    internal static RecyclerDefinition RecyclerDefinition { get; private set; }
 
     private Harmony _harmony;
 
@@ -30,10 +33,13 @@ public sealed class Plugin : BaseUnityPlugin
         AcademyDefinition = new OfficerAcademyDefinition(AcademyConfig);
         BarracksConfig = new CrewBarracksConfig(Config);
         BarracksDefinition = new CrewBarracksDefinition(BarracksConfig);
+        RecyclerConfig = new RecyclerConfig(Config);
+        RecyclerDefinition = new RecyclerDefinition(RecyclerConfig);
 
         CustomOutpostRegistry.Register(DepotDefinition);
         CustomOutpostRegistry.Register(AcademyDefinition);
         CustomOutpostRegistry.Register(BarracksDefinition);
+        CustomOutpostRegistry.Register(RecyclerDefinition);
 
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
         _harmony.PatchAll();
