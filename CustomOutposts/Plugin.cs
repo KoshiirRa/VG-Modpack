@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Logging;
 using CustomOutposts.Academy;
+using CustomOutposts.AnomalyGenerator;
 using CustomOutposts.Barracks;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
@@ -10,6 +11,8 @@ using HarmonyLib;
 namespace CustomOutposts;
 
 [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
+// Soft: load after OutpostLeasing when it is installed, so outpost types can be kept out of allied leased space.
+[BepInDependency(LeasingExclusion.LeasingPluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     internal static ManualLogSource Log { get; private set; }
@@ -21,6 +24,8 @@ public sealed class Plugin : BaseUnityPlugin
     internal static CrewBarracksDefinition BarracksDefinition { get; private set; }
     internal static RecyclerConfig RecyclerConfig { get; private set; }
     internal static RecyclerDefinition RecyclerDefinition { get; private set; }
+    internal static AnomalyGeneratorConfig AnomalyConfig { get; private set; }
+    internal static AnomalyGeneratorDefinition AnomalyDefinition { get; private set; }
 
     private Harmony _harmony;
 
@@ -35,11 +40,17 @@ public sealed class Plugin : BaseUnityPlugin
         BarracksDefinition = new CrewBarracksDefinition(BarracksConfig);
         RecyclerConfig = new RecyclerConfig(Config);
         RecyclerDefinition = new RecyclerDefinition(RecyclerConfig);
+        AnomalyConfig = new AnomalyGeneratorConfig(Config);
+        AnomalyDefinition = new AnomalyGeneratorDefinition(AnomalyConfig);
 
         CustomOutpostRegistry.Register(DepotDefinition);
         CustomOutpostRegistry.Register(AcademyDefinition);
         CustomOutpostRegistry.Register(BarracksDefinition);
         CustomOutpostRegistry.Register(RecyclerDefinition);
+        CustomOutpostRegistry.Register(AnomalyDefinition);
+
+        if (LeasingExclusion.TryRegisterDisallowedType(AnomalyDefinition.StationType, AnomalyGeneratorDefinition.LeasingRefusal))
+            Log.LogInfo("Anomaly Generator excluded from allied-space leasing (OutpostLeasing).");
 
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
         _harmony.PatchAll();

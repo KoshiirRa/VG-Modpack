@@ -287,6 +287,7 @@ namespace EchoMonitor
                     bool isCustomAcademyOutpost = (int)st.stationType == 101;
                     bool isCustomBarracksOutpost = (int)st.stationType == 102;
                     bool isCustomRecyclerOutpost = (int)st.stationType == 103;
+                    bool isCustomAnomalyOutpost = (int)st.stationType == 104;
                     if (isCustomDepotOutpost && st.useDepot)
                     {
                         depots.Add(st);
@@ -333,6 +334,10 @@ namespace EchoMonitor
                     {
                         TryAppendRecyclerJobs(st, jobs);
                     }
+                    if (isCustomAnomalyOutpost)
+                    {
+                        TryAppendAnomalyGeneratorJobs(st, jobs);
+                    }
                     bool hasStalled = PlayerStationStatus.HasStalledRepeatingJob(st)
                         || stationState == PlayerStationState.MissingMaterials
                         || stationState == PlayerStationState.StorageFull
@@ -367,6 +372,10 @@ namespace EchoMonitor
                         else if (isCustomRecyclerOutpost)
                         {
                             stationTypeName = "Recycler";
+                        }
+                        else if (isCustomAnomalyOutpost)
+                        {
+                            stationTypeName = "Anomaly Generator";
                         }
                     }
 
@@ -1953,6 +1962,113 @@ namespace EchoMonitor
             catch
             {
                 // Ignore reflective telemetry failures.
+            }
+        }
+
+        private static bool _anomalyGeneratorLookedUp;
+        private static System.Reflection.MethodInfo _anomalyGeneratorTelemetryMethod;
+
+        // Optional integration with the CustomOutposts Anomaly Generator: one summary row, plus a bar for an open
+        // Rift Site / Expedition Wormhole (time until it collapses) or a recharging slot (time until ready).
+        private static void TryAppendAnomalyGeneratorJobs(PlayerStation st, List<OutpostJobInfo> jobs)
+        {
+            if (st == null || jobs == null) return;
+            if (!_anomalyGeneratorLookedUp)
+            {
+                _anomalyGeneratorLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "CustomOutposts", StringComparison.OrdinalIgnoreCase)) continue;
+                        var bt = asm.GetType("CustomOutposts.AnomalyGenerator.AnomalyGeneratorTelemetryBridge", throwOnError: false);
+                        _anomalyGeneratorTelemetryMethod = bt?.GetMethod("GetAnomalyGeneratorTelemetry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (_anomalyGeneratorTelemetryMethod == null) return;
+            try
+            {
+                var dict = _anomalyGeneratorTelemetryMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                if (dict == null) return;
+
+                bool active = ReadDictBool(dict, "active");
+                int systemLevel = ReadDictInt(dict, "systemLevel");
+                int boost = ReadDictInt(dict, "levelBoost");
+                bool boostOn = ReadDictBool(dict, "boostSelected");
+                int riftsOpened = ReadDictInt(dict, "totalRiftsOpened");
+                int wormholesOpened = ReadDictInt(dict, "totalWormholesOpened");
+                var rift = dict.TryGetValue("rift", out var r) ? r as Dictionary<string, object> : null;
+                var wormhole = dict.TryGetValue("wormhole", out var w) ? w as Dictionary<string, object> : null;
+                string riftStatus = rift != null ? ReadDictString(rift, "status", "Ready") : "Ready";
+                string wormholeStatus = wormhole != null ? ReadDictString(wormhole, "status", "Locked") : "Locked";
+
+                string summary = $"Level {systemLevel}";
+                if (boost > 0) summary += boostOn ? $" (+{boost} boost on)" : $" (+{boost} boost available)";
+                summary += $" | Rift: {riftStatus}";
+                if (wormholeStatus != "Locked") summary += $" | Wormhole: {wormholeStatus}";
+                summary += $" | Opened {riftsOpened} Rift{(riftsOpened == 1 ? "" : "s")}";
+                if (wormholesOpened > 0) summary += $", {wormholesOpened} Wormhole{(wormholesOpened == 1 ? "" : "s")}";
+                if (!active) summary += " (Raided)";
+
+                bool anyOpen = riftStatus == "Open" || wormholeStatus == "Open";
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = "Anomaly Generator",
+                    Name = summary,
+                    ProgressPct = anyOpen ? 100.0 : 0.0,
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Paused = !active,
+                });
+
+                AppendAnomalySlotJob(jobs, rift, "Rift Site", active);
+                AppendAnomalySlotJob(jobs, wormhole, "Expedition Wormhole", active);
+            }
+            catch
+            {
+                // Ignore reflective telemetry failures.
+            }
+        }
+
+        private static void AppendAnomalySlotJob(List<OutpostJobInfo> jobs, Dictionary<string, object> slot, string kind, bool active)
+        {
+            if (slot == null) return;
+            string status = ReadDictString(slot, "status", string.Empty);
+            if (status == "Open")
+            {
+                string label = ReadDictString(slot, "label", kind);
+                string restriction = ReadDictString(slot, "restriction", string.Empty);
+                string name = $"{label}: level {ReadDictInt(slot, "level")}";
+                if (!string.IsNullOrEmpty(restriction)) name += $", {restriction}";
+                if (ReadDictBool(slot, "cacheWaiting")) name += " (cache waiting)";
+                if (ReadDictBool(slot, "heldOpen")) name += " (held open)";
+                else if (ReadDictBool(slot, "inUse")) name += kind == "Expedition Wormhole" ? " (expedition under way)" : " (fleet inside)";
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = kind,
+                    Name = name,
+                    ProgressPct = ReadDictDouble(slot, "progressPct"),
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Paused = !active,
+                    TimeRemainingSec = ReadDictDouble(slot, "etaSeconds"),
+                });
+            }
+            else if (status == "Recharging")
+            {
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = kind + " Cooldown",
+                    Name = $"{kind} recharging",
+                    ProgressPct = ReadDictDouble(slot, "progressPct"),
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Paused = !active,
+                    TimeRemainingSec = ReadDictDouble(slot, "etaSeconds"),
+                });
             }
         }
 

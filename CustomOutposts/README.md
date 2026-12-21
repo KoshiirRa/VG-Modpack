@@ -1,6 +1,6 @@
 # CustomOutposts (Vanguard Galaxy BepInEx 5 Mod)
 
-Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost** and **Recycler Outpost**.
+Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost**, **Crew Barracks**, **Recycler Outpost** and **Anomaly Generator Outpost**.
 
 ## Features
 
@@ -42,6 +42,21 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
 - **Safety**: Never touches equipped, favourite or locked items (vanilla has no player item lock, so "locked" means mission, critical or unsellable items). Never touches your flagship, Personal Fleet ships, ships with a carrier, patrol, work bay or Empire Fleet assignment, ships with officers, a Ship Captain, assigned fighters or cargo, ships tied to a mission or in a Dry Dock repair, or ships being boarded. Ships stay in the hangar until their job finishes and are checked again then.
 - **Placement**: Max 1 per system, 1 per sector and 3 empire-wide (configurable). Signature part: `Tungsten Carbide`. Pauses while raided.
 - **EchoMonitor**: Read-only Empire & Refining rows via `RecyclerTelemetryBridge`: a summary (yield, busy slots, waiting jobs, canisters produced, ships broken, active auto rules, output-full or raided) plus a progress bar with ETA for each running job.
+
+### Anomaly Generator Outpost (`AnomalyGenerator/`)
+- **On-Demand Rift Sites**: Opens an artificial **Rift Site** in the host system from the Station Window. The Rift is a normal game Rift created by `RiftSpawner.Place`, so entry, waves, mining fields, wrecks, the cache and renewal all run on vanilla code.
+  - **T1**: random type (combat, mining or salvage), with the game's own size roll.
+  - **T2+**: choose the type; the game's roll is raised to a tier minimum (`2 ships / Size 3` at T2 up to `4 ships / Size 6` at T5), never past what the Rift's level allows or the game's limit of 4 ships / Size 6.
+  - **Collapse / cooldown**: `30 / 45 / 60 / 75 / 90` min open, then `60 / 45 / 30 / 20 / 15` min before the next. Never collapses while your fleet is inside or at it; an uncollected cache holds it open up to 60 more minutes. **Close Rift Site** ends it early.
+  - Generated Rifts skip the hourly vanilla shift (their size is kept) and are ignored by the natural Rift spawner's sector counts.
+- **Expedition Wormholes (T4–T5)**: One Expedition Wormhole at a time via `ExpeditionSpawner.Place` (needs Expeditions unlocked), open `120 / 180` min if unused; cooldown `360 / 240` min.
+- **Level**: Host system level; Rift Sites need level 40+ (the outpost cannot be built below it). Optional boost `+2 / +4 / +6` at T3 / T4 / T5 for `x1.25` cost, capped at your commander level by default.
+- **Cost**: Credits plus station parts (split by value like vanilla outpost costs), drawn from the outpost's storage first and then connected Depots (if the outpost uses the Supply Network). All-or-nothing: if anything is short, nothing is taken.
+  - Rift Site: `250k / 300k / 350k / 400k / 450k` cr + `200k–400k` cr worth of Conduit Cell, Signal Array and Circuit Board.
+  - Expedition Wormhole: `2M / 1.75M` cr + `1.5M / 1.25M` cr worth of Signal Array, Computing Unit and Durable Alloy.
+- **Caps & placement**: 1 Rift Site (+1 Wormhole at T4–T5) per outpost, counted from the tagged Rifts / Wormholes in the save so the cap survives save and load. Max 1 per system, 1 per sector, 3 empire-wide. Excluded from allied-space leasing through `OutpostLeasingApi.RegisterDisallowedType`.
+- **EchoMonitor**: Read-only Empire & Refining rows via `AnomalyGeneratorTelemetryBridge`: a summary (system level, level boost, Rift / Wormhole status, totals opened, raided) plus a bar for an open Rift Site or Wormhole (level, restriction, time until it collapses, fleet inside or cache waiting) or for a recharging slot (time until ready).
+- Every number above is configurable under the `AnomalyGenerator.*` sections of `BepInEx/config/CustomOutposts.cfg`.
 
 ## Building (via `dev-vm`)
 

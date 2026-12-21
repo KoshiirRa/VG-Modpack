@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CustomOutposts\CustomOutposts.csproj" />
+    <ProjectReference Include="..\OutpostLeasing\OutpostLeasing.csproj" />
   </ItemGroup>
 
   <ItemGroup>
