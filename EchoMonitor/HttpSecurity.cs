@@ -92,5 +92,30 @@ namespace EchoMonitor
             string token = authorizationHeader.Substring(7).Trim();
             return token.Length == 0 ? null : token;
         }
-    }
+    
+        /// <summary>
+        /// Settings that carry host details (Discord mention IDs, bot launch options, the LLM endpoint and key) are only
+        /// served to the game PC itself (issue #44, M11), never to a remote dashboard or through a reverse proxy.
+        /// </summary>
+        public static readonly string[] LocalOnlyPaths =
+        {
+            "/api/alerts/config",
+            "/api/enhanced/nl/config",
+        };
+
+        public static bool IsLocalOnlyPath(string path)
+        {
+            foreach (var p in LocalOnlyPaths)
+                if (string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// True when the request comes straight from this machine: a loopback address and no proxy headers (a reverse
+        /// proxy on the same PC connects from loopback but forwards someone else's request).
+        /// </summary>
+        public static bool IsLocalClient(System.Net.IPAddress remote, string forwardedFor, string forwarded)
+            => remote != null && System.Net.IPAddress.IsLoopback(remote)
+               && string.IsNullOrWhiteSpace(forwardedFor) && string.IsNullOrWhiteSpace(forwarded);
+}
 }

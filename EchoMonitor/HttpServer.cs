@@ -229,6 +229,13 @@ namespace EchoMonitor
                     return;
                 }
 
+                if (HttpSecurity.IsLocalOnlyPath(path)
+                    && !HttpSecurity.IsLocalClient(req.RemoteEndPoint?.Address, req.Headers["X-Forwarded-For"], req.Headers["Forwarded"]))
+                {
+                    WriteJson(resp, 403, "{\"ok\":false,\"error\":\"These settings can only be viewed or changed on the game PC.\"}");
+                    return;
+                }
+
                 if (AuthRequired)
                 {
                     bool isPage = req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
@@ -413,13 +420,19 @@ namespace EchoMonitor
             }
             catch (Exception ex)
             {
+                // The details stay in the local log; the client only gets a reference to find them (issue #44, M11).
+                string id = Guid.NewGuid().ToString("N").Substring(0, 8);
+                Plugin.Log?.LogError($"[EchoMonitor] Request {req.HttpMethod} {req.Url?.AbsolutePath} failed (error {id}): {ex}");
                 try
                 {
-                    WriteJson(resp, 500, "{\"error\":" + QuoteError(ex.Message) + "}");
+                    WriteJson(resp, 500, "{\"ok\":false,\"error\":" + QuoteError(InternalErrorMessage(id)) + "}");
                 }
                 catch { }
             }
         }
+
+        internal static string InternalErrorMessage(string id)
+            => $"Internal error {id}. See the BepInEx log on the game PC.";
 
         /// <summary>
         /// Reads a request body within <see cref="HttpBody.MaxBytes"/> and <see cref="HttpBody.ReadTimeout"/>, and refuses

@@ -225,6 +225,7 @@ EchoMonitor can press buttons in your game (warp, abandon mission, sell, buy), s
 - **Signing in:** when EchoMonitor requires its token, the dashboard shows a sign-in page. Paste the `AuthToken`; the browser keeps a session cookie (HttpOnly, SameSite=Strict, Secure behind HTTPS) until the game restarts or 7 days pass. Tokens in the URL (`?token=`) are not accepted. The Discord bot sends the token as a Bearer header (`ECHOMONITOR_TOKEN`).
 - **LAN access:** set `AllowRemote = true` (and optionally `BindAddress` to your LAN address). EchoMonitor then always requires the `AuthToken` from `[Security]` in `BepInEx/config/EchoMonitor.cfg`, even if `RequireAuth = false`. Traffic is plain HTTP, so only do this on a network you trust.
 - Do not forward port `8778` to the internet directly. Use a TLS proxy with its own authentication in front of a loopback-only EchoMonitor.
+- Discord alert settings and the AI Search (LLM) settings hold Discord IDs, the bot launch options and your LLM endpoint and key, so they can only be viewed or changed on the game PC itself. A remote or proxied dashboard gets "These settings can only be viewed or changed on the game PC."
 
 ### Linux / Proton Quirks & Troubleshooting
 - **Game exits immediately on launch (no `BepInEx/LogOutput.log` created):** Check `~/.local/share/Steam/logs/console-linux.txt`. A typo or missing closing quote in Steam Launch Options causes `/bin/sh` to fail before Proton even starts. Also verify `chmod +x winhttp.dll`.

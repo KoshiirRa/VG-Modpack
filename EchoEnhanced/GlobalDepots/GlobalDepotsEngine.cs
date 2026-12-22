@@ -251,7 +251,7 @@ namespace EchoEnhanced.GlobalDepots
                 { "discordAlert", _config.GlobalDepotsDiscordAlert.Value },
                 { "verboseLog", _config.GlobalDepotsVerboseLog.Value },
                 { "tradeRoutesUnlocked", unlocked },
-                { "rulesPath", RulesPath },
+                { "rulesPath", Redact.FileName(RulesPath) },
                 { "totalRules", totalRules },
                 { "enabledRules", enabledRules },
                 { "sessionDispatchedRoutes", _sessionDispatchedRoutes },
@@ -276,7 +276,7 @@ namespace EchoEnhanced.GlobalDepots
             return new JsonObject
             {
                 { "ok", true },
-                { "rulesPath", RulesPath },
+                { "rulesPath", Redact.FileName(RulesPath) },
                 { "rules", arr }
             }.ToString();
         }

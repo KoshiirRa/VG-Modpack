@@ -199,7 +199,7 @@ namespace EchoEnhanced.AutoFavorite
                 { "onlyMatching", _config.AutoFavoriteOnlyMatching.Value },
                 { "ruleCount", ruleCount },
                 { "enabledRuleCount", enabledCount },
-                { "rulesPath", _rulesPath },
+                { "rulesPath", Redact.FileName(_rulesPath) },
                 { "recentEvents", eventsArr }
             };
         }

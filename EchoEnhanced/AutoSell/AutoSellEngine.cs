@@ -212,7 +212,7 @@ namespace EchoEnhanced.AutoSell
                 { "enabledRuleCount", enabledCount },
                 { "sessionSoldCount", soldCount },
                 { "sessionCreditsEarned", (double)creditsEarned },
-                { "rulesPath", _rulesPath },
+                { "rulesPath", Redact.FileName(_rulesPath) },
                 { "recentEvents", eventsArr }
             };
         }
