@@ -66,6 +66,15 @@ public static class SubspaceFrontierService
 
     private static SubspaceFrontierState _state;
     private static object _session;
+
+    /// <summary>
+    /// The raw <c>frontierData</c> of a save whose Frontier could not be restored. Written back unchanged on the next
+    /// save so a failed load never overwrites the last good copy.
+    /// </summary>
+    private static JsonValue _preservedPayload = JsonValue.Null;
+
+    /// <summary>The Frontier sector JSON read at load, saved again if the live map ever lacks the sector.</summary>
+    private static JsonValue _lastGoodSector = JsonValue.Null;
     private static double _nextLinkCheck;
 
     private static SubspaceFrontierConfig Cfg => Plugin.FrontierConfig;
@@ -79,6 +88,8 @@ public static class SubspaceFrontierService
         _state = null;
         _session = null;
         _nextLinkCheck = 0;
+        _preservedPayload = JsonValue.Null;
+        _lastGoodSector = JsonValue.Null;
     }
 
     public static void EnsureSession(object player)
@@ -88,6 +99,8 @@ public static class SubspaceFrontierService
             _state = null;
             _session = player;
             _nextLinkCheck = 0;
+            _preservedPayload = JsonValue.Null;
+            _lastGoodSector = JsonValue.Null;
         }
     }
 
@@ -680,17 +693,41 @@ public static class SubspaceFrontierService
     /// </summary>
     public static void WriteSave(GamePlayer player, JsonObject data)
     {
+        if (player == null || data == null) return;
         var state = State;
-        if (player == null || data == null || state == null || (!state.HasFrontier && state.Job == null)) return;
-
-        JsonValue sectorJson = JsonValue.Null;
-        if (state.HasFrontier && data["map"].IsJsonObject)
+        if (state == null)
         {
-            var mapJson = data["map"].AsJsonObject;
-            sectorJson = SubspaceFrontierSaveJson.ExtractSector(mapJson, state.SectorGuid);
-            SubspaceFrontierSaveJson.StripQuadrantIfUnused(mapJson, QuadrantId);
+            // A Frontier that failed to load is written back exactly as it was read.
+            if (ReferenceEquals(player, _session) && !_preservedPayload.IsNull)
+            {
+                data[SubspaceFrontierState.JsonKey] = _preservedPayload;
+                Plugin.Log?.LogWarning("[SubspaceFrontier] The Frontier could not be restored this session; its saved data was kept unchanged.");
+            }
+            return;
         }
+        if (!state.HasFrontier && state.Job == null) return;
 
+        var outcome = SubspaceFrontierSaveJson.MoveSectorToPayload(
+            data, SubspaceFrontierState.JsonKey, state.HasFrontier ? state.SectorGuid : null, QuadrantId, _lastGoodSector,
+            () => RewriteReferencesForSave(player, data, state),
+            sector => state.ToJson(sector),
+            out var error);
+
+        switch (outcome)
+        {
+            case SubspaceFrontierSaveJson.MoveOutcome.SectorMissing:
+                Plugin.Log?.LogError(_lastGoodSector.IsJsonObject
+                    ? "[SubspaceFrontier] The Frontier sector is missing from the galaxy; the copy read at load was saved instead."
+                    : "[SubspaceFrontier] The Frontier sector is missing from the galaxy and no saved copy exists.");
+                break;
+            case SubspaceFrontierSaveJson.MoveOutcome.RolledBack:
+                Plugin.Log?.LogError($"[SubspaceFrontier] Moving the Frontier out of the vanilla map failed, so it was left in the map for this save: {error}");
+                break;
+        }
+    }
+
+    private static void RewriteReferencesForSave(GamePlayer player, JsonObject data, SubspaceFrontierState state)
+    {
         state.SavedLocationSystemGuid = string.Empty;
         state.SavedLocationPoiGuid = string.Empty;
         state.SavedHomeStationGuid = state.HasFrontier && InFrontier(player.homeStation) ? player.homeStation.guid : string.Empty;
@@ -705,8 +742,6 @@ public static class SubspaceFrontierService
             // The player is outside, but a waypoint, home station or last mining site may still be in the Frontier.
             RewriteStrayReferences(player, data);
         }
-
-        data[SubspaceFrontierState.JsonKey] = state.ToJson(sectorJson);
     }
 
     private static bool InFrontier(MapPointOfInterest poi) => poi != null && IsFrontierSystem(poi.system);
@@ -764,25 +799,47 @@ public static class SubspaceFrontierService
     {
         EnsureSession(player);
         _state = null;
+        _preservedPayload = JsonValue.Null;
+        _lastGoodSector = JsonValue.Null;
         if (player?.map == null || !val.IsJsonObject) return;
 
-        var state = SubspaceFrontierState.FromJson(val[SubspaceFrontierState.JsonKey]);
-        if (state == null) return;
+        JsonValue raw = val[SubspaceFrontierState.JsonKey];
+        if (raw.IsNull) return;
+        // Until the restore succeeds, the next save writes this payload back unchanged.
+        _preservedPayload = raw;
+
+        var state = SubspaceFrontierState.FromJson(raw);
+        if (state == null)
+        {
+            Plugin.Log?.LogError("[SubspaceFrontier] The saved Frontier data could not be read; it is kept unchanged in the save.");
+            return;
+        }
 
         var map = player.map;
         if (state.HasFrontier)
         {
-            if (!state.SectorJson.IsJsonObject)
+            // A save whose Frontier move was rolled back still has the sector in the vanilla map: adopt it.
+            var sector = map.allSectors.FirstOrDefault(s => s != null && s.guid == state.SectorGuid);
+            bool adopted = sector != null;
+            if (adopted)
             {
-                Plugin.Log?.LogWarning("[SubspaceFrontier] The save has Frontier data but no Frontier sector; the Frontier was dropped.");
-                return;
+                Plugin.Log?.LogWarning("[SubspaceFrontier] The Frontier sector was saved in the vanilla map; adopting it.");
             }
-
-            var sector = SectorMapData.FromJson(state.SectorJson);
-            if (sector == null)
+            else
             {
-                Plugin.Log?.LogError("[SubspaceFrontier] The saved Frontier sector could not be read; the Frontier was dropped.");
-                return;
+                if (!state.SectorJson.IsJsonObject)
+                {
+                    Plugin.Log?.LogError("[SubspaceFrontier] The save has Frontier data but no Frontier sector; it is kept unchanged in the save.");
+                    return;
+                }
+
+                sector = SectorMapData.FromJson(state.SectorJson);
+                if (sector == null)
+                {
+                    Plugin.Log?.LogError("[SubspaceFrontier] The saved Frontier sector could not be read; it is kept unchanged in the save.");
+                    return;
+                }
+                _lastGoodSector = state.SectorJson;
             }
             state.SectorJson = JsonValue.Null;
             state.SectorGuid = sector.guid;
@@ -799,17 +856,21 @@ public static class SubspaceFrontierService
             }
 
             EnsureQuadrant(map);
-            map.AddSector(sector);
+            if (!adopted) map.AddSector(sector);
             map.MarkLayoutDirty();
             GalaxyMapData.MarkSystemsChanged();
-            foreach (var system in sector.allSystems)
+            if (!adopted)
             {
-                try { RegisterSystemMethod?.Invoke(map, new object[] { system }); } catch { /* only flushes deferred lookups */ }
-                foreach (var poi in system.pointsOfInterest) map.RegisterPointOfInterest(poi);
+                foreach (var system in sector.allSystems)
+                {
+                    try { RegisterSystemMethod?.Invoke(map, new object[] { system }); } catch { /* only flushes deferred lookups */ }
+                    foreach (var poi in system.pointsOfInterest) map.RegisterPointOfInterest(poi);
+                }
             }
         }
         state.SectorJson = JsonValue.Null;
         _state = state;
+        _preservedPayload = JsonValue.Null;
 
         int built = 0;
         foreach (var link in state.Links.ToList())
