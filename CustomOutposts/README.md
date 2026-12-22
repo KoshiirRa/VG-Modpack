@@ -1,6 +1,6 @@
 # CustomOutposts (Vanguard Galaxy BepInEx 5 Mod)
 
-Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost**, **Crew Barracks**, **Recycler Outpost**, **Anomaly Generator Outpost** and **Jump Gate Outpost**.
+Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono, `netstandard2.1`), featuring the **Depot Outpost**, **Officer Academy Outpost**, **Crew Barracks**, **Recycler Outpost**, **Anomaly Generator Outpost**, **Jump Gate Outpost** and **Comms Beacon Outpost**.
 
 ## Features
 
@@ -73,6 +73,23 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
 - **Vanilla-safe persistence**: The outpost saves as `ConstructionYard` + `"customOutpostType": "jump_gate"` + `"jumpGateData"` (partner outposts, gate guids and positions). The gates themselves are never written to the save (`persistent` is false), and if you save while at a gate or with one on your route, the save names the outpost (or another station in that system) instead. On load the gates are rebuilt before your location is restored, with the same guids. Removing the mod therefore leaves no gates, broken or otherwise, and the outposts load as Construction Yards.
 - **Placement**: Max 1 per system, 3 per sector and 10 empire-wide (configurable). Signature part: `Conduit Cell`.
 - **EchoMonitor**: Read-only Empire & Refining rows via `JumpGateTelemetryBridge`: a summary (links used of the tier's maximum, how many are open, link range, links made and credits spent, raided) plus one row per link with the partner outpost's system, sector and tier, the sector hops between them and whether the link is open, locked by a raid, being rebuilt or waiting to close because its partner is gone.
+
+### Comms Beacon Outpost (`CommsBeacon/`)
+- **What it does**: A subspace broadcast array. Each beacon broadcasts one or two **channels** across a range of sectors; every effect applies only to your systems, outposts and fleets inside that range.
+- **Tiers (T1–T5, configurable under `[CommsBeacon.*]` in `BepInEx/config/CustomOutposts.cfg`)**:
+  - **Channels**: `1 / 1 / 1 / 2 / 2` at once. Chosen in the Station Window **Comms Beacon Operations** section, free and instant; with one slot, turning on another channel switches to it. A new beacon starts on **Early Warning** (`DefaultChannel`).
+  - **Range**: home sector at T1–T3, `+1` sector hop at T4, `+2` at T5. Hops follow the game's own gates between sectors, the same graph as Depot Outpost reach (Subspace Frontier links count, Jump Gate Outpost links do not).
+  - **No stacking**: in each sector the highest-tier active beacon on a channel sets that channel's strength (ties go to one beacon, never both). Two beacons in one sector can still run different channels.
+- **Channels** (default values T1 → T5):
+  - **Early Warning**: station firepower `+15 / 25 / 35 / 45 / 60%` for your systems under siege (`ConquestCombat.GetStationFirepower`, which also feeds the defence strength the AI plans attacks with) and your outposts under raid; hull drains slower in sieges and raids fought while you are elsewhere, holding out `+20 / 30 / 45 / 60 / 75%` longer (the hull lost each round is divided by `1 + %`). When a hostile Conquest fleet is sent to attack one of your systems in range, or to raid one of your outposts there, an **Empire Log** alert (Combat, *Under Siege* / *Under Raid*) and a notification name the fleet, its faction, the target and the arrival time. The same fleet and target are reported once per 10 minutes (`AlertCooldownMinutes`).
+  - **Trade**: every Trade Bay sale by one of your Trading outposts in range pays `+5 / 7 / 9 / 12 / 15%` extra credits, booked as Trade Bay income and added to the run's earnings.
+  - **Propaganda**: hostile fleets besieging or raiding you in range fight at `-5 / 8 / 11 / 14 / 18%` strength (off-screen rounds; capped at 90%). Once an hour of game time, every faction not at war with you that owns a system in range gains `+20 / 30 / 40 / 60 / 80` reputation with you, from its strongest beacon only, up to **Respected** (`ReputationCap`).
+  - **Fleet Telemetry**: your Empire fleets stationed (not travelling) in a system in range get `+5 / 8 / 11 / 14 / 18%` of their points as battle strength, in the Conquest battle simulation and strength estimates.
+- **What it does not do**: battles you watch in person run on the game's real ships and turrets, so the battle effects apply to fights simulated while you are elsewhere (and to the AI's strength estimates). Trade range, raid frequency and live ship stats are unchanged.
+- **Raids and leases**: a beacon is silent while raided and, if it is leased in allied space (allowed), while its lease is suspended. It keeps broadcasting while upgrading.
+- **Vanilla-safe persistence**: The outpost saves as `ConstructionYard` + `"customOutpostType": "comms_beacon"` + `"commsBeaconData"` (channels by name, the reputation clock and lifetime totals). Alerts already in the Empire Log keep their text key; with the mod removed they show the raw key.
+- **Placement**: Max 1 per system, 2 per sector, unlimited empire-wide (configurable). Signature part: `Signal Array`.
+- **EchoMonitor**: Read-only Empire & Refining rows via `CommsBeaconTelemetryBridge`: a summary (channels used of the tier's maximum, range, alerts posted, trade bonus paid, reputation gained, silent) plus one row per broadcasting channel with what it does at this tier and, if a stronger beacon covers part of its range, in how many sectors it counts.
 
 ## Building (via `dev-vm`)
 

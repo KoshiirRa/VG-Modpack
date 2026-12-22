@@ -9,6 +9,7 @@ using Behaviour.UI.Spacestation.Location.StationWindow;
 using CustomOutposts.Academy;
 using CustomOutposts.AnomalyGenerator;
 using CustomOutposts.Barracks;
+using CustomOutposts.CommsBeacon;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using CustomOutposts.JumpGates;
@@ -142,6 +143,14 @@ internal static class CustomOutpostUiPatches
             jumpGateGo.AddComponent<JumpGateOperationsSection>();
             jumpGateGo.SetActive(false);
         }
+
+        if (anchor.GetComponentInChildren<CommsBeaconOperationsSection>(includeInactive: true) == null)
+        {
+            var beaconGo = new GameObject("CommsBeaconOperations", typeof(RectTransform));
+            beaconGo.transform.SetParent(anchor, worldPositionStays: false);
+            beaconGo.AddComponent<CommsBeaconOperationsSection>();
+            beaconGo.SetActive(false);
+        }
     }
 
     [HarmonyPatch(typeof(StationRateText), nameof(StationRateText.Build))]
@@ -149,6 +158,20 @@ internal static class CustomOutpostUiPatches
     private static bool StationRateText_Build_Prefix(PlayerStation station, ref StationRate __result)
     {
         if (station == null) return true;
+
+        if (CommsBeaconService.IsBeacon(station))
+        {
+            var cbCfg = Plugin.CommsBeaconConfig;
+            var channels = CommsBeaconService.GetEffectiveChannels(station);
+            string cbValue = channels.Count == 1
+                ? CommsBeaconRules.DisplayName(channels[0])
+                : $"{channels.Count}/{cbCfg?.GetMaxChannels(station.tier) ?? 0} Channels";
+            string cbHint = CommsBeaconService.IsActive(station)
+                ? CommsBeaconRules.DescribeRange(cbCfg?.GetRangeHops(station.tier) ?? 0)
+                : CommsBeaconService.IsRaided(station) ? "Raided" : "Silent";
+            __result = new StationRate("Comms Beacon", cbValue, cbHint);
+            return false;
+        }
 
         if (JumpGateService.IsJumpGate(station))
         {

@@ -3,6 +3,7 @@ using BepInEx.Logging;
 using CustomOutposts.Academy;
 using CustomOutposts.AnomalyGenerator;
 using CustomOutposts.Barracks;
+using CustomOutposts.CommsBeacon;
 using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using CustomOutposts.JumpGates;
@@ -31,6 +32,8 @@ public sealed class Plugin : BaseUnityPlugin
     internal static JumpGateConfig JumpGateConfig { get; private set; }
     internal static JumpGateDefinition JumpGateDefinition { get; private set; }
     internal static SubspaceFrontierConfig FrontierConfig { get; private set; }
+    internal static CommsBeaconConfig CommsBeaconConfig { get; private set; }
+    internal static CommsBeaconDefinition CommsBeaconDefinition { get; private set; }
 
     private Harmony _harmony;
 
@@ -50,6 +53,8 @@ public sealed class Plugin : BaseUnityPlugin
         JumpGateConfig = new JumpGateConfig(Config);
         JumpGateDefinition = new JumpGateDefinition(JumpGateConfig);
         FrontierConfig = new SubspaceFrontierConfig(Config);
+        CommsBeaconConfig = new CommsBeaconConfig(Config);
+        CommsBeaconDefinition = new CommsBeaconDefinition(CommsBeaconConfig);
 
         CustomOutpostRegistry.Register(DepotDefinition);
         CustomOutpostRegistry.Register(AcademyDefinition);
@@ -57,6 +62,7 @@ public sealed class Plugin : BaseUnityPlugin
         CustomOutpostRegistry.Register(RecyclerDefinition);
         CustomOutpostRegistry.Register(AnomalyDefinition);
         CustomOutpostRegistry.Register(JumpGateDefinition);
+        CustomOutpostRegistry.Register(CommsBeaconDefinition);
 
         if (LeasingExclusion.TryRegisterDisallowedType(AnomalyDefinition.StationType, AnomalyGeneratorDefinition.LeasingRefusal))
             Log.LogInfo("Anomaly Generator excluded from allied-space leasing (OutpostLeasing).");

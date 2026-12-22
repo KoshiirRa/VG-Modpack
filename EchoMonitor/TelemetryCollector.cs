@@ -289,6 +289,7 @@ namespace EchoMonitor
                     bool isCustomRecyclerOutpost = (int)st.stationType == 103;
                     bool isCustomAnomalyOutpost = (int)st.stationType == 104;
                     bool isCustomJumpGateOutpost = (int)st.stationType == 105;
+                    bool isCustomCommsBeaconOutpost = (int)st.stationType == 106;
                     if (isCustomDepotOutpost && st.useDepot)
                     {
                         depots.Add(st);
@@ -344,6 +345,10 @@ namespace EchoMonitor
                     {
                         TryAppendJumpGateJobs(st, jobs);
                     }
+                    if (isCustomCommsBeaconOutpost)
+                    {
+                        TryAppendCommsBeaconJobs(st, jobs);
+                    }
                     bool hasStalled = PlayerStationStatus.HasStalledRepeatingJob(st)
                         || stationState == PlayerStationState.MissingMaterials
                         || stationState == PlayerStationState.StorageFull
@@ -386,6 +391,10 @@ namespace EchoMonitor
                         else if (isCustomJumpGateOutpost)
                         {
                             stationTypeName = "Jump Gate";
+                        }
+                        else if (isCustomCommsBeaconOutpost)
+                        {
+                            stationTypeName = "Comms Beacon";
                         }
                     }
 
@@ -2150,6 +2159,92 @@ namespace EchoMonitor
                     Paused = !active,
                     TimeRemainingSec = ReadDictDouble(slot, "etaSeconds"),
                 });
+            }
+        }
+
+        private static bool _commsBeaconLookedUp;
+        private static System.Reflection.MethodInfo _commsBeaconTelemetryMethod;
+
+        // Optional integration with the CustomOutposts Comms Beacon: one summary row (channels in use, range,
+        // lifetime alerts, trade bonus and reputation), plus one row per broadcasting channel and what it does.
+        private static void TryAppendCommsBeaconJobs(PlayerStation st, List<OutpostJobInfo> jobs)
+        {
+            if (st == null || jobs == null) return;
+            if (!_commsBeaconLookedUp)
+            {
+                _commsBeaconLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "CustomOutposts", StringComparison.OrdinalIgnoreCase)) continue;
+                        var bt = asm.GetType("CustomOutposts.CommsBeacon.CommsBeaconTelemetryBridge", throwOnError: false);
+                        _commsBeaconTelemetryMethod = bt?.GetMethod("GetCommsBeaconTelemetry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (_commsBeaconTelemetryMethod == null) return;
+            try
+            {
+                var dict = _commsBeaconTelemetryMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                if (dict == null) return;
+
+                bool active = ReadDictBool(dict, "active");
+                int channelCount = ReadDictInt(dict, "channelCount");
+                int maxChannels = ReadDictInt(dict, "maxChannels");
+                int alerts = ReadDictInt(dict, "totalAlerts");
+                double tradeBonus = ReadDictDouble(dict, "totalTradeBonus");
+                double reputation = ReadDictDouble(dict, "totalReputation");
+                string rangeText = ReadDictString(dict, "rangeText", string.Empty);
+
+                string summary = $"{channelCount}/{maxChannels} channel{(maxChannels == 1 ? "" : "s")}";
+                if (!string.IsNullOrEmpty(rangeText)) summary += $" | Range: {rangeText}";
+                summary += $" | {alerts} alert{(alerts == 1 ? "" : "s")}";
+                if (tradeBonus > 0) summary += $" | Trade bonus {tradeBonus:N0} cr";
+                if (reputation > 0) summary += $" | +{reputation:N0} rep";
+                if (!active) summary += " (Silent)";
+
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = "Comms Beacon",
+                    Name = summary,
+                    ProgressPct = ReadDictDouble(dict, "slotsUsedPct"),
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Paused = !active,
+                });
+
+                if (dict.TryGetValue("channels", out var c) && c is System.Collections.IEnumerable channelRows)
+                {
+                    foreach (var row in channelRows)
+                    {
+                        if (!(row is Dictionary<string, object> channel)) continue;
+                        string name = ReadDictString(channel, "name", "Channel");
+                        string effect = ReadDictString(channel, "effect", string.Empty);
+                        int winning = ReadDictInt(channel, "winningSectors");
+                        int total = ReadDictInt(channel, "totalSectors");
+                        bool overridden = ReadDictBool(channel, "overridden");
+
+                        string text = string.IsNullOrEmpty(effect) ? name : $"{name}: {effect}";
+                        if (overridden) text += $" (counts in {winning}/{total} sectors)";
+
+                        jobs.Add(new OutpostJobInfo
+                        {
+                            JobType = "Beacon Channel",
+                            Name = text,
+                            ProgressPct = active && total > 0 ? Math.Round(winning * 100.0 / total, 1) : 0.0,
+                            InitialAmount = 0,
+                            RemainingAmount = 0,
+                            Paused = !active,
+                        });
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore reflective telemetry failures.
             }
         }
 
