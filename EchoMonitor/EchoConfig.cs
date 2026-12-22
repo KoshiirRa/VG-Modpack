@@ -55,19 +55,22 @@ namespace EchoMonitor
                 "Server",
                 "AllowRemote",
                 false,
-                "Allow non-localhost connections. When true and BindAddress is 127.0.0.1, binds to all interfaces (+).");
+                "Allow connections from other machines. Off (default): the listener is always loopback (127.0.0.1), whatever BindAddress says. " +
+                "On: binds BindAddress (127.0.0.1, 0.0.0.0 or empty mean all interfaces) and always requires the [Security] AuthToken. " +
+                "For access over the internet, put a TLS reverse proxy in front and keep EchoMonitor on loopback.");
 
             BindAddress = config.Bind(
                 "Server",
                 "BindAddress",
                 "127.0.0.1",
-                "IP address or host to bind the HTTP listener to (e.g. 127.0.0.1, 0.0.0.0, or +).");
+                "IP address or host to bind the HTTP listener to when AllowRemote is true (e.g. a LAN address, 0.0.0.0, or +). Ignored unless it is a loopback address while AllowRemote is false.");
 
             RequireAuth = config.Bind(
                 "Security",
                 "RequireAuth",
                 false,
-                "Require Bearer token or ?token= authentication. Independent of AllowRemote so a reverse proxy (e.g. Pangolin) can handle auth.");
+                "Require the AuthToken on every request. Always on for a non-loopback listener (AllowRemote = true); turn it on for a loopback listener too " +
+                "when other users or programs on this machine, or a reverse proxy, can reach it.");
 
             AuthToken = config.Bind(
                 "Security",
@@ -316,26 +319,9 @@ namespace EchoMonitor
             }
         }
 
-        public string GetListenerPrefix()
-        {
-            var host = (BindAddress.Value ?? "127.0.0.1").Trim();
-            if (AllowRemote.Value)
-            {
-                if (string.IsNullOrEmpty(host) || host == "127.0.0.1" || host == "localhost" || host == "0.0.0.0" || host == "*")
-                {
-                    host = "+";
-                }
-            }
-            else
-            {
-                if (string.IsNullOrEmpty(host) || host == "+" || host == "*" || host == "0.0.0.0")
-                {
-                    host = "127.0.0.1";
-                }
-            }
-
-            return $"http://{host}:{Port.Value}/";
-        }
+        /// <summary>Where the listener binds and whether it needs the token; see <see cref="HttpSecurity.ResolveBinding"/>.</summary>
+        public HttpSecurity.Binding ResolveBinding()
+            => HttpSecurity.ResolveBinding(BindAddress.Value, AllowRemote.Value, Port.Value, RequireAuth.Value);
 
         private static string GenerateToken()
         {

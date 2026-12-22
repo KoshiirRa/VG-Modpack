@@ -20,7 +20,8 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
   - Detects **Destroyed / Hostile Station** dock loops, **Emergency Warp Loops** (repeated emergency warps on the same mission/POI), and active **Empire Station Raids / Sieges**.
   - Main-thread-safe recovery actions: **Warp to Safe Station** (adjacent system), **Abandon Active Mission** (protects story quests), **Warp to Defend** (Empire raids), **Reset ECHO**, and **Pause/Resume ECHO**.
 - **Reverse-Proxy Ready**:
-  - Strictly relative `./api/...` paths, SSE `Cache-Control: no-cache` & `X-Accel-Buffering: no`, and independent `RequireAuth` toggle for clean hosting behind **Pangolin**, **Tailscale**, or Nginx/Caddy.
+  - Strictly relative `./api/...` paths, SSE `Cache-Control: no-cache` & `X-Accel-Buffering: no`, and a `RequireAuth` toggle for hosting behind **Pangolin**, **Tailscale**, or Nginx/Caddy.
+  - The dashboard listens on `127.0.0.1` only unless you set `AllowRemote = true`. Any non-loopback listener always requires the `[Security] AuthToken`. EchoMonitor serves plain HTTP: to reach it from another network, keep it on loopback and put a TLS reverse proxy in front of it (see [Remote access](#remote-access-lan-or-reverse-proxy)).
   - `[Security] AllowedOrigins` lists the public URL(s) you open the dashboard from (e.g. `https://echo.example.com`) so its buttons and settings work through the proxy.
 
 ### `EchoEnhanced/` — BepInEx 5 Automation Companion (`netstandard2.1`)
@@ -211,9 +212,17 @@ Proton shares the host network namespace, so a native Linux `EchoMonitorBot` con
    ```
 4. Keep `AutoLaunchBot = false` (default) in `BepInEx/config/EchoMonitor.cfg` so Proton does not try to spawn a Windows `.exe` inside Wine.
 
+### Remote access (LAN or reverse proxy)
+
+EchoMonitor can press buttons in your game (warp, abandon mission, sell, buy), so it only listens on `127.0.0.1` by default.
+
+- **Reverse proxy on the same PC (recommended):** keep `AllowRemote = false` and point a TLS reverse proxy (Caddy, Nginx, Pangolin, Tailscale Serve) at `http://127.0.0.1:8778`. Turn on authentication in the proxy, or set `RequireAuth = true` so EchoMonitor asks for its token as well. Add the public URL to `AllowedOrigins`.
+- **LAN access:** set `AllowRemote = true` (and optionally `BindAddress` to your LAN address). EchoMonitor then always requires the `AuthToken` from `[Security]` in `BepInEx/config/EchoMonitor.cfg`, even if `RequireAuth = false`. Traffic is plain HTTP, so only do this on a network you trust.
+- Do not forward port `8778` to the internet directly. Use a TLS proxy with its own authentication in front of a loopback-only EchoMonitor.
+
 ### Linux / Proton Quirks & Troubleshooting
 - **Game exits immediately on launch (no `BepInEx/LogOutput.log` created):** Check `~/.local/share/Steam/logs/console-linux.txt`. A typo or missing closing quote in Steam Launch Options causes `/bin/sh` to fail before Proton even starts. Also verify `chmod +x winhttp.dll`.
-- **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` defaults to binding `127.0.0.1` only. Set `AllowRemote = true` in `BepInEx/config/EchoMonitor.cfg` and restart the game so it binds to `+:8778` (all interfaces).
+- **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` binds `127.0.0.1` only, and `BindAddress` is ignored while `AllowRemote = false`. See [Remote access](#remote-access-lan-or-reverse-proxy).
 - **Buttons or settings fail with "Cross-origin request rejected" behind a reverse proxy:** EchoMonitor only accepts browser POSTs from its own address unless you list the proxy URL. Set `AllowedOrigins = https://echo.example.com` (your public URL, comma-separated if several) under `[Security]` in `BepInEx/config/EchoMonitor.cfg` and restart the game. The error message shows the exact origin to add.
 
 ## Extending VG-Modpack (Modder Guides)

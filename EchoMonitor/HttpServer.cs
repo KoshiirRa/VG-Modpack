@@ -90,16 +90,22 @@ namespace EchoMonitor
 
         public string Prefix { get; private set; }
 
+        /// <summary>True when requests must carry the AuthToken (RequireAuth, or any non-loopback listener).</summary>
+        public bool AuthRequired { get; private set; }
+
         public void Start()
         {
             LoadEmbeddedUi();
-            Prefix = _config.GetListenerPrefix();
+            var binding = _config.ResolveBinding();
+            if (!string.IsNullOrEmpty(binding.Warning)) Plugin.Log?.LogWarning("[EchoMonitor] " + binding.Warning);
+            Prefix = binding.Prefix;
+            AuthRequired = binding.AuthRequired;
             _cts = new CancellationTokenSource();
             _listener = new HttpListener();
             _listener.Prefixes.Add(Prefix);
             _listener.Start();
 
-            Plugin.Log?.LogInfo($"EchoMonitor HTTP server listening on {Prefix} (RequireAuth={_config.RequireAuth.Value})");
+            Plugin.Log?.LogInfo($"EchoMonitor HTTP server listening on {Prefix} (auth {(AuthRequired ? "required" : "off")})");
             _acceptLoopTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
         }
 
@@ -245,7 +251,7 @@ namespace EchoMonitor
                     return;
                 }
 
-                if (_config.RequireAuth.Value && !IsAuthorized(req))
+                if (AuthRequired && !IsAuthorized(req))
                 {
                     WriteJson(resp, 401, "{\"error\":\"Unauthorized\"}");
                     return;
@@ -464,22 +470,13 @@ namespace EchoMonitor
 
         private bool IsAuthorized(HttpListenerRequest req)
         {
+            // Fails closed: with no configured token nothing is authorized.
             string expected = _config.AuthToken.Value;
-            if (string.IsNullOrEmpty(expected)) return true;
-
-            string authHeader = req.Headers["Authorization"];
-            if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            {
-                string provided = authHeader.Substring(7).Trim();
-                if (string.Equals(provided, expected, StringComparison.Ordinal))
-                    return true;
-            }
-
-            string queryToken = req.QueryString["token"];
-            if (!string.IsNullOrEmpty(queryToken) && string.Equals(queryToken, expected, StringComparison.Ordinal))
+            if (HttpSecurity.TokenMatches(expected, HttpSecurity.BearerToken(req.Headers["Authorization"])))
                 return true;
 
-            return false;
+            string queryToken = req.QueryString["token"];
+            return HttpSecurity.TokenMatches(expected, queryToken);
         }
 
         private bool IsAllowedOriginPost(HttpListenerRequest req)
