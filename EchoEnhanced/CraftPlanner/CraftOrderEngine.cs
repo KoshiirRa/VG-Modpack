@@ -20,7 +20,6 @@ namespace EchoEnhanced.CraftPlanner.Game
         private const int MaxHistory = 5;
         private const float TickSeconds = 2f;
         private const float RefreshSeconds = 20f;
-        private static readonly TimeSpan DraftLifetime = TimeSpan.FromMinutes(10);
 
         private readonly EchoEnhancedConfig _config;
         private readonly CraftPlannerEngine _planner;
@@ -28,7 +27,7 @@ namespace EchoEnhanced.CraftPlanner.Game
         private readonly CraftOrderWorld _world;
         private readonly List<CraftOrder> _history = new List<CraftOrder>();
         private readonly CraftOrderQueue _queue = new CraftOrderQueue();
-        private readonly Dictionary<string, Draft> _drafts = new Dictionary<string, Draft>(StringComparer.Ordinal);
+        private readonly CraftOrderDrafts _drafts = new CraftOrderDrafts();
         private readonly object _lock = new object();
 
         private GamePlayer _owner;
@@ -36,15 +35,6 @@ namespace EchoEnhanced.CraftPlanner.Game
         private float _nextRefresh;
         private CraftOrderState _lastAlertState;
         private string _lastAlertMessage = string.Empty;
-
-        private sealed class Draft
-        {
-            public string ForgeGuid;
-            public string RecipeId;
-            public int Quantity;
-            public long TotalFees;
-            public DateTime CreatedUtc;
-        }
 
         public CraftOrderEngine(EchoEnhancedConfig config, CraftPlannerEngine planner)
         {
@@ -383,20 +373,14 @@ namespace EchoEnhanced.CraftPlanner.Game
         public string CreateDraft(CraftPlan plan)
         {
             if (plan == null || !plan.Ok || !plan.Feasible || !OrdersEnabled) return string.Empty;
-            lock (_lock)
+            return _drafts.Add(new CraftOrderDraft
             {
-                foreach (var k in _drafts.Where(d => DateTime.UtcNow - d.Value.CreatedUtc > DraftLifetime).Select(d => d.Key).ToList()) _drafts.Remove(k);
-                string id = Guid.NewGuid().ToString("N").Substring(0, 12);
-                _drafts[id] = new Draft
-                {
-                    ForgeGuid = plan.Target.ForgeSiteId,
-                    RecipeId = plan.Target.RecipeId,
-                    Quantity = plan.Target.Quantity,
-                    TotalFees = plan.Totals.TotalFees,
-                    CreatedUtc = DateTime.UtcNow
-                };
-                return id;
-            }
+                ForgeGuid = plan.Target.ForgeSiteId,
+                RecipeId = plan.Target.RecipeId,
+                Quantity = plan.Target.Quantity,
+                TotalFees = plan.Totals.TotalFees,
+                Owner = GamePlayer.current
+            }, DateTime.UtcNow);
         }
 
         // ------------------------------------------------------------------ game hooks
@@ -452,6 +436,7 @@ namespace EchoEnhanced.CraftPlanner.Game
         public void OnPlayerLoaded(GamePlayer gp, JsonValue saved)
         {
             _owner = gp;
+            _drafts.Clear();
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
@@ -519,6 +504,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             if (ReferenceEquals(gp, _owner)) return;
             // A different session without our load hook (e.g. a new game): orders belong to the old save.
             _owner = gp;
+            _drafts.Clear();
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
@@ -662,13 +648,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                 string draftId = Str(obj, "draftId");
                 if (!string.IsNullOrEmpty(draftId))
                 {
-                    Draft d;
-                    lock (_lock)
-                    {
-                        if (!_drafts.TryGetValue(draftId, out d) || DateTime.UtcNow - d.CreatedUtc > DraftLifetime)
-                            return Error("That plan preview has expired (10 minutes). Plan again, then start it.");
-                        _drafts.Remove(draftId);
-                    }
+                    if (!_drafts.TryTake(draftId, GamePlayer.current, DateTime.UtcNow, out var d, out string draftError))
+                        return Error(draftError);
                     forgeGuid = d.ForgeGuid;
                     recipeId = d.RecipeId;
                     qty = d.Quantity;
