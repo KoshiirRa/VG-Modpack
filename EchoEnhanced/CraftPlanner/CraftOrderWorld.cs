@@ -20,12 +20,12 @@ namespace EchoEnhanced.CraftPlanner.Game
     /// </summary>
     public sealed class CraftOrderWorld : ICraftOrderWorld
     {
-        private readonly HashSet<string> _cancelledKeys;
+        private readonly CraftOrderCancellations _cancelledKeys;
         private Dictionary<string, SpaceStation> _stations;
 
-        public CraftOrderWorld(HashSet<string> cancelledKeys)
+        public CraftOrderWorld(CraftOrderCancellations cancelledKeys)
         {
-            _cancelledKeys = cancelledKeys ?? new HashSet<string>(StringComparer.Ordinal);
+            _cancelledKeys = cancelledKeys ?? new CraftOrderCancellations();
         }
 
         public double Now => Time.time;
@@ -40,7 +40,8 @@ namespace EchoEnhanced.CraftPlanner.Game
         public CraftOrderJobStatus Status(CraftOrder order, CraftOrderTask task)
         {
             if (string.IsNullOrEmpty(task.JobKey)) return CraftOrderJobStatus.Finished;
-            if (_cancelledKeys.Contains(task.JobKey)) return CraftOrderJobStatus.Cancelled;
+            // Consumed once: the task becomes Cancelled, and a retry that reuses the key is a new job.
+            if (_cancelledKeys.TryConsume(task.JobKey)) return CraftOrderJobStatus.Cancelled;
             var st = Station(task.SiteId);
             switch (task.Kind)
             {

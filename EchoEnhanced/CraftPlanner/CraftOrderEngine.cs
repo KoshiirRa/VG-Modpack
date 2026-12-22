@@ -24,7 +24,7 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         private readonly EchoEnhancedConfig _config;
         private readonly CraftPlannerEngine _planner;
-        private readonly HashSet<string> _cancelledKeys = new HashSet<string>(StringComparer.Ordinal);
+        private readonly CraftOrderCancellations _cancelledKeys = new CraftOrderCancellations();
         private readonly CraftOrderWorld _world;
         private readonly List<CraftOrder> _history = new List<CraftOrder>();
         private readonly CraftOrderQueue _queue = new CraftOrderQueue();
@@ -336,7 +336,10 @@ namespace EchoEnhanced.CraftPlanner.Game
             var order = Active;
             if (order != null && order.State == CraftOrderState.Paused)
             {
+                // The cancels of tasks being retried are spent: a retried shipment reuses its route name.
+                var retried = order.Tasks.Where(t => t.State == CraftOrderTaskState.Cancelled).Select(t => t.JobKey).ToList();
                 if (!CraftOrderScheduler.Resume(order, DateTime.UtcNow, out message)) return false;
+                foreach (var key in retried) _cancelledKeys.Remove(key);
                 _lastAlertState = order.State;
                 _lastAlertMessage = order.Message;
                 message = "Order resumed.";
