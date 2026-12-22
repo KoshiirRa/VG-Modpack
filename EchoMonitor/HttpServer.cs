@@ -366,12 +366,7 @@ namespace EchoMonitor
                     }
                     if (path.Equals("/api/alerts/config", StringComparison.OrdinalIgnoreCase))
                     {
-                        string body = string.Empty;
-                        if (req.HasEntityBody)
-                        {
-                            using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                            body = reader.ReadToEnd();
-                        }
+                        string body = await ReadJsonBodyAsync(req).ConfigureAwait(false);
                         WriteJson(resp, 200, _config.UpdateDiscordAlertsJson(body));
                         return;
                     }
@@ -380,17 +375,10 @@ namespace EchoMonitor
                         string stationGuid = req.QueryString["stationGuid"] ?? string.Empty;
                         if (string.IsNullOrEmpty(stationGuid) && req.HasEntityBody)
                         {
-                            try
-                            {
-                                using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
-                                if (JsonUtil.Parse(body) is System.Collections.Generic.Dictionary<string, object> obj &&
-                                    obj.TryGetValue("stationGuid", out var val) && val != null)
-                                {
-                                    stationGuid = val.ToString();
-                                }
-                            }
-                            catch { }
+                            string body = await ReadJsonBodyAsync(req).ConfigureAwait(false);
+                            if (!JsonUtil.TryParse(body, out var parsed) || !(parsed is System.Collections.Generic.Dictionary<string, object> obj))
+                                throw new HttpRequestRejectedException(400, "Expected a JSON object such as {\"stationGuid\":\"...\"}.");
+                            if (obj.TryGetValue("stationGuid", out var val) && val is string guid) stationGuid = guid;
                         }
                         WriteJson(resp, 200, _relieveOutpostJson(stationGuid));
                         return;
@@ -403,8 +391,7 @@ namespace EchoMonitor
                     string payload = string.Empty;
                     if (req.HasEntityBody)
                     {
-                        using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                        payload = await reader.ReadToEndAsync().ConfigureAwait(false);
+                        payload = await ReadJsonBodyAsync(req).ConfigureAwait(false);
                     }
                     else if (!string.IsNullOrEmpty(req.Url?.Query))
                     {
@@ -416,6 +403,14 @@ namespace EchoMonitor
 
                 WriteJson(resp, 404, "{\"error\":\"Not Found\"}");
             }
+            catch (HttpRequestRejectedException rejected)
+            {
+                try
+                {
+                    WriteJson(resp, rejected.Status, "{\"ok\":false,\"error\":" + QuoteError(rejected.Message) + "}");
+                }
+                catch { }
+            }
             catch (Exception ex)
             {
                 try
@@ -424,6 +419,18 @@ namespace EchoMonitor
                 }
                 catch { }
             }
+        }
+
+        /// <summary>
+        /// Reads a request body within <see cref="HttpBody.MaxBytes"/> and <see cref="HttpBody.ReadTimeout"/>, and refuses
+        /// JSON nested deeper than <see cref="HttpBody.MaxJsonDepth"/> before any parser (ours or an extension's) sees it.
+        /// </summary>
+        private static async Task<string> ReadJsonBodyAsync(HttpListenerRequest req)
+        {
+            if (!req.HasEntityBody) return string.Empty;
+            string body = await HttpBody.ReadAsync(req.InputStream, req.ContentLength64, req.ContentEncoding, HttpBody.MaxBytes, HttpBody.ReadTimeout).ConfigureAwait(false);
+            HttpBody.CheckJsonDepth(body);
+            return body;
         }
 
         private async Task HandleSseAsync(HttpListenerResponse resp, CancellationToken ct)
@@ -493,24 +500,11 @@ namespace EchoMonitor
             string provided = null;
             if (req.HasEntityBody)
             {
-                string body;
-                using (var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8))
+                string body = await HttpBody.ReadAsync(req.InputStream, req.ContentLength64, req.ContentEncoding, 4096, HttpBody.ReadTimeout).ConfigureAwait(false);
+                if (JsonUtil.TryParse(body, out var parsed) && parsed is System.Collections.Generic.Dictionary<string, object> obj
+                    && obj.TryGetValue("token", out var value) && value is string s)
                 {
-                    var buffer = new char[4096];
-                    int read = await reader.ReadBlockAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
-                    body = new string(buffer, 0, read);
-                }
-                try
-                {
-                    if (JsonUtil.Parse(body) is System.Collections.Generic.Dictionary<string, object> obj
-                        && obj.TryGetValue("token", out var value) && value is string s)
-                    {
-                        provided = s.Trim();
-                    }
-                }
-                catch
-                {
-                    provided = null;
+                    provided = s.Trim();
                 }
             }
 
