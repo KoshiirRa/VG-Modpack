@@ -609,7 +609,9 @@ internal static class SupplyNetworkPatches
             string waitKey)
         {
             _localStations = localStations;
-            _remoteDepots = destination == null ? new List<SpaceStation>() : remoteDepots;
+            // With no station in the system to deliver to (the first outpost in a Subspace Frontier system), the depots'
+            // stock is still counted and is taken straight from the depot instead of being sent by convoy.
+            _remoteDepots = remoteDepots;
             _ships = ships;
             _destination = destination;
             _waitKey = waitKey;
@@ -680,7 +682,12 @@ internal static class SupplyNetworkPatches
                     {
                         int avail = dep.materialStorage?.GetCount(item) ?? 0;
                         int take = Math.Min(remaining, avail);
-                        if (take > 0)
+                        if (take > 0 && _destination == null)
+                        {
+                            // Nowhere to send a convoy to: take it from the depot directly.
+                            remaining -= dep.materialStorage.Remove(item, take);
+                        }
+                        else if (take > 0)
                         {
                             if (!perDepotShipments.TryGetValue(dep, out var batch))
                             {
