@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    Where the game's managed DLLs (Assembly-CSharp.dll, UnityEngine*.dll) are referenced from, for every project.
+    In order: -p:GameManagedDir=... on the command line, the VG_MANAGED_DIR environment variable, then the default
+    Steam install folder on Windows.
+  -->
+  <PropertyGroup>
+    <GameManagedDir Condition="'$(GameManagedDir)' == '' and '$(VG_MANAGED_DIR)' != ''">$(VG_MANAGED_DIR)</GameManagedDir>
+    <GameManagedDir Condition="'$(GameManagedDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Vanguard Galaxy\VanguardGalaxy_Data\Managed</GameManagedDir>
+  </PropertyGroup>
+</Project>

@@ -9,7 +9,6 @@
       https://api.nuget.org/v3/index.json;
       https://nuget.bepinex.dev/v3/index.json
     </RestoreAdditionalProjectSources>
-    <GameManagedDir Condition="'$(GameManagedDir)' == ''">/home/marty/projects/vanguard-galaxy/Managed</GameManagedDir>
   </PropertyGroup>
 
   <ItemGroup>

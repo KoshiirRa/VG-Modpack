@@ -92,10 +92,10 @@ Extensible custom player outpost framework for **Vanguard Galaxy** (Unity 6 Mono
 - **Placement**: Max 1 per system, 2 per sector, unlimited empire-wide (configurable). Signature part: `Signal Array`.
 - **EchoMonitor**: Read-only Empire & Refining rows via `CommsBeaconTelemetryBridge`: a summary (channels used of the tier's maximum, range, alerts posted, trade bonus paid, reputation gained, silent) plus one row per broadcasting channel with what it does at this tier and, if a stronger beacon covers part of its range, in how many sectors it counts.
 
-## Building (via `dev-vm`)
+## Building
 
 ```bash
-dotnet build mods/CustomOutposts/CustomOutposts.csproj -c Release -p:GameManagedDir=/home/marty/projects/vanguard-galaxy/Managed
+dotnet build CustomOutposts/CustomOutposts.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 ```
 
 Output DLL: `bin/Release/netstandard2.1/CustomOutposts.dll` (does not bundle game DLLs).

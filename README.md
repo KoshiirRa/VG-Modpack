@@ -153,6 +153,8 @@ See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) for all environment v
 
 ## Building from Source
 
+Every project reads the game's managed DLLs from `GameManagedDir`: pass `-p:GameManagedDir=...` as below, or set the `VG_MANAGED_DIR` environment variable once. Without either, the default Steam folder on Windows is used (`Directory.Build.props`).
+
 ```bash
 # Build the BepInEx 5 mods
 dotnet build EchoMonitor/EchoMonitor.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"

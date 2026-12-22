@@ -227,10 +227,10 @@ Limits: items in a ship's hold, the Armory or data items at other outposts are n
 - `POST /api/enhanced/craftorders/queue/pause` and `POST /api/enhanced/craftorders/queue/remove` with `{"id": "..."}`.
 - Status is also included in `/api/enhanced/status` as `craftOrder` (with `queued` and `queuePaused`).
 
-## Building (via `dev-vm`)
+## Building
 
 ```bash
-dotnet build -c Release -p:GameManagedDir=/home/marty/projects/vanguard-galaxy/Managed
+dotnet build -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 ```
 
 Output: `bin/Release/netstandard2.1/EchoEnhanced.dll`
