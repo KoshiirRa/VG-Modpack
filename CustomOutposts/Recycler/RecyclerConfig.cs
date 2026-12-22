@@ -48,6 +48,7 @@ public sealed class RecyclerConfig
     public ConfigEntry<int> DefaultGearMaxLevel { get; }
     public ConfigEntry<int> DefaultPartsFloor { get; }
     public ConfigEntry<bool> VerboseLog { get; }
+    public ConfigEntry<bool> PrepareForUninstall { get; }
 
     public RecyclerConfig(ConfigFile config)
     {
@@ -95,6 +96,10 @@ public sealed class RecyclerConfig
             "Starting stock floor for a new Recycler's surplus parts rule: only units above this count are recycled.");
         VerboseLog = config.Bind("Recycler.Debug", "VerboseLog", false,
             "Log every Recycler job start, completion and auto-rule pass.");
+        PrepareForUninstall = config.Bind("Recycler.Safety", "PrepareForUninstall", false,
+            "Turn on before disabling or removing CustomOutposts. Every Recycler hands its held items back to the Armory or storage they came from, " +
+            "drops ship jobs (ships never leave the hangar until a job finishes) and takes no new jobs. Load your save, wait for the queues to empty, " +
+            "save, then disable the mod. Queued items exist only in this mod's save data, so the game cannot return them without the mod.");
     }
 
     public float GetYield(int tier) => Clamp(OfficerAcademyConfig.ParseFloatTier(YieldByTier.Value, tier, DefaultYieldByTier), 0f, 1f);

@@ -34,7 +34,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - **Cross-System Autopilot & Artificial Global Depots**: Breadth-first cross-system POI fallback for Mining, Salvage, and Combat; automated galaxy-wide resource consolidation via self-cleaning one-off `CargoRoute`s with in-flight cargo accounting and EchoMonitor Web UI controls.
 
 ### `CustomOutposts/` — Custom Player Outpost Expansion (`netstandard2.1`)
-- **Extensible Vanilla-Safe Framework**: Registers custom player outposts with non-colliding `PlayerStationType` IDs and `ConstructionYard` JSON save fallback so uninstalling never breaks existing saves.
+- **Extensible Vanilla-Safe Framework**: Registers custom player outposts with non-colliding `PlayerStationType` IDs and `ConstructionYard` JSON save fallback so uninstalling never breaks existing saves. Items waiting in a Recycler queue are the exception: they live only in the mod's save data, so empty every queue before you remove the mod (see [Disabling or removing a mod](#disabling-or-removing-a-mod)).
 - **Depot Outpost (`depot`, T1–T5)**: Acts as an active `SupplyNetwork` Depot (`500k–3M m³` storage) with nearest-first routing, spillover, T4/T5 neighbor-sector reach (`+1`/`+2` hops), and transitive supply-network bridging across overlapping relays.
 - **Officer Academy Outpost (`academy`, T1–T5)**: Expands Officer Roster (`+25..+150`) & Ship Captain (`+1..+6`) caps, adds passive bench training slots (`2..12`) with credit-reserve tuition guard, periodic Officer Headhunting (T2+ Profession Focus + Scout Now), empire-wide Ship Captain promotion discounts (`10%..50%`), timed Officer & Ship Captain tree retraining (`Regular`/`Drones`), T4/T5 reserve Captain Implant upgrades, native 4-subtab Station Window UI, and read-only **EchoMonitor** Empire & Refining visibility.
 
@@ -71,6 +71,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - Select **Mods** in the compact layout, then use the mouse or the game's keyboard/controller navigation. Select **Close** or use UI Cancel to return to the menu.
 - Place `MainMenuMods.dll` in `BepInEx/plugins/` and `MainMenuMods.Preloader.dll` in `BepInEx/patchers/` to enable changes. The menu and launch report work with the plugin DLL alone. The preloader applies queued changes before BepInEx discovers plugins.
 - The manager toggles every plugin contained in a DLL together. Disabling a DLL adds the `.vgmod-disabled` suffix in its original folder. BepInEx handles dependencies on the next launch, so a dependent mod can be skipped if its required DLL is disabled.
+- Disabling asks for a save backup first; for CustomOutposts it also asks you to empty Recycler queues (see [Disabling or removing a mod](#disabling-or-removing-a-mod)).
 - To restore a disabled DLL manually, cancel any queued change for it in the manager, close the game, and remove the `.vgmod-disabled` suffix. To discard all queued changes while the game is closed, clear `BepInEx/config/MainMenuMods/pending-v1/`.
 
 ### `EchoMonitorBot/` — Standalone C# / .NET 8 Companion Discord Bot
@@ -86,6 +87,12 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 3. For Mod Manager controls, copy `MainMenuMods.Preloader.dll` into `BepInEx/patchers/`. Launch Vanguard Galaxy and look for the side panel or **Mods** button on the main menu.
 4. If you installed EchoMonitor, the first launch generates `BepInEx/config/EchoMonitor.cfg`. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
+
+### Disabling or removing a mod
+
+1. **Back up your saves first** (copy the `Saves` folder somewhere else). A save written without a mod can drop that mod's data for good.
+2. **CustomOutposts:** items queued in a Recycler are taken out of your Armory or storage and exist only in the mod's save data. The game cannot give them back without the mod. Before disabling it, either press **Return All Held Items** on each Recycler's **Queue** tab, or set `PrepareForUninstall = true` under `[Recycler.Safety]` in `BepInEx/config/CustomOutposts.cfg` and load your save so every Recycler hands its items back. Save once the queues are empty, then disable the mod.
+3. Disable the DLL in the Mod Manager (or move it out of `BepInEx/plugins/`) and restart the game.
 
 ## Discord Bot Setup & Configuration
 

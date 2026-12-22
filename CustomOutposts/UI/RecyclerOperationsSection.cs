@@ -186,6 +186,26 @@ public sealed class RecyclerOperationsSection : StationOperationsSection
             UiCards.AddLabel(_contentRoot, state.LastNote, 12f, ColorHelper.panelEmptyText);
         }
 
+        if (RecyclerService.IsPreparingForUninstall)
+        {
+            UiCards.AddLabel(_contentRoot, "Preparing for uninstall: held items are being returned and no new jobs are taken. Save once the queue is empty, then disable the mod.", 12f, ColorHelper.orange75);
+        }
+        else if (state.Jobs.Count > 0)
+        {
+            UiCards.AddLabel(_contentRoot, "Queued items exist only in this mod's save data. Return them all before you remove this outpost or disable CustomOutposts.", 12f, ColorHelper.panelEmptyText);
+        }
+
+        if (state.Jobs.Count > 0)
+        {
+            var drainRow = MakeRow(_contentRoot, "ReturnAllRow", 6f);
+            UiButton.Add(drainRow, "Return All Held Items", () =>
+            {
+                bool ok = RecyclerService.ReturnAllHeld(station, out string msg);
+                SetFeedback(msg, ok ? ColorHelper.greenish : ColorHelper.orange75);
+                Refresh();
+            }, ButtonRole.Plain, 180f, null, null, 26f, 11f);
+        }
+
         if (state.Jobs.Count == 0)
         {
             UiCards.AddLabel(_contentRoot, "Queue is empty. Pick gear, parts, salvage or ships from the other tabs. Refined Materials land in this outpost's storage and export to your nearest depot.", 12f, ColorHelper.panelEmptyText);
