@@ -37,6 +37,13 @@ public static class DepotNetworkGraph
         ReachableCache.Clear();
     }
 
+    /// <summary>Forget the sector adjacency too (a sector or a Subspace Frontier link was added or removed).</summary>
+    public static void InvalidateSectorGraph()
+    {
+        _sectorAdjacency = null;
+        InvalidateLookups();
+    }
+
     private static GalaxyMapData _cachedGalaxy;
     private static Dictionary<string, HashSet<string>> _sectorAdjacency;
     private static Dictionary<string, SectorMapData> _sectorsByGuid;
@@ -72,8 +79,8 @@ public static class DepotNetworkGraph
 
             foreach (var poi in system.pointsOfInterest)
             {
-                // Player-built Jump Gate Outpost links do not extend depot reach.
-                if (poi is not JumpGate gate || gate is PlayerJumpGate) continue;
+                // Player-built Jump Gate Outpost links do not extend depot reach; the Subspace Frontier's own links do.
+                if (poi is not JumpGate gate || (gate is PlayerJumpGate playerGate && !playerGate.IsFrontierLink)) continue;
                 var toSector = gate.targetSystem?.sector;
                 if (toSector == null || string.IsNullOrEmpty(toSector.guid) || toSector.guid == fromSector.guid)
                     continue;

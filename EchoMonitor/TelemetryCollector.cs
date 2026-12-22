@@ -338,6 +338,7 @@ namespace EchoMonitor
                     if (isCustomAnomalyOutpost)
                     {
                         TryAppendAnomalyGeneratorJobs(st, jobs);
+                        TryAppendSubspaceFrontierJobs(st, jobs);
                     }
                     if (isCustomJumpGateOutpost)
                     {
@@ -2035,6 +2036,77 @@ namespace EchoMonitor
 
                 AppendAnomalySlotJob(jobs, rift, "Rift Site", active);
                 AppendAnomalySlotJob(jobs, wormhole, "Expedition Wormhole", active);
+            }
+            catch
+            {
+                // Ignore reflective telemetry failures.
+            }
+        }
+
+        private static bool _subspaceFrontierLookedUp;
+        private static System.Reflection.MethodInfo _subspaceFrontierTelemetryMethod;
+
+        // Optional integration with the CustomOutposts Subspace Frontier: one summary row for the Frontier (systems charted,
+        // specialties, link state) plus a bar for the chart in progress. Reported by the anchoring generator only.
+        private static void TryAppendSubspaceFrontierJobs(PlayerStation st, List<OutpostJobInfo> jobs)
+        {
+            if (st == null || jobs == null) return;
+            if (!_subspaceFrontierLookedUp)
+            {
+                _subspaceFrontierLookedUp = true;
+                try
+                {
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        if (!string.Equals(asm.GetName().Name, "CustomOutposts", StringComparison.OrdinalIgnoreCase)) continue;
+                        var bt = asm.GetType("CustomOutposts.SubspaceFrontier.SubspaceFrontierTelemetryBridge", throwOnError: false);
+                        _subspaceFrontierTelemetryMethod = bt?.GetMethod("GetSubspaceFrontierTelemetry", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        break;
+                    }
+                }
+                catch { }
+            }
+            if (_subspaceFrontierTelemetryMethod == null) return;
+            try
+            {
+                var dict = _subspaceFrontierTelemetryMethod.Invoke(null, new object[] { st }) as Dictionary<string, object>;
+                if (dict == null) return;
+
+                string status = ReadDictString(dict, "status", "Idle");
+                int charted = ReadDictInt(dict, "systemsCharted");
+                int max = ReadDictInt(dict, "maxSystems");
+                string specialties = ReadDictString(dict, "specialties", string.Empty);
+                bool linkOpen = ReadDictBool(dict, "linkOpen");
+
+                string summary = $"{charted}/{max} systems";
+                if (!string.IsNullOrEmpty(specialties)) summary += $" ({specialties})";
+                if (!linkOpen) summary += " | Link locked";
+                bool charting = status == "Charting" || status == "Paused";
+                jobs.Add(new OutpostJobInfo
+                {
+                    JobType = "Subspace Frontier",
+                    Name = summary,
+                    ProgressPct = charting ? ReadDictDouble(dict, "progressPct") : 0.0,
+                    InitialAmount = 0,
+                    RemainingAmount = 0,
+                    Paused = status == "Paused",
+                });
+
+                if (charting)
+                {
+                    string name = $"Charting system {ReadDictInt(dict, "chartIndex")}: {ReadDictString(dict, "chartSpecialty", "?")}, level {ReadDictInt(dict, "chartLevel")}";
+                    if (status == "Paused") name += " (paused, host raided or lost)";
+                    jobs.Add(new OutpostJobInfo
+                    {
+                        JobType = "Frontier Chart",
+                        Name = name,
+                        ProgressPct = ReadDictDouble(dict, "progressPct"),
+                        InitialAmount = 0,
+                        RemainingAmount = 0,
+                        TimeRemainingSec = Math.Max(0.0, ReadDictDouble(dict, "etaSeconds")),
+                        Paused = status == "Paused",
+                    });
+                }
             }
             catch
             {

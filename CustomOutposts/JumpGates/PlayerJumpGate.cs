@@ -23,10 +23,17 @@ public sealed class PlayerJumpGate : JumpGate
     /// <summary>Guid of the Jump Gate Outpost at the other end of the link.</summary>
     public string PartnerStationGuid { get; set; } = string.Empty;
 
+    /// <summary>
+    /// True for the permanent links of the Subspace Frontier ("Subspace Wormhole"). They belong to the Frontier, not to a
+    /// Jump Gate Outpost: no outpost keeps them, they never carry NPC traffic, and unlike outpost links they extend
+    /// Depot reach into the Frontier sector.
+    /// </summary>
+    public bool IsFrontierLink { get; set; }
+
     public override bool persistent => false;
 
     // Vanilla gates read "@MapPOIJumpGate"; the default would build a key from this class name.
-    public override string typeName => "@MapPOIJumpGate";
+    public override string typeName => IsFrontierLink ? "Subspace Wormhole" : "@MapPOIJumpGate";
 
     public bool IsOpen => jumpgateOpen;
 

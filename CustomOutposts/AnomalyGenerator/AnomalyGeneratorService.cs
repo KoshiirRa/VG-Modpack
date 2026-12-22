@@ -431,7 +431,7 @@ public static class AnomalyGeneratorService
         return list;
     }
 
-    private readonly struct TakenStack
+    internal readonly struct TakenStack
     {
         public readonly Inventory Inventory;
         public readonly InventoryItemType Item;
@@ -449,7 +449,7 @@ public static class AnomalyGeneratorService
     /// Takes every required part or nothing: plans the whole draw first, then removes it, and puts everything back
     /// if any removal comes up short.
     /// </summary>
-    private static bool TryTakeMaterials(PlayerStation station, Dictionary<string, int> required, out List<TakenStack> taken, out string error)
+    internal static bool TryTakeMaterials(PlayerStation station, Dictionary<string, int> required, out List<TakenStack> taken, out string error)
     {
         taken = new List<TakenStack>();
         error = null;
@@ -510,7 +510,7 @@ public static class AnomalyGeneratorService
         return removed;
     }
 
-    private static void RestoreMaterials(List<TakenStack> taken)
+    internal static void RestoreMaterials(List<TakenStack> taken)
     {
         if (taken == null) return;
         foreach (var t in taken)

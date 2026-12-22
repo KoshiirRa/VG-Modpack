@@ -7,6 +7,7 @@ using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using CustomOutposts.JumpGates;
 using CustomOutposts.Recycler;
+using CustomOutposts.SubspaceFrontier;
 using HarmonyLib;
 
 namespace CustomOutposts;
@@ -29,6 +30,7 @@ public sealed class Plugin : BaseUnityPlugin
     internal static AnomalyGeneratorDefinition AnomalyDefinition { get; private set; }
     internal static JumpGateConfig JumpGateConfig { get; private set; }
     internal static JumpGateDefinition JumpGateDefinition { get; private set; }
+    internal static SubspaceFrontierConfig FrontierConfig { get; private set; }
 
     private Harmony _harmony;
 
@@ -47,6 +49,7 @@ public sealed class Plugin : BaseUnityPlugin
         AnomalyDefinition = new AnomalyGeneratorDefinition(AnomalyConfig);
         JumpGateConfig = new JumpGateConfig(Config);
         JumpGateDefinition = new JumpGateDefinition(JumpGateConfig);
+        FrontierConfig = new SubspaceFrontierConfig(Config);
 
         CustomOutpostRegistry.Register(DepotDefinition);
         CustomOutpostRegistry.Register(AcademyDefinition);
