@@ -394,11 +394,21 @@ namespace EchoEnhanced.CraftPlanner.Game
             _cancelledKeys.Add(key);
         }
 
-        /// <summary>From the ForgeJob delivery hook: where the final item went.</summary>
+        /// <summary>
+        /// From the ForgeJob delivery hook: marks the job as having delivered (the positive sign that it finished, issue
+        /// #44, M2) and records where the final item went.
+        /// </summary>
         public void OnForgeDelivery(string supplyKey, string location)
         {
             var order = Active;
-            if (order == null || string.IsNullOrEmpty(location) || !order.FinalTasks.Any(t => t.JobKey == supplyKey)) return;
+            if (order == null || string.IsNullOrEmpty(supplyKey)) return;
+            foreach (var t in order.Tasks)
+            {
+                if (t.State == CraftOrderTaskState.Started && t.JobKey == supplyKey
+                    && (t.Kind == CraftOrderTaskKind.Craft || t.Kind == CraftOrderTaskKind.Final))
+                    t.Delivered = true;
+            }
+            if (string.IsNullOrEmpty(location) || !order.FinalTasks.Any(t => t.JobKey == supplyKey)) return;
             if (string.IsNullOrEmpty(order.DeliveredTo)) order.DeliveredTo = location;
             else if (!order.DeliveredTo.Split(new[] { " and " }, StringSplitOptions.None).Contains(location)) order.DeliveredTo += " and " + location;
         }
@@ -525,7 +535,7 @@ namespace EchoEnhanced.CraftPlanner.Game
                     { "deps", new JsonArray(t.DependsOn.Select(d => (JsonValue)d).ToArray()) },
                     { "fee", t.QuotedFee }, { "level", t.QuotedLevel }, { "state", t.State.ToString() }, { "key", t.JobKey },
                     { "paid", t.FeePaid }, { "started", Iso(t.StartedUtc) }, { "done", Iso(t.DoneUtc) },
-                    { "part", t.Part }, { "parts", t.Parts }
+                    { "part", t.Part }, { "parts", t.Parts }, { "delivered", t.Delivered }
                 });
             }
             return new JsonObject
@@ -561,7 +571,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                         DependsOn = t["deps"].IsJsonArray ? t["deps"].AsJsonArray.Where(d => d.IsString).Select(d => d.AsString).ToList() : new List<string>(),
                         QuotedFee = Long(t, "fee"), QuotedLevel = Int(t, "level"), State = Enum(t, "state", CraftOrderTaskState.Pending),
                         JobKey = Str(t, "key"), FeePaid = Long(t, "paid"), StartedUtc = Date(t, "started"), DoneUtc = Date(t, "done"),
-                        Part = Int(t, "part"), Parts = Int(t, "parts")
+                        Part = Int(t, "part"), Parts = Int(t, "parts"),
+                        Delivered = t["delivered"].IsBoolean && t["delivered"].AsBoolean
                     });
                 }
             }
