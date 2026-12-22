@@ -730,18 +730,38 @@ public static class SubspaceFrontierService
     {
         state.SavedLocationSystemGuid = string.Empty;
         state.SavedLocationPoiGuid = string.Empty;
+        state.SavedNavigation = JsonValue.Null;
         state.SavedHomeStationGuid = state.HasFrontier && InFrontier(player.homeStation) ? player.homeStation.guid : string.Empty;
-        if (state.HasFrontier && IsFrontierSystem(player.currentSystem))
+        if (!state.HasFrontier) return;
+
+        bool inside = IsFrontierSystem(player.currentSystem);
+        // One mapping, applied to the final JSON after the Jump Gate rewrite, so a Frontier outpost standing in for a
+        // gate is caught too. What it removes is kept in the payload and put back on load.
+        state.SavedNavigation = SubspaceFrontierSaveJson.StripFrontierNavigation(data, FrontierGuids(state), inside);
+        if (inside)
         {
             state.SavedLocationSystemGuid = player.currentSystem.guid;
             state.SavedLocationPoiGuid = player.currentPointOfInterest?.guid ?? string.Empty;
-            RewriteLocation(player, data, state);
+            RewriteLocation(data, state);
         }
-        else if (state.HasFrontier)
+        if (InFrontier(player.homeStation)) data["homeStation"] = JsonValue.Null;
+    }
+
+    /// <summary>The GUIDs of the Frontier's systems and of every place in them.</summary>
+    private static HashSet<string> FrontierGuids(SubspaceFrontierState state)
+    {
+        var guids = new HashSet<string>(StringComparer.Ordinal);
+        var map = GalaxyMapData.current;
+        foreach (var record in state.Systems)
         {
-            // The player is outside, but a waypoint, home station or last mining site may still be in the Frontier.
-            RewriteStrayReferences(player, data);
+            if (string.IsNullOrEmpty(record.Guid)) continue;
+            guids.Add(record.Guid);
+            var system = map?.GetSystem(record.Guid);
+            if (system?.pointsOfInterest == null) continue;
+            foreach (var poi in system.pointsOfInterest)
+                if (poi != null && !string.IsNullOrEmpty(poi.guid)) guids.Add(poi.guid);
         }
+        return guids;
     }
 
     private static bool InFrontier(MapPointOfInterest poi) => poi != null && IsFrontierSystem(poi.system);
@@ -755,33 +775,12 @@ public static class SubspaceFrontierService
         return host.pointsOfInterest.FirstOrDefault(p => p != null && p.persistent && p is SpaceStation);
     }
 
-    private static void RewriteLocation(GamePlayer player, JsonObject data, SubspaceFrontierState state)
+    private static void RewriteLocation(JsonObject data, SubspaceFrontierState state)
     {
         var standIn = HostStandIn(state);
         data["currentSystem"] = state.HostSystemGuid;
         data["currentPointOfInterest"] = standIn != null ? (JsonValue)standIn.guid : JsonValue.Null;
         if (standIn != null) data["mapPosition"] = JsonUtil.Vector2ToJson(standIn.GetWorldPosition());
-        data["waypoints"] = new JsonArray();
-        RewriteStrayReferences(player, data);
-    }
-
-    private static void RewriteStrayReferences(GamePlayer player, JsonObject data)
-    {
-        if (player.waypoints != null && player.waypoints.Any(InFrontier) && data["waypoints"].IsJsonArray)
-        {
-            // Drop only the waypoints that sit in the Frontier; the Jump Gate patch has already swapped its own gates.
-            var inFrontier = new HashSet<string>(player.waypoints.Where(InFrontier).Select(w => w.guid), StringComparer.Ordinal);
-            var kept = new JsonArray();
-            foreach (var entry in data["waypoints"].AsJsonArray)
-            {
-                if (entry.IsString && inFrontier.Contains(entry.AsString)) continue;
-                kept.Add(entry);
-            }
-            data["waypoints"] = kept;
-        }
-        if (InFrontier(player.lastVisitedMiningPOI)) data["lastMiningPOI"] = JsonValue.Null;
-        if (InFrontier(player.homeStation)) data["homeStation"] = JsonValue.Null;
-        if (InFrontier(player.lastStation)) data["lastStation"] = JsonValue.Null;
     }
 
     // =====================================================================
@@ -889,13 +888,23 @@ public static class SubspaceFrontierService
         DepotNetworkGraph.InvalidateSectorGraph();
 
         // The vanilla save points at the host system if the player was inside the Frontier: put them back.
+        bool locationRestored = false;
         if (!string.IsNullOrEmpty(state.SavedLocationSystemGuid) && state.HasFrontier && map.GetSystem(state.SavedLocationSystemGuid) != null)
         {
             val["currentSystem"] = state.SavedLocationSystemGuid;
             val["currentPointOfInterest"] = string.IsNullOrEmpty(state.SavedLocationPoiGuid) ? JsonValue.Null : (JsonValue)state.SavedLocationPoiGuid;
+            locationRestored = true;
         }
         state.SavedLocationSystemGuid = string.Empty;
         state.SavedLocationPoiGuid = string.Empty;
+
+        // Waypoints, last mining site, last station and map position that pointed into the Frontier.
+        if (state.HasFrontier && val.IsJsonObject)
+        {
+            SubspaceFrontierSaveJson.RestoreFrontierNavigation(val.AsJsonObject, state.SavedNavigation,
+                guid => map.GetPointOfInterest(guid) != null, locationRestored);
+        }
+        state.SavedNavigation = JsonValue.Null;
 
         // The vanilla save has no home station when it was an outpost in the Frontier: put it back if it still exists.
         if (!string.IsNullOrEmpty(state.SavedHomeStationGuid))

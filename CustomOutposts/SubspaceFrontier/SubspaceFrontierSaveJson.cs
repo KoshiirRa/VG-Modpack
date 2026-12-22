@@ -40,6 +40,82 @@ public static class SubspaceFrontierSaveJson
     }
 
     /// <summary>
+    /// Removes every reference into the Frontier from the player's navigation in the final save JSON (issue #44, M7),
+    /// by GUID, after every other rewrite (the Jump Gate patch may have put a Frontier outpost in place of a gate). With
+    /// the player inside, all waypoints go and the map position is kept for restore (the caller moves the player to the
+    /// host system). Returns what was removed, to save in the mod payload, or <see cref="JsonValue.Null"/> if nothing was.
+    /// </summary>
+    public static JsonValue StripFrontierNavigation(JsonObject data, ISet<string> frontierGuids, bool playerInside)
+    {
+        if (data == null || frontierGuids == null) return JsonValue.Null;
+        var nav = new JsonObject();
+
+        if (data["waypoints"].IsJsonArray)
+        {
+            var original = data["waypoints"].AsJsonArray;
+            var kept = new JsonArray();
+            foreach (var entry in original)
+            {
+                bool frontier = entry.IsString && frontierGuids.Contains(entry.AsString);
+                if (!playerInside && !frontier) kept.Add(entry);
+            }
+            if (kept.Count != original.Count)
+            {
+                nav["waypoints"] = Copy(original);
+                data["waypoints"] = kept;
+            }
+        }
+
+        foreach (var key in NavigationPoiKeys)
+        {
+            if (data[key].IsString && frontierGuids.Contains(data[key].AsString))
+            {
+                nav[key] = data[key].AsString;
+                data[key] = JsonValue.Null;
+            }
+        }
+
+        if (playerInside && !data["mapPosition"].IsNull) nav["mapPosition"] = data["mapPosition"];
+        return nav.Count > 0 ? (JsonValue)nav : JsonValue.Null;
+    }
+
+    /// <summary>
+    /// Puts navigation saved by <see cref="StripFrontierNavigation"/> back once the Frontier is in the galaxy again. Only
+    /// places that still exist come back; the map position only when the player's location was restored too.
+    /// </summary>
+    public static void RestoreFrontierNavigation(JsonObject data, JsonValue nav, Func<string, bool> exists, bool locationRestored)
+    {
+        if (data == null || !nav.IsJsonObject || exists == null) return;
+        var saved = nav.AsJsonObject;
+
+        if (saved["waypoints"].IsJsonArray)
+        {
+            var restored = new JsonArray();
+            foreach (var entry in saved["waypoints"].AsJsonArray)
+            {
+                if (entry.IsString && exists(entry.AsString)) restored.Add(entry.AsString);
+            }
+            data["waypoints"] = restored;
+        }
+
+        foreach (var key in NavigationPoiKeys)
+        {
+            if (saved[key].IsString && data[key].IsNull && exists(saved[key].AsString)) data[key] = saved[key].AsString;
+        }
+
+        if (locationRestored && !saved["mapPosition"].IsNull) data["mapPosition"] = saved["mapPosition"];
+    }
+
+    private static readonly string[] NavigationPoiKeys = { "lastMiningPOI", "lastStation" };
+
+    private static JsonArray Copy(JsonArray source)
+    {
+        var copy = new JsonArray();
+        foreach (var entry in source) copy.Add(entry);
+        return copy;
+    }
+
+    /// <summary>
     /// Moves the Frontier sector out of the vanilla <c>map</c> into <c>data[payloadKey]</c> as one all-or-nothing step.
     /// <paramref name="rewriteReferences"/> rewrites the player's location fields; <paramref name="buildPayload"/>
     /// builds the payload around the sector. If either throws, the top-level fields and the map's sectors and quadrants
