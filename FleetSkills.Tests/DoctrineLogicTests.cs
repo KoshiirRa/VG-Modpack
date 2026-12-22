@@ -398,3 +398,31 @@ public sealed class DoctrineLogicTests
         Assert.InRange(actual, expected - 0.0005f, expected + 0.0005f);
     }
 }
+
+/// <summary>Issue #44, M8: a doctrine block from a newer build is kept unchanged and its ranks are not used or changed.</summary>
+public sealed class DoctrineSaveFormatTests
+{
+    [Fact]
+    public void FutureVersion_RoundTripsUnchanged_AndCannotBeSpentOrReset()
+    {
+        var saved = LightJson.JsonValue.Parse("{\"version\":2,\"ranks\":{\"x\":3},\"newField\":{\"a\":1}}");
+        var state = FleetSkills.Doctrine.DoctrineState.FromJson(saved);
+
+        Assert.True(state.IsUnsupported);
+        Assert.Equal(0, state.SpentPoints);
+        Assert.Equal(saved.ToString(), state.ToJson().ToString());
+        Assert.False(state.CanBuy("anything", 20, out string reason));
+        Assert.Equal(FleetSkills.Doctrine.DoctrineState.UnsupportedReason, reason);
+        Assert.Equal(0, state.ResetAll());
+    }
+
+    [Fact]
+    public void CurrentVersion_KeepsUnknownTopLevelFields()
+    {
+        var state = FleetSkills.Doctrine.DoctrineState.FromJson(LightJson.JsonValue.Parse("{\"version\":1,\"ranks\":{},\"extra\":\"keep\"}"));
+        Assert.False(state.IsUnsupported);
+        var json = state.ToJson();
+        Assert.Equal("keep", json["extra"].AsString);
+        Assert.Equal(1, json["version"].AsInteger);
+    }
+}

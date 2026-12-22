@@ -228,3 +228,20 @@ public sealed class SaveJsonTests
         Assert.Equal(0, back.MasteryLevel);
     }
 }
+
+/// <summary>Issue #44, M8: a Wing Commander key from a newer build is recognised, so it is kept instead of rewritten.</summary>
+public sealed class WingCommanderSaveFormatTests
+{
+    [Fact]
+    public void NewerVersion_IsRecognised_AndWinsOnSave()
+    {
+        var newer = LightJson.JsonValue.Parse("{\"version\":2,\"ranks\":{\"futureNode\":4}}");
+        Assert.True(WingCommander.Core.WingCommanderSave.IsNewerFormat(newer));
+        Assert.False(WingCommander.Core.WingCommanderSave.IsNewerFormat(LightJson.JsonValue.Parse("{\"version\":1}")));
+        Assert.False(WingCommander.Core.WingCommanderSave.IsNewerFormat(LightJson.JsonValue.Null));
+
+        // While stashed (the load kept it), the raw key is what gets saved.
+        var key = WingCommander.Core.WingCommanderSave.ChooseSavedKey(null, active: true, newer);
+        Assert.Equal(newer.ToString(), key.ToString());
+    }
+}

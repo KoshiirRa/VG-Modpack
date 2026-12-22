@@ -64,6 +64,13 @@ public static class WingCommanderSave
         return JsonValue.Null;
     }
 
+    /// <summary>
+    /// True when the saved key was written by a newer Wing Commander (issue #44, M8). It is then kept unchanged and the
+    /// tree stays off for that commander, instead of being rewritten as this build's format.
+    /// </summary>
+    public static bool IsNewerFormat(JsonValue json)
+        => json.IsJsonObject && json["version"].IsNumber && json["version"].AsNumber > WingCommanderCatalog.SaveVersion;
+
     /// <summary>Reads the namespaced key. Returns null when it is missing or not an object.</summary>
     public static WingCommanderSaveData FromJson(JsonValue json)
     {

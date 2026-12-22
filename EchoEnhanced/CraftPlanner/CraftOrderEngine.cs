@@ -31,6 +31,9 @@ namespace EchoEnhanced.CraftPlanner.Game
         private readonly object _lock = new object();
 
         private GamePlayer _owner;
+        /// <summary>A craft-order block this build cannot read safely, kept to be saved back unchanged (issue #44, M8).</summary>
+        private JsonValue _unsupportedSave = JsonValue.Null;
+        private string _unsupportedReason = string.Empty;
         private float _nextTick;
         private float _nextRefresh;
         private CraftOrderState _lastAlertState;
@@ -222,6 +225,11 @@ namespace EchoEnhanced.CraftPlanner.Game
             if (!OrdersEnabled)
             {
                 error = OrdersOffReason + " Plans are preview only.";
+                return false;
+            }
+            if (!_unsupportedSave.IsNull)
+            {
+                error = $"Craft orders are off for this save: its orders were {_unsupportedReason}. Update ECHO Enhanced to continue them.";
                 return false;
             }
             var gp = GamePlayer.current;
@@ -418,9 +426,10 @@ namespace EchoEnhanced.CraftPlanner.Game
         public JsonObject SaveJsonFor(GamePlayer gp)
         {
             if (gp == null || !ReferenceEquals(gp, _owner)) return null;
+            if (_unsupportedSave.IsJsonObject) return _unsupportedSave.AsJsonObject;
             var obj = new JsonObject
             {
-                { "version", 1 },
+                { "version", CraftOrderSaveFormat.Version },
                 { "active", Active != null ? OrderToSave(Active) : JsonValue.Null },
                 { "history", new JsonArray(_history.Select(o => (JsonValue)OrderToSave(o)).ToArray()) }
             };
@@ -452,7 +461,16 @@ namespace EchoEnhanced.CraftPlanner.Game
             _cancelledKeys.Clear();
             ClearQueue();
             _world.Refresh();
+            _unsupportedSave = JsonValue.Null;
+            _unsupportedReason = string.Empty;
             if (!saved.IsJsonObject) return;
+            if (!CraftOrderSaveFormat.IsSupported(saved, out string unsupported))
+            {
+                _unsupportedSave = saved;
+                _unsupportedReason = unsupported;
+                Plugin.Log?.LogWarning($"[CraftOrder] The saved craft orders were {unsupported}. They are kept unchanged and craft orders stay off for this save.");
+                return;
+            }
             try
             {
                 var o = saved.AsJsonObject;
@@ -515,6 +533,8 @@ namespace EchoEnhanced.CraftPlanner.Game
             // A different session without our load hook (e.g. a new game): orders belong to the old save.
             _owner = gp;
             _drafts.Clear();
+            _unsupportedSave = JsonValue.Null;
+            _unsupportedReason = string.Empty;
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
@@ -595,7 +615,8 @@ namespace EchoEnhanced.CraftPlanner.Game
             var a = Active;
             return new JsonObject
             {
-                { "ordersEnabled", OrdersEnabled },
+                { "ordersEnabled", OrdersEnabled && _unsupportedSave.IsNull },
+                { "unsupportedSave", _unsupportedReason },
                 { "queued", _queue.Items.Count },
                 { "queuePaused", _queue.IsHeld },
                 { "active", a == null ? JsonValue.Null : new JsonObject

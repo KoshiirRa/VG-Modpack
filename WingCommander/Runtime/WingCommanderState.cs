@@ -85,6 +85,13 @@ internal static class WingCommanderState
             return;
         }
 
+        if (WingCommanderSave.IsNewerFormat(raw))
+        {
+            // Kept stashed: the next save writes it back exactly, and EnsureTree adds no empty tree meanwhile.
+            Plugin.Log.LogWarning("Wing Commander: this commander's ranks were saved by a newer Wing Commander. They are kept unchanged and the tree is off until you update.");
+            return;
+        }
+
         // Build the whole restore first and change the commander only once nothing more can fail. Until then the raw
         // key stays stashed, and the next save writes it back unchanged (issue #44, H8).
         WingCommanderSaveData saved = WingCommanderSave.FromJson(raw) ?? new WingCommanderSaveData();
