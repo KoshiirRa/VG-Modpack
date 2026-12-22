@@ -69,7 +69,8 @@ namespace EchoMonitor
                 return;
             }
 
-            _dispatcher = new MainThreadDispatcher();
+            // Requests are bound to the save that was loaded when they were queued (issue #44, H4).
+            _dispatcher = new MainThreadDispatcher(() => Source.Player.GamePlayer.current);
             _collector = new TelemetryCollector();
             _sessionManager = new SessionManager(Paths.ConfigPath);
             _stuckDetector = new StuckDetector();

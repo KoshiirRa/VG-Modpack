@@ -344,6 +344,10 @@ namespace EchoEnhanced.ShoppingTours
             {
                 return EchoMonitor.Plugin.RunOnMainThread(() => ConfirmOnMainThread(draftId), 10000);
             }
+            catch (EchoMonitor.MainThreadIndeterminateException)
+            {
+                return Fail("The game is still starting the tour; check the tour status before confirming again.");
+            }
             catch (TimeoutException)
             {
                 return Fail("The game did not respond in time (main thread busy). The tour was not started.");
