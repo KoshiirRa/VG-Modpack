@@ -31,7 +31,23 @@ public static class CustomOutpostRegistry
         if ((int)definition.StationType < FirstCustomEnumId)
             throw new ArgumentException($"CustomOutpostDefinition.StationType must be >= {FirstCustomEnumId}.", nameof(definition));
 
-        if (ByType.ContainsKey(definition.StationType))
+        // The save stores the string id and the game uses the enum, so one id must always map to one enum and back
+        // (issue #44, L3). Re-registering the same pair replaces it; any other overlap is refused and changes nothing.
+        if (ByType.TryGetValue(definition.StationType, out var sameType)
+            && !string.Equals(sameType.Id, definition.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                $"Outpost type {(int)definition.StationType} is already registered as '{sameType.Id}'; '{definition.Id}' needs its own type number.",
+                nameof(definition));
+        }
+        if (ById.TryGetValue(definition.Id, out var sameId) && sameId.StationType != definition.StationType)
+        {
+            throw new ArgumentException(
+                $"Outpost id '{definition.Id}' is already registered for type {(int)sameId.StationType}; type {(int)definition.StationType} needs its own id.",
+                nameof(definition));
+        }
+
+        if (sameType != null)
         {
             Plugin.Log?.LogWarning($"CustomOutpostRegistry: replacing existing definition for type {(int)definition.StationType} ({definition.Id}).");
             Ordered.RemoveAll(d => d.StationType == definition.StationType);
