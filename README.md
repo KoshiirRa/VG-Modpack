@@ -118,22 +118,24 @@ You can optionally run `EchoMonitorBot.exe` alongside `EchoMonitor.dll` to recei
 
 ### 3. Copy Your Channel ID & User ID
 1. In Discord, open **User Settings → Advanced** and enable **Developer Mode**.
-2. Right-click your target alerts channel → **Copy Channel ID** (`discordChannelId`).
-3. Right-click your own Discord username → **Copy User ID** (`allowedUserIds`) so only you (and any other listed user IDs) can click recovery buttons or run control commands.
+2. Right-click your target alerts channel → **Copy Channel ID** (`DISCORD_CHANNEL_ID`).
+3. Right-click your own Discord username → **Copy User ID** (`DISCORD_ALLOWED_USER_IDS`) so only you (and any other listed user IDs) can click recovery buttons or run control commands.
 
 ### 4. Create `echomonitor_bot.json`
-Copy `EchoMonitorBot.exe` into `BepInEx/plugins/EchoMonitor/` (next to `EchoMonitor.dll`), then create `echomonitor_bot.json` in the same folder:
+Copy `EchoMonitorBot.exe` into `BepInEx/plugins/EchoMonitor/` (next to `EchoMonitor.dll`), then copy `EchoMonitorBot/echomonitor_bot.example.json` to `echomonitor_bot.json` in the same folder and fill it in. Keys are upper case with underscores, and several user IDs go in one comma-separated string:
 
 ```json
 {
-  "discordBotToken": "YOUR_DISCORD_BOT_TOKEN",
-  "discordChannelId": "123456789012345678",
-  "allowedUserIds": ["987654321098765432"],
-  "echoMonitorUrl": "http://127.0.0.1:8778",
-  "echoMonitorToken": "",
-  "offlineAlertSeconds": 30,
-  "digestIntervalMinutes": 60,
-  "minLootAlertRarity": "Exotic"
+  "DISCORD_BOT_TOKEN": "YOUR_DISCORD_BOT_TOKEN",
+  "DISCORD_CHANNEL_ID": "123456789012345678",
+  "DISCORD_ALLOWED_USER_IDS": "987654321098765432",
+  "SIEGE_MENTION_USER_IDS": "",
+  "ECHOMONITOR_URL": "http://127.0.0.1:8778",
+  "ECHOMONITOR_TOKEN": "",
+  "OFFLINE_ALERT_SECONDS": 30,
+  "DIGEST_INTERVAL_MINUTES": 60,
+  "MIN_LOOT_ALERT_RARITY": "Exotic",
+  "EXIT_ON_CLEAN_SHUTDOWN": true
 }
 ```
 
@@ -144,7 +146,7 @@ Copy `EchoMonitorBot.exe` into `BepInEx/plugins/EchoMonitor/` (next to `EchoMoni
   AutoLaunchBot = true
   ```
   When Vanguard Galaxy starts, `EchoMonitor.dll` will automatically launch `EchoMonitorBot.exe` in the background (if not already running).
-- **Manual / Remote**: You can also run `EchoMonitorBot.exe` manually (or on another machine/server pointed at your `echoMonitorUrl`).
+- **Manual / Remote**: You can also run `EchoMonitorBot.exe` manually (or on another machine/server pointed at your `ECHOMONITOR_URL`).
 
 See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) for all environment variable overrides, slash commands, and configuration options.
 
@@ -168,6 +170,8 @@ dotnet test CustomOutposts.Tests/CustomOutposts.Tests.csproj -c Release -p:GameM
 dotnet test EchoEnhanced.Tests/EchoEnhanced.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test FleetSkills.Tests/FleetSkills.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test WingCommander.Tests/WingCommander.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test EchoMonitor.Tests/EchoMonitor.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test EchoMonitorBot.Tests/EchoMonitorBot.Tests.csproj -c Release
 
 # Publish the standalone Discord bot (Windows or Linux)
 cd ../EchoMonitorBot

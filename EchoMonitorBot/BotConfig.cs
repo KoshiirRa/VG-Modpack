@@ -61,23 +61,54 @@ public sealed class BotConfig
     }
 
     public static BotConfig Load()
+        => LoadFrom(ConfigDirectories(AppContext.BaseDirectory, Directory.GetCurrentDirectory(),
+            OperatingSystem.IsWindows() ? null : XdgConfigDirectory(Environment.GetEnvironmentVariable)), Environment.GetEnvironmentVariable);
+
+    /// <summary>
+    /// Where settings files are looked for, lowest priority first: the XDG config folder (Linux/macOS), then next to
+    /// the binary, then the working directory. Each folder may hold <c>echomonitor_bot.json</c> and <c>.env</c>.
+    /// </summary>
+    public static IReadOnlyList<string> ConfigDirectories(string exeDir, string cwd, string? xdgDir)
+    {
+        var dirs = new List<string>();
+        void Add(string? dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            string norm = dir.TrimEnd('\\', '/');
+            if (!dirs.Any(d => string.Equals(d.TrimEnd('\\', '/'), norm, StringComparison.OrdinalIgnoreCase))) dirs.Add(dir);
+        }
+        Add(xdgDir);
+        Add(exeDir);
+        Add(cwd);
+        return dirs;
+    }
+
+    /// <summary><c>$XDG_CONFIG_HOME/echomonitor-bot</c>, or <c>~/.config/echomonitor-bot</c> when it is unset.</summary>
+    public static string? XdgConfigDirectory(Func<string, string?> getEnv)
+    {
+        string? root = getEnv("XDG_CONFIG_HOME");
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            string? home = getEnv("HOME");
+            if (string.IsNullOrWhiteSpace(home)) return null;
+            root = Path.Combine(home, ".config");
+        }
+        return Path.Combine(root, "echomonitor-bot");
+    }
+
+    /// <summary>Loads settings from <paramref name="directories"/> (later ones win), then the environment on top.</summary>
+    public static BotConfig LoadFrom(IEnumerable<string> directories, Func<string, string?> getEnv)
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        string exeDir = AppContext.BaseDirectory;
-        string cwd = Directory.GetCurrentDirectory();
+        // 1. Each folder in order: echomonitor_bot.json, then .env (later folders override earlier ones)
+        foreach (string dir in directories)
+        {
+            LoadJsonFile(Path.Combine(dir, "echomonitor_bot.json"), values);
+            LoadDotEnv(Path.Combine(dir, ".env"), values);
+        }
 
-        // 1. Load echomonitor_bot.json (exe dir first, then CWD)
-        LoadJsonFile(Path.Combine(exeDir, "echomonitor_bot.json"), values);
-        if (!string.Equals(exeDir.TrimEnd('\\', '/'), cwd.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-            LoadJsonFile(Path.Combine(cwd, "echomonitor_bot.json"), values);
-
-        // 2. Load .env (exe dir first, then CWD)
-        LoadDotEnv(Path.Combine(exeDir, ".env"), values);
-        if (!string.Equals(exeDir.TrimEnd('\\', '/'), cwd.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-            LoadDotEnv(Path.Combine(cwd, ".env"), values);
-
-        // 3. Environment variables override file values
+        // 2. Environment variables override file values
         string[] keys =
         {
             "DISCORD_BOT_TOKEN",
@@ -94,7 +125,7 @@ public sealed class BotConfig
 
         foreach (string key in keys)
         {
-            string? envVal = Environment.GetEnvironmentVariable(key);
+            string? envVal = getEnv(key);
             if (!string.IsNullOrWhiteSpace(envVal))
                 values[key] = envVal.Trim();
         }
