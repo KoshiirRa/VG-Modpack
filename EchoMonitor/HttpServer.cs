@@ -94,6 +94,8 @@ namespace EchoMonitor
             if (!string.IsNullOrEmpty(binding.Warning)) Plugin.Log?.LogWarning("[EchoMonitor] " + binding.Warning);
             Prefix = binding.Prefix;
             AuthRequired = binding.AuthRequired;
+            if (_config.AllowRemoteSettings.Value && !AuthRequired)
+                Plugin.Log?.LogWarning("[EchoMonitor] AllowRemoteSettings is ignored because requests do not need the AuthToken; set RequireAuth = true to use it.");
             _cts = new CancellationTokenSource();
             _listener = new HttpListener();
             _listener.Prefixes.Add(Prefix);
@@ -229,8 +231,11 @@ namespace EchoMonitor
                     return;
                 }
 
+                // With AllowRemoteSettings on, a remote request falls through to the token check below.
                 if (HttpSecurity.IsLocalOnlyPath(path)
-                    && !HttpSecurity.IsLocalClient(req.RemoteEndPoint?.Address, req.Headers["X-Forwarded-For"], req.Headers["Forwarded"]))
+                    && !HttpSecurity.SettingsAccessAllowed(
+                        HttpSecurity.IsLocalClient(req.RemoteEndPoint?.Address, req.Headers["X-Forwarded-For"], req.Headers["Forwarded"]),
+                        _config.AllowRemoteSettings.Value, AuthRequired))
                 {
                     WriteJson(resp, 403, "{\"ok\":false,\"error\":\"These settings can only be viewed or changed on the game PC.\"}");
                     return;

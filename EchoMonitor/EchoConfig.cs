@@ -15,6 +15,7 @@ namespace EchoMonitor
         public ConfigEntry<bool> RequireAuth { get; }
         public ConfigEntry<string> AuthToken { get; }
         public ConfigEntry<string> AllowedOrigins { get; }
+        public ConfigEntry<bool> AllowRemoteSettings { get; }
         public ConfigEntry<bool> OpenBrowserOnStart { get; }
         public ConfigEntry<int> SnapshotIntervalMinutes { get; }
         public ConfigEntry<bool> AutoLaunchBot { get; }
@@ -87,6 +88,14 @@ namespace EchoMonitor
                 "Browser POSTs (buttons and settings) are always accepted from the address EchoMonitor itself listens on; " +
                 "add your proxy URL here when it uses a different host or port. Scheme, host and port must match (paths are ignored); " +
                 "an entry without a scheme, e.g. echo.example.com, matches that host on any scheme. Empty (default) = same-origin only.");
+
+            AllowRemoteSettings = config.Bind(
+                "Security",
+                "AllowRemoteSettings",
+                false,
+                "Let a remote or reverse-proxied dashboard view and change the Discord alert and AI Search (LLM) settings, which hold " +
+                "Discord user IDs, the bot launch options and your LLM endpoint. Off (default): only the game PC itself can open them. " +
+                "Takes effect only when requests need the AuthToken (RequireAuth = true, or AllowRemote = true); otherwise it is ignored.");
 
             OpenBrowserOnStart = config.Bind(
                 "General",

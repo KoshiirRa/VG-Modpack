@@ -95,7 +95,8 @@ namespace EchoMonitor
     
         /// <summary>
         /// Settings that carry host details (Discord mention IDs, bot launch options, the LLM endpoint and key) are only
-        /// served to the game PC itself (issue #44, M11), never to a remote dashboard or through a reverse proxy.
+        /// served to the game PC itself (issue #44, M11), unless the owner turns on AllowRemoteSettings; see
+        /// <see cref="SettingsAccessAllowed"/>.
         /// </summary>
         public static readonly string[] LocalOnlyPaths =
         {
@@ -109,6 +110,13 @@ namespace EchoMonitor
                 if (string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
+
+        /// <summary>
+        /// Whether a request may use a <see cref="LocalOnlyPaths"/> route. The game PC always may; a remote client only when
+        /// the owner opted in with AllowRemoteSettings and the listener requires the token, so the remote client has signed in.
+        /// </summary>
+        public static bool SettingsAccessAllowed(bool localClient, bool allowRemoteSettings, bool authRequired)
+            => localClient || (allowRemoteSettings && authRequired);
 
         /// <summary>
         /// True when the request comes straight from this machine: a loopback address and no proxy headers (a reverse
