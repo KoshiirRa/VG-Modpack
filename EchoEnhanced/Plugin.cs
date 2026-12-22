@@ -495,7 +495,8 @@ namespace EchoEnhanced
                 _aspects?.Tick(UnityEngine.Time.unscaledDeltaTime);
                 _globalDepots?.Tick();
                 _shoppingTours?.Tick();
-                if (_config.CraftPlannerEnabled.Value) _craftOrders?.Tick();
+                // Always ticked: with the planner or orders off it starts nothing, keeps tracking paid work and pauses the order.
+                _craftOrders?.Tick();
                 EchoEnhanced.CraftPlanner.Game.CraftPerf.Report();
 
                 if (_autoExplorer != null)

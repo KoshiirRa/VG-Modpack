@@ -67,6 +67,12 @@ namespace EchoEnhanced.CraftPlanner
         public long CreditReserve { get; set; }
         /// <summary>A task whose dependencies are all done but whose inputs stay missing this long pauses the order.</summary>
         public double StallSeconds { get; set; } = 180;
+        /// <summary>
+        /// False when nothing new may start (e.g. [CraftPlanner] Orders = false). Started work is still tracked; a running
+        /// order with unstarted tasks is paused with <see cref="StartsBlockedReason"/> and stays paused until resumed.
+        /// </summary>
+        public bool AllowStarts { get; set; } = true;
+        public string StartsBlockedReason { get; set; } = "Craft orders are turned off. Paid jobs and shipments keep running; turn orders on and resume to start the rest.";
     }
 
     /// <summary>
@@ -97,6 +103,12 @@ namespace EchoEnhanced.CraftPlanner
                 changed = true;
             }
             if (order.State != CraftOrderState.Running) return changed;
+            if (!settings.AllowStarts)
+            {
+                if (order.Tasks.Any(t => t.State == CraftOrderTaskState.Pending))
+                    return Pause(order, world, settings.StartsBlockedReason) || changed;
+                return changed;
+            }
 
             long credits = world.Credits;
             foreach (var task in StartOrder(order))

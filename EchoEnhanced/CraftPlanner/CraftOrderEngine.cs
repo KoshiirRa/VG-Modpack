@@ -63,8 +63,15 @@ namespace EchoEnhanced.CraftPlanner.Game
         private CraftOrderSettings Settings => new CraftOrderSettings
         {
             CreditReserve = Math.Max(0, _config.CraftPlannerMinCreditReserve.Value),
-            StallSeconds = Math.Max(1, Math.Min(120, _config.CraftOrdersStallMinutes.Value)) * 60.0
+            StallSeconds = Math.Max(1, Math.Min(120, _config.CraftOrdersStallMinutes.Value)) * 60.0,
+            // Preview only: a saved or running order starts nothing new (and pauses) while orders are off.
+            AllowStarts = OrdersEnabled,
+            StartsBlockedReason = OrdersOffReason + " Paid jobs and shipments keep running; turn orders on and resume to start the rest."
         };
+
+        private string OrdersOffReason => !Patches.CraftOrderPatches.SaveHooked
+            ? "Craft orders are unavailable because ECHO could not hook the save game (see the BepInEx log)."
+            : "Craft orders are turned off ([CraftPlanner] Orders = false).";
 
         // ------------------------------------------------------------------ tick (main thread)
 
@@ -224,9 +231,7 @@ namespace EchoEnhanced.CraftPlanner.Game
             error = string.Empty;
             if (!OrdersEnabled)
             {
-                error = Patches.CraftOrderPatches.SaveHooked
-                    ? "Craft orders are turned off ([CraftPlanner] Orders = false). Plans are preview only."
-                    : "Craft orders are unavailable because ECHO could not hook the save game (see the BepInEx log). Plans are preview only.";
+                error = OrdersOffReason + " Plans are preview only.";
                 return false;
             }
             var gp = GamePlayer.current;
@@ -323,6 +328,11 @@ namespace EchoEnhanced.CraftPlanner.Game
         /// <summary>Resume a paused order, or else a paused queue.</summary>
         public bool Resume(out string message)
         {
+            if (!OrdersEnabled)
+            {
+                message = OrdersOffReason + " Plans are preview only, so nothing can be resumed.";
+                return false;
+            }
             var order = Active;
             if (order != null && order.State == CraftOrderState.Paused)
             {
@@ -573,7 +583,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                     if (v.IsJsonObject) o.Log.Add(new CraftOrderLogEntry { Utc = Date(v.AsJsonObject, "utc"), Text = Str(v.AsJsonObject, "text") });
                 }
             }
-            // A saved Running order resumes running; the scheduler only starts tasks that are still pending.
+            // A saved Running order resumes running; the scheduler only starts tasks that are still pending, and pauses it
+            // instead when craft orders are turned off.
             return o;
         }
 
