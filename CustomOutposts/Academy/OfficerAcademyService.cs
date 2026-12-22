@@ -31,7 +31,7 @@ public static class OfficerAcademyService
         => DepotOutpostService.IsRaided(station);
 
     public static bool IsActiveAcademy(PlayerStation station)
-        => IsAcademy(station) && !IsRaided(station);
+        => IsAcademy(station) && !IsRaided(station) && !Core.LeasingExclusion.IsLeaseSuspended(station);
 
     /// <summary>
     /// Ensures in-memory per-station states are cleared when a new GamePlayer session is loaded.

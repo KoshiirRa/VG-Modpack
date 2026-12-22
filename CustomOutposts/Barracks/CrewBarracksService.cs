@@ -34,7 +34,7 @@ public static class CrewBarracksService
     }
 
     public static bool IsActiveBarracks(PlayerStation station)
-        => IsBarracks(station) && station.faction == Faction.player && !IsRaided(station);
+        => IsBarracks(station) && station.faction == Faction.player && !IsRaided(station) && !CustomOutposts.Core.LeasingExclusion.IsLeaseSuspended(station);
 
     public static void ClearAllStates()
     {

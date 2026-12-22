@@ -68,9 +68,10 @@ public static class JumpGateService
         return bm?.GetRaidAt(station.guid) != null;
     }
 
-    /// <summary>A gate operates while the player owns it and it is not being raided (it keeps working while upgrading).</summary>
+    /// <summary>A gate operates while the player owns it, it is not being raided and its lease (if leased) is not suspended. It keeps working while upgrading.</summary>
     public static bool IsActive(PlayerStation station)
-        => IsJumpGate(station) && station.faction == Faction.player && station.system != null && !IsRaided(station);
+        => IsJumpGate(station) && station.faction == Faction.player && station.system != null && !IsRaided(station)
+           && !Core.LeasingExclusion.IsLeaseSuspended(station);
 
     public static int CountInSector(SectorMapData sector)
     {

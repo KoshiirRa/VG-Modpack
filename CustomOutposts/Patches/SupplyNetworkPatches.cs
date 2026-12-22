@@ -4,6 +4,7 @@ using System.Linq;
 using Behaviour.Item;
 using Behaviour.Mining;
 using Behaviour.UI.Refinery;
+using CustomOutposts.Core;
 using CustomOutposts.Depot;
 using HarmonyLib;
 using Source.Galaxy;
@@ -54,7 +55,8 @@ internal static class SupplyNetworkPatches
     [HarmonyPrefix]
     private static bool SupplyNetwork_CountInDepot_Prefix(SpaceStation station, InventoryItemType item, ref int __result)
     {
-        if (station is not PlayerStation ps || !ps.useDepot || ps.faction != Faction.player || item == null)
+        if (station is not PlayerStation ps || !ps.useDepot || ps.faction != Faction.player || item == null
+            || LeasingExclusion.IsLeaseSuspended(ps))
         {
             __result = 0;
             return false;
@@ -92,6 +94,7 @@ internal static class SupplyNetworkPatches
             if (outpost == null || outpost.faction != Faction.player) continue;
             if (DepotOutpostService.IsDepotOutpost(outpost)) continue;
             if (!SupplyExport.IsExporter(outpost)) continue;
+            if (LeasingExclusion.IsLeaseSuspended(outpost)) continue; // a suspended lease exports nothing
 
             var targetDepot = DepotNetworkGraph.SelectExportDepot(outpost);
             if (targetDepot != null)
@@ -183,6 +186,8 @@ internal static class SupplyNetworkPatches
                 continue;
             if (DepotOutpostService.IsDepotOutpost(outpost))
                 continue;
+            if (LeasingExclusion.IsLeaseSuspended(outpost))
+                continue; // a suspended lease draws nothing
             if (HasPullInFlight(supplyRoutes, outpost))
                 continue;
 
@@ -203,6 +208,8 @@ internal static class SupplyNetworkPatches
             if (route.supplyKind != SupplyRunKind.Export || route.activeRun != null)
                 continue;
             if (route.source is not PlayerStation ps)
+                continue;
+            if (LeasingExclusion.IsLeaseSuspended(ps))
                 continue;
             if (route.destination?.materialStorage != null && route.destination.materialStorage.GetSpaceAvailable() >= 100f)
                 continue;
@@ -847,6 +854,8 @@ internal static class SupplyNetworkPatches
     {
         if (goods == null || goods.Count == 0 || destination == null)
             return false;
+        if (destination is PlayerStation suspended && LeasingExclusion.IsLeaseSuspended(suspended))
+            return false;
 
         var candidates = DepotNetworkGraph.GetReachableDepotsNearestFirst(destination.system, excludeStation: destination);
         if (depot != null && !candidates.Contains(depot))
@@ -902,6 +911,7 @@ internal static class SupplyNetworkPatches
         ref IEnumerable<KeyValuePair<OreItemData, int>> __result)
     {
         if (!withDepot || __instance?.spaceStation == null) return;
+        if (__instance.spaceStation is PlayerStation leased && LeasingExclusion.IsLeaseSuspended(leased)) return;
 
         ConquestStation vanillaDepot = SupplyNetwork.GetDrawableDepot(__instance.spaceStation);
         var extraDepots = DepotNetworkGraph.GetReachableDepotsNearestFirst(__instance.spaceStation.system, excludeStation: __instance.spaceStation)
@@ -944,6 +954,7 @@ internal static class SupplyNetworkPatches
     private static void ForgeStockCap_CountStock_Postfix(Forge forge, Behaviour.Crafting.CraftingRecipe recipe, ref int __result)
     {
         if (forge?.spaceStation == null || recipe == null) return;
+        if (forge.spaceStation is PlayerStation leased && LeasingExclusion.IsLeaseSuspended(leased)) return;
 
         InventoryItemType product = recipe.GetResultForTooltip();
         if (product == null || !product.CanGoInMaterials()) return;

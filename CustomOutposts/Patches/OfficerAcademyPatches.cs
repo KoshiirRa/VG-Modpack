@@ -148,6 +148,9 @@ internal static class OfficerAcademyPatches
     {
         if (__instance == null || delta <= 0f || !OfficerAcademyService.IsAcademy(__instance))
             return;
+        // OutpostLeasing skips vanilla UpdateJobs for a suspended lease, but postfixes still run.
+        if (Core.LeasingExclusion.IsLeaseSuspended(__instance))
+            return;
 
         OfficerAcademyService.EnsurePlayerSession(GamePlayer.current);
         AcademyTrainingService.Tick(__instance, delta);

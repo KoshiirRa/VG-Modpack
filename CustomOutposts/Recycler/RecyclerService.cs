@@ -88,7 +88,7 @@ public static class RecyclerService
         => DepotOutpostService.IsRaided(station);
 
     public static bool IsActiveRecycler(PlayerStation station)
-        => IsRecycler(station) && station.faction == Faction.player && !IsRaided(station);
+        => IsRecycler(station) && station.faction == Faction.player && !IsRaided(station) && !Core.LeasingExclusion.IsLeaseSuspended(station);
 
     public static int CountInSector(SectorMapData sector)
     {

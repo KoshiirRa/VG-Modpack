@@ -50,6 +50,9 @@ internal static class CrewBarracksPatches
     {
         if (__instance == null || delta <= 0f || !CrewBarracksService.IsBarracks(__instance))
             return;
+        // OutpostLeasing skips vanilla UpdateJobs for a suspended lease, but postfixes still run.
+        if (Core.LeasingExclusion.IsLeaseSuspended(__instance))
+            return;
 
         CrewBarracksService.EnsurePlayerSession(GamePlayer.current);
         CrewBarracksService.Tick(__instance, delta);

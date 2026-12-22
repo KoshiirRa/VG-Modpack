@@ -37,6 +37,7 @@ public static class DepotOutpostService
         if (station.system?.sector == null) return false;
         if (!station.useDepot) return false;
         if (IsRaided(station)) return false;
+        if (Core.LeasingExclusion.IsLeaseSuspended(station)) return false;
 
         // If the sector has a ConquestStation depot whose network toggle is explicitly OFF,
         // still allow the Depot Outpost to respect its own toggle unless the sector is explicitly off.
