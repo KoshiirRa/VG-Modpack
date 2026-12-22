@@ -4723,6 +4723,7 @@
         return;
       }
       const data = await resp.json();
+      if (data && data.busy) return; // the game did not answer in time; keep what is shown
       if (!data || !data.installed) {
         $("count-enhanced").textContent = "OFF";
         $("enhanced-missing").classList.remove("hidden");
@@ -5710,6 +5711,7 @@
       ]);
       if (!stResp.ok || !storeResp.ok) return;
       const st = await stResp.json();
+      if (st.busy) return; // the game did not answer in time; keep what is shown
       const store = await storeResp.json();
       const dl = st.droneLoadouts || {};
       const b = store.echoBindings || dl.echoBindings || {};
@@ -5802,6 +5804,7 @@
       const resp = await fetch("/api/enhanced/status", { cache: "no-store" });
       if (!resp.ok) return;
       const st = await resp.json();
+      if (st.busy) return; // the game did not answer in time; keep what is shown
       const cs = st.crossSystem || {};
 
       $("subcount-crosssystem").textContent = cs.enabled ? (String(cs.maxJumps ?? 0) + "j") : "off";
