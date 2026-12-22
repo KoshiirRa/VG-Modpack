@@ -13,9 +13,10 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
-  <!-- The bot is a self-contained executable, so its config loader is compiled in directly instead of referenced. -->
+  <!-- The bot is a self-contained executable, so its pure parts are compiled in directly instead of referenced. -->
   <ItemGroup>
     <Compile Include="..\EchoMonitorBot\BotConfig.cs" Link="BotConfig.cs" />
+    <Compile Include="..\EchoMonitorBot\InteractionGuard.cs" Link="InteractionGuard.cs" />
     <None Include="..\EchoMonitorBot\echomonitor_bot.example.json" Link="Fixtures\echomonitor_bot.example.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\EchoMonitorBot\echomonitor_bot.linux.example.json" Link="Fixtures\echomonitor_bot.linux.example.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\README.md" Link="Fixtures\README.md" CopyToOutputDirectory="PreserveNewest" />

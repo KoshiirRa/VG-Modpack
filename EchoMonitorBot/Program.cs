@@ -827,6 +827,12 @@ public static class Program
         }
         else if (interaction.Type == 3) // MESSAGE_COMPONENT (Button)
         {
+            if (InteractionGuard.IsMalformedButton(interaction.Type, interaction.CustomId))
+            {
+                // Answer it so Discord does not show "interaction failed", but never dispatch it.
+                await _discord.ReplyInteractionAsync(interaction, text: InteractionGuard.MalformedButtonReply, ephemeral: true);
+                return;
+            }
             await HandleButtonAsync(interaction);
         }
         else if (interaction.Type == 4) // APPLICATION_COMMAND_AUTOCOMPLETE
@@ -1228,15 +1234,16 @@ public static class Program
 
     private static async Task HandleButtonAsync(DiscordInteraction interaction)
     {
+        string customId = interaction.CustomId ?? string.Empty;
         if (!_config.IsAllowed(interaction.UserId))
         {
             await _discord.ReplyInteractionAsync(interaction, text: "You are not authorized to run EchoMonitor recovery actions.", ephemeral: true);
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:nl_confirm:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:nl_confirm:", StringComparison.OrdinalIgnoreCase))
         {
-            string draftId = interaction.CustomId["em:nl_confirm:".Length..];
+            string draftId = customId["em:nl_confirm:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var cRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/confirm", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
             string cTag = cRes.Ok ? "OK" : "FAILED";
@@ -1244,18 +1251,18 @@ public static class Program
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:nl_cancel:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:nl_cancel:", StringComparison.OrdinalIgnoreCase))
         {
-            string draftId = interaction.CustomId["em:nl_cancel:".Length..];
+            string draftId = customId["em:nl_cancel:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var xRes = await _api.PostJsonAsync("/api/enhanced/nl/rule/cancel", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
             await _discord.EditDeferredReplyAsync(interaction, $"**[Discarded]**: {xRes.Message}");
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:craft_start:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:craft_start:", StringComparison.OrdinalIgnoreCase))
         {
-            string draftId = interaction.CustomId["em:craft_start:".Length..];
+            string draftId = customId["em:craft_start:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var csRes = await _api.PostJsonAsync("/api/enhanced/craftorders/start", new JsonObject { ["draftId"] = draftId, ["source"] = "Discord" }.ToJsonString(), TimeSpan.FromSeconds(30));
             JsonElement? csQueue = csRes.RawData.HasValue && TryGetObj(csRes.RawData.Value, "queue", out var csQ) ? csQ : null;
@@ -1268,16 +1275,16 @@ public static class Program
             return;
         }
 
-        if (interaction.CustomId.Equals("em:craft_stop", StringComparison.OrdinalIgnoreCase) || interaction.CustomId.Equals("em:craft_resume", StringComparison.OrdinalIgnoreCase))
+        if (customId.Equals("em:craft_stop", StringComparison.OrdinalIgnoreCase) || customId.Equals("em:craft_resume", StringComparison.OrdinalIgnoreCase))
         {
-            bool stop = interaction.CustomId.EndsWith("stop", StringComparison.OrdinalIgnoreCase);
+            bool stop = customId.EndsWith("stop", StringComparison.OrdinalIgnoreCase);
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var coRes = await _api.PostJsonAsync(stop ? "/api/enhanced/craftorders/stop" : "/api/enhanced/craftorders/resume", "{}", TimeSpan.FromSeconds(25));
             await _discord.EditDeferredReplyAsync(interaction, $"**[{(coRes.Ok ? "OK" : "FAILED")}] Craft order**: {coRes.Message}");
             return;
         }
 
-        if (interaction.CustomId.Equals("em:craft_qpause", StringComparison.OrdinalIgnoreCase))
+        if (customId.Equals("em:craft_qpause", StringComparison.OrdinalIgnoreCase))
         {
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var qpRes = await _api.PostJsonAsync("/api/enhanced/craftorders/queue/pause", "{}", TimeSpan.FromSeconds(15));
@@ -1285,18 +1292,18 @@ public static class Program
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:craft_qremove:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:craft_qremove:", StringComparison.OrdinalIgnoreCase))
         {
-            string queuedId = interaction.CustomId["em:craft_qremove:".Length..];
+            string queuedId = customId["em:craft_qremove:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var qrRes = await _api.PostJsonAsync("/api/enhanced/craftorders/queue/remove", new JsonObject { ["id"] = queuedId }.ToJsonString(), TimeSpan.FromSeconds(15));
             await _discord.EditDeferredReplyAsync(interaction, $"**[{(qrRes.Ok ? "OK" : "FAILED")}] Craft queue**: {qrRes.Message}");
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:tour_confirm:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:tour_confirm:", StringComparison.OrdinalIgnoreCase))
         {
-            string draftId = interaction.CustomId["em:tour_confirm:".Length..];
+            string draftId = customId["em:tour_confirm:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var tcRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/confirm", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(20));
             if (tcRes.Ok)
@@ -1314,16 +1321,16 @@ public static class Program
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:tour_cancel:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:tour_cancel:", StringComparison.OrdinalIgnoreCase))
         {
-            string draftId = interaction.CustomId["em:tour_cancel:".Length..];
+            string draftId = customId["em:tour_cancel:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var tdRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/cancel", new JsonObject { ["draftId"] = draftId }.ToJsonString(), TimeSpan.FromSeconds(15));
             await _discord.EditDeferredReplyAsync(interaction, $"**[Discarded]**: {tdRes.Message}");
             return;
         }
 
-        if (string.Equals(interaction.CustomId, "em:tour_abort", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(customId, "em:tour_abort", StringComparison.OrdinalIgnoreCase))
         {
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             var taRes = await _api.PostJsonAsync("/api/enhanced/nl/tour/abort", "{}", TimeSpan.FromSeconds(15));
@@ -1332,9 +1339,9 @@ public static class Program
             return;
         }
 
-        if (interaction.CustomId.StartsWith("em:relieve_outpost:", StringComparison.OrdinalIgnoreCase))
+        if (customId.StartsWith("em:relieve_outpost:", StringComparison.OrdinalIgnoreCase))
         {
-            string guid = interaction.CustomId["em:relieve_outpost:".Length..];
+            string guid = customId["em:relieve_outpost:".Length..];
             await _discord.DeferInteractionAsync(interaction, ephemeral: true);
             string path = string.IsNullOrEmpty(guid)
                 ? "/api/action/relieve-outpost"
@@ -1345,7 +1352,7 @@ public static class Program
             return;
         }
 
-        (string Endpoint, string Label)? action = interaction.CustomId switch
+        (string Endpoint, string Label)? action = customId switch
         {
             "em:warp_safe" => ("/api/recovery/warp-safe-station", "Warp Safe Station"),
             "em:abandon_mission" => ("/api/recovery/abandon-mission", "Abandon Mission"),
