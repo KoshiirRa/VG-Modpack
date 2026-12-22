@@ -58,7 +58,8 @@ Planned features and milestone history for **VG-Modpack** — spanning the in-ga
 - Implementation order is flexible: each outpost is an independent module (`Comms/`, `Anomaly/`, `JumpGate/`, `Recycler/`) that can be built one at a time.
 - Already shipped from this design: **Crew Barracks Outpost** and **Peaceful Expansion Stage 1** (as the standalone **Outpost Leasing** mod). See Completed Milestones above.
 
-#### Comms Beacon Outpost (`comms_beacon`) — [#13](../../issues/13)
+#### Comms Beacon Outpost (`comms_beacon`) — [#13](../../issues/13) ✅ Implemented
+- **Shipped** in **CustomOutposts** (`CommsBeacon/`, `PlayerStationType` 106) with four selectable channels (Early Warning, Trade, Propaganda, Fleet Telemetry). Differences from the plan below: battle effects work on the off-screen Conquest simulation and strength estimates (not live ship stats), Trade adds sale income but not trade range, Propaganda weakens attackers and adds reputation but does not change raid frequency, and Fleet Telemetry covers Empire fleets only. See the CustomOutposts README.
 - **Role**: Multi-channel subspace broadcast array supporting trade, psyops/diplomacy, and fleet telemetry.
 - **Broadcast Channels** (selectable in Station Window):
   - **Active Channels**: `1` simultaneous channel at **T1–T3**, `2` simultaneous channels at **T4–T5**.
