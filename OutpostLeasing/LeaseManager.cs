@@ -19,10 +19,25 @@ namespace OutpostLeasing
         public const string JsonKeyTurnkey = "outpostLeasingTurnkey";
         public const string JsonKeyHostFaction = "outpostLeasingHostFaction";
 
-        private static readonly HashSet<string> TurnkeyGuids = new HashSet<string>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, string> TurnkeyHostFactions = new Dictionary<string, string>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, float> UpkeepTimers = new Dictionary<string, float>(StringComparer.Ordinal);
-        private static readonly HashSet<string> LowCreditSuspended = new HashSet<string>(StringComparer.Ordinal);
+        public const string JsonKeyUpkeepElapsed = "outpostLeasingUpkeepElapsed";
+        public const string JsonKeyLowCredit = "outpostLeasingLowCreditSuspended";
+
+        /// <summary>Lease state for one loaded save. Station GUIDs are only unique within a save.</summary>
+        private sealed class LeaseState
+        {
+            public readonly HashSet<string> TurnkeyGuids = new HashSet<string>(StringComparer.Ordinal);
+            public readonly Dictionary<string, string> TurnkeyHostFactions = new Dictionary<string, string>(StringComparer.Ordinal);
+            public readonly Dictionary<string, float> UpkeepTimers = new Dictionary<string, float>(StringComparer.Ordinal);
+            public readonly HashSet<string> LowCreditSuspended = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        // GamePlayer.current is already the new player while its stations load, so ReadLeaseJson fills the new state.
+        private static readonly PerSession<LeaseState> States = new PerSession<LeaseState>(() => new LeaseState());
+        private static LeaseState State => States.For(GamePlayer.current);
+        private static HashSet<string> TurnkeyGuids => State.TurnkeyGuids;
+        private static Dictionary<string, string> TurnkeyHostFactions => State.TurnkeyHostFactions;
+        private static Dictionary<string, float> UpkeepTimers => State.UpkeepTimers;
+        private static HashSet<string> LowCreditSuspended => State.LowCreditSuspended;
 
         public static bool IsAlliedLeasableSystem(SystemMapData system)
         {
@@ -226,10 +241,15 @@ namespace OutpostLeasing
 
             if (periodCost <= 0L) return false;
 
-            float elapsed = UpkeepTimers.TryGetValue(guid, out float prev) ? prev + delta : delta;
-            if (elapsed >= interval)
+            // Time past a bill carries into the next period; one long tick bills at most a bounded number of periods.
+            float elapsed = (UpkeepTimers.TryGetValue(guid, out float prev) ? prev : 0f) + Math.Max(0f, delta);
+            int due = LeaseBilling.TakeDuePeriods(ref elapsed, interval, LeaseBilling.MaxCatchUpPeriods, out int forgiven);
+            if (forgiven > 0 && settings.VerboseLog.Value)
             {
-                elapsed = 0f;
+                Plugin.Log?.LogInfo($"[OutpostLeasing] Skipped {forgiven} overdue upkeep period(s) for '{station.name}' after a long pause.");
+            }
+            for (int i = 0; i < due; i++)
+            {
                 if (gp.credits - periodCost >= reserve && gp.CanAfford(periodCost))
                 {
                     gp.RemoveCredits(periodCost, "Stations");
@@ -425,6 +445,15 @@ namespace OutpostLeasing
                     data[JsonKeyHostFaction] = hostId;
                 }
             }
+            // Billing progress and a low-credit suspension belong to this save, so they are saved with the station.
+            if (UpkeepTimers.TryGetValue(station.guid, out float elapsed) && elapsed > 0f)
+            {
+                data[JsonKeyUpkeepElapsed] = elapsed;
+            }
+            if (LowCreditSuspended.Contains(station.guid))
+            {
+                data[JsonKeyLowCredit] = true;
+            }
         }
 
         public static void ReadLeaseJson(PlayerStation station, JsonObject data)
@@ -437,6 +466,14 @@ namespace OutpostLeasing
                 {
                     TurnkeyHostFactions[station.guid] = data[JsonKeyHostFaction].AsString;
                 }
+            }
+            if (data[JsonKeyUpkeepElapsed].IsNumber)
+            {
+                UpkeepTimers[station.guid] = LeaseBilling.SanitizeSaved(data[JsonKeyUpkeepElapsed].AsNumber);
+            }
+            if (data[JsonKeyLowCredit].IsBoolean && data[JsonKeyLowCredit].AsBoolean)
+            {
+                LowCreditSuspended.Add(station.guid);
             }
         }
 
