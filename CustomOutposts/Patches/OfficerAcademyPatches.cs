@@ -114,9 +114,10 @@ internal static class OfficerAcademyPatches
 
     [HarmonyPatch(typeof(GamePlayer), "LoadCrewSection")]
     [HarmonyPrefix]
-    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer __instance)
+    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer player)
     {
-        OfficerAcademyService.EnsurePlayerSession(__instance);
+        // LoadCrewSection is static: the incoming save's player is the 'player' argument (no __instance).
+        OfficerAcademyService.EnsurePlayerSession(player);
     }
 
     // 5. Bypass autopilot XP penalty during Academy passive bench training grants

@@ -138,7 +138,10 @@ public sealed class CrewBarracksDefinition : CustomOutpostDefinition
         if (station == null || data == null) return;
         if (data[CrewBarracksState.JsonKey].IsJsonObject)
         {
-            CrewBarracksService.SetState(station, CrewBarracksState.FromJson(data[CrewBarracksState.JsonKey].AsJsonObject));
+            CrewBarracksService.SetLoadedStateForSession(
+                Source.Player.GamePlayer.current,
+                station.guid,
+                CrewBarracksState.FromJson(data[CrewBarracksState.JsonKey].AsJsonObject));
         }
     }
 }

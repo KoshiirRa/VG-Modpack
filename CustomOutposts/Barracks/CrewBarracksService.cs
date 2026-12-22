@@ -20,7 +20,7 @@ public static class CrewBarracksService
     public const PlayerStationType StationType = (PlayerStationType)102;
 
     private static readonly Dictionary<string, CrewBarracksState> States = new(StringComparer.Ordinal);
-    private static GamePlayer _sessionPlayer;
+    private static object _sessionPlayer;
 
     public static bool IsBarracks(PlayerStation station)
         => station != null && station.stationType == StationType;
@@ -42,14 +42,41 @@ public static class CrewBarracksService
         _sessionPlayer = null;
     }
 
-    public static void EnsurePlayerSession(GamePlayer player)
+    public static void EnsurePlayerSession(GamePlayer player) => EnsureSessionToken(player);
+
+    /// <summary>
+    /// Clears per-station states when a different player session becomes active. A null session is
+    /// ignored, so a hook that cannot see the player never resets anything.
+    /// </summary>
+    public static void EnsureSessionToken(object session)
     {
-        if (player == null) return;
-        if (!ReferenceEquals(_sessionPlayer, player))
+        if (session == null) return;
+        if (!ReferenceEquals(_sessionPlayer, session))
         {
             States.Clear();
-            _sessionPlayer = player;
+            _sessionPlayer = session;
         }
+    }
+
+    /// <summary>
+    /// Stores a state read from a save, binding the session that is being restored first so the first
+    /// tick of that session keeps it instead of recreating defaults.
+    /// </summary>
+    public static void SetLoadedStateForSession(object session, string stationGuid, CrewBarracksState state)
+    {
+        if (string.IsNullOrEmpty(stationGuid) || state == null) return;
+        EnsureSessionToken(session);
+        States[stationGuid] = state;
+    }
+
+    public static bool TryGetState(string stationGuid, out CrewBarracksState state)
+    {
+        if (string.IsNullOrEmpty(stationGuid))
+        {
+            state = null;
+            return false;
+        }
+        return States.TryGetValue(stationGuid, out state);
     }
 
     public static CrewBarracksState GetOrCreateState(PlayerStation station)

@@ -31,9 +31,10 @@ internal static class RecyclerPatches
 
     [HarmonyPatch(typeof(GamePlayer), "LoadCrewSection")]
     [HarmonyPrefix]
-    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer __instance)
+    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer player)
     {
-        RecyclerService.EnsurePlayerSession(__instance);
+        // LoadCrewSection is static: the incoming save's player is the 'player' argument (no __instance).
+        RecyclerService.EnsurePlayerSession(player);
     }
 
     // 2. Simulation tick
