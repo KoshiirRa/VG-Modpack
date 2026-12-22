@@ -1,9 +1,13 @@
+using System;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using Behaviour.UI.NotificationAlert;
+using Behaviour.Util;
 using FleetSkills.Patches;
 using HarmonyLib;
+using Source.Player;
 
 namespace FleetSkills;
 
@@ -13,7 +17,11 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ManualLogSource Log { get; private set; }
     internal static FleetSkillsConfig Settings { get; private set; }
 
+    /// <summary>True once both save hooks installed; Empire Doctrine stays off without them.</summary>
+    internal static bool PersistenceReady { get; private set; }
+
     private Harmony _harmony;
+    private string _startupError;
 
     private void Awake()
     {
@@ -28,9 +36,27 @@ public sealed class Plugin : BaseUnityPlugin
 
         // Save patches are always applied so disabling Empire Doctrine in config keeps saved ranks
         // (agreed spec, decision 3). Effect and UI patches check EnableEmpireDoctrine at runtime.
-        DoctrinePatchInstaller.Apply(_harmony);
+        var install = DoctrinePatchInstaller.Apply(_harmony);
+        PersistenceReady = install.PersistenceReady;
+        _startupError = install.StartupError;
 
-        Log.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} v{MyPluginInfo.PLUGIN_VERSION} loaded (Empire Doctrine enabled={Settings.EnableEmpireDoctrine.Value}, scale={Settings.Scale:0.##}).");
+        Log.LogInfo($"Plugin {MyPluginInfo.PLUGIN_GUID} v{MyPluginInfo.PLUGIN_VERSION} loaded (Empire Doctrine enabled={Settings.EnableEmpireDoctrine.Value && PersistenceReady}, scale={Settings.Scale:0.##}).");
+    }
+
+    private void Update()
+    {
+        if (_startupError == null || GamePlayer.current == null) return;
+        try
+        {
+            var notifications = Singleton<NotificationManager>.Instance;
+            if (notifications == null) return;
+            notifications.CreateNotification(_startupError).WithColor(UnityEngine.Color.red).Show();
+        }
+        catch (Exception ex)
+        {
+            Log.LogError($"Could not show the Empire Doctrine startup error in game. {ex.Message}");
+        }
+        _startupError = null;
     }
 
     private void OnDestroy()

@@ -2,6 +2,8 @@ using System;
 using BepInEx;
 using BepInEx.Logging;
 using Behaviour.Crew;
+using Behaviour.UI.NotificationAlert;
+using Behaviour.Util;
 using HarmonyLib;
 using Source.Player;
 using WingCommander.Core;
@@ -18,10 +20,14 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ManualLogSource Log { get; private set; }
     internal static WingCommanderConfig Settings { get; private set; }
 
-    /// <summary><c>EnableWingCommander</c> as read at startup (changing it needs a restart).</summary>
+    /// <summary>
+    /// <c>EnableWingCommander</c> as read at startup (changing it needs a restart), and only while the save hooks
+    /// installed: without them the tree would be written into vanilla data or lost on save.
+    /// </summary>
     internal static bool Active { get; private set; }
 
     private Harmony _harmony;
+    private string _startupError;
     private float _nextTick;
 
     private void Awake()
@@ -31,7 +37,9 @@ public sealed class Plugin : BaseUnityPlugin
         Active = Settings.EnableWingCommander.Value;
 
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
-        WingCommanderPatchInstaller.Apply(_harmony, Active);
+        var install = WingCommanderPatchInstaller.Apply(_harmony, Active);
+        _startupError = install.StartupError;
+        Active = Active && install.PersistenceReady;
 
         if (Active)
         {
@@ -46,6 +54,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
+        if (_startupError != null && GamePlayer.current != null) ShowStartupError();
         if (!Active || UnityEngine.Time.unscaledTime < _nextTick) return;
         _nextTick = UnityEngine.Time.unscaledTime + TickSeconds;
         try
@@ -71,6 +80,22 @@ public sealed class Plugin : BaseUnityPlugin
         catch
         {
             // Unpatching during shutdown is best-effort.
+        }
+    }
+
+    private void ShowStartupError()
+    {
+        try
+        {
+            var notifications = Singleton<NotificationManager>.Instance;
+            if (notifications == null) return;
+            notifications.CreateNotification(_startupError).WithColor(UnityEngine.Color.red).Show();
+            _startupError = null;
+        }
+        catch (Exception ex)
+        {
+            _startupError = null;
+            Log.LogError($"Could not show the Wing Commander startup error in game. {ex.Message}");
         }
     }
 

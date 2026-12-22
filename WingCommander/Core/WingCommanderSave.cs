@@ -52,6 +52,18 @@ public static class WingCommanderSave
         };
     }
 
+    /// <summary>
+    /// What <c>CaptainData.ToJson</c> stores under the namespaced key. A raw key still stashed from load always wins:
+    /// it is only there while the restore has not finished, and then the live tree (if any) is partial. Otherwise
+    /// the stripped live tree is written while the feature is active. <see cref="JsonValue.Null"/> writes nothing.
+    /// </summary>
+    public static JsonValue ChooseSavedKey(WingCommanderSaveData stripped, bool active, JsonValue stashed)
+    {
+        if (!stashed.IsNull) return stashed;
+        if (stripped != null && active) return ToJson(stripped);
+        return JsonValue.Null;
+    }
+
     /// <summary>Reads the namespaced key. Returns null when it is missing or not an object.</summary>
     public static WingCommanderSaveData FromJson(JsonValue json)
     {

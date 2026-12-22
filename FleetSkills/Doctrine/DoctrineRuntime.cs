@@ -17,7 +17,8 @@ public static class DoctrineRuntime
     private static int _cachedVersion = -1;
     private static float _cachedScale = -1f;
 
-    public static bool Enabled => Plugin.Settings != null && Plugin.Settings.EnableEmpireDoctrine.Value;
+    /// <summary>Configured on, and the save hooks installed (without them spent ranks would be lost).</summary>
+    public static bool Enabled => Plugin.PersistenceReady && Plugin.Settings != null && Plugin.Settings.EnableEmpireDoctrine.Value;
 
     public static float Scale => Plugin.Settings?.Scale ?? 1f;
 
