@@ -217,6 +217,7 @@ Proton shares the host network namespace, so a native Linux `EchoMonitorBot` con
 EchoMonitor can press buttons in your game (warp, abandon mission, sell, buy), so it only listens on `127.0.0.1` by default.
 
 - **Reverse proxy on the same PC (recommended):** keep `AllowRemote = false` and point a TLS reverse proxy (Caddy, Nginx, Pangolin, Tailscale Serve) at `http://127.0.0.1:8778`. Turn on authentication in the proxy, or set `RequireAuth = true` so EchoMonitor asks for its token as well. Add the public URL to `AllowedOrigins`.
+- **Signing in:** when EchoMonitor requires its token, the dashboard shows a sign-in page. Paste the `AuthToken`; the browser keeps a session cookie (HttpOnly, SameSite=Strict, Secure behind HTTPS) until the game restarts or 7 days pass. Tokens in the URL (`?token=`) are not accepted. The Discord bot sends the token as a Bearer header (`ECHOMONITOR_TOKEN`).
 - **LAN access:** set `AllowRemote = true` (and optionally `BindAddress` to your LAN address). EchoMonitor then always requires the `AuthToken` from `[Security]` in `BepInEx/config/EchoMonitor.cfg`, even if `RequireAuth = false`. Traffic is plain HTTP, so only do this on a network you trust.
 - Do not forward port `8778` to the internet directly. Use a TLS proxy with its own authentication in front of a loopback-only EchoMonitor.
 

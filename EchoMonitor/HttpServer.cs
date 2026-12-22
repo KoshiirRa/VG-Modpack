@@ -42,6 +42,7 @@ namespace EchoMonitor
         private CancellationTokenSource _cts;
         private Task _acceptLoopTask;
         private byte[] _cachedUiBytes;
+        private readonly SessionStore _sessions = new SessionStore();
         private readonly ConcurrentDictionary<Guid, SseClient> _sseClients = new ConcurrentDictionary<Guid, SseClient>();
         private readonly ConcurrentDictionary<string, Func<string, string>> _extensionRoutes =
             new ConcurrentDictionary<string, Func<string, string>>(StringComparer.OrdinalIgnoreCase);
@@ -251,10 +252,40 @@ namespace EchoMonitor
                     return;
                 }
 
-                if (AuthRequired && !IsAuthorized(req))
+                if (AuthRequired)
                 {
-                    WriteJson(resp, 401, "{\"error\":\"Unauthorized\"}");
-                    return;
+                    bool isPage = req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                        && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase));
+                    if (req.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) && path.Equals("/api/login", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await HandleLoginAsync(req, resp).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var auth = Authenticate(req);
+                    if (auth == AuthKind.None)
+                    {
+                        if (isPage) WriteHtml(resp, 200, LoginPageHtml);
+                        else WriteJson(resp, 401, "{\"error\":\"Unauthorized\"}");
+                        return;
+                    }
+
+                    // A browser session may change state only from EchoMonitor's own page script: other sites cannot add
+                    // this header without a CORS preflight, which is never approved.
+                    if (auth == AuthKind.Session && HttpSession.IsStateChanging(req.HttpMethod)
+                        && !string.Equals(req.Headers[HttpSession.RequestHeader], "1", StringComparison.Ordinal))
+                    {
+                        WriteJson(resp, 403, "{\"error\":\"Missing request header; reload the dashboard.\"}");
+                        return;
+                    }
+
+                    if (req.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) && path.Equals("/api/logout", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _sessions.Revoke(HttpSession.ReadCookie(req.Headers["Cookie"], HttpSession.SessionCookieName));
+                        resp.Headers.Add("Set-Cookie", HttpSession.ExpiredSessionCookie(IsSecureRequest(req)));
+                        WriteJson(resp, 200, "{\"ok\":true}");
+                        return;
+                    }
                 }
 
                 if (req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
@@ -468,16 +499,121 @@ namespace EchoMonitor
             }
         }
 
-        private bool IsAuthorized(HttpListenerRequest req)
+        private enum AuthKind
         {
-            // Fails closed: with no configured token nothing is authorized.
-            string expected = _config.AuthToken.Value;
-            if (HttpSecurity.TokenMatches(expected, HttpSecurity.BearerToken(req.Headers["Authorization"])))
-                return true;
-
-            string queryToken = req.QueryString["token"];
-            return HttpSecurity.TokenMatches(expected, queryToken);
+            None,
+            Bearer,
+            Session,
         }
+
+        /// <summary>
+        /// Bearer token (the Discord bot, scripts) or a session cookie from <c>/api/login</c> (the dashboard).
+        /// Tokens in the URL are not accepted. Fails closed: with no configured token nothing is authorized.
+        /// </summary>
+        private AuthKind Authenticate(HttpListenerRequest req)
+        {
+            string expected = _config.AuthToken.Value;
+            if (string.IsNullOrEmpty(expected)) return AuthKind.None;
+            if (HttpSecurity.TokenMatches(expected, HttpSecurity.BearerToken(req.Headers["Authorization"])))
+                return AuthKind.Bearer;
+            if (_sessions.IsValid(HttpSession.ReadCookie(req.Headers["Cookie"], HttpSession.SessionCookieName)))
+                return AuthKind.Session;
+            return AuthKind.None;
+        }
+
+        private async Task HandleLoginAsync(HttpListenerRequest req, HttpListenerResponse resp)
+        {
+            if (!IsAllowedOriginPost(req))
+            {
+                WriteJson(resp, 403, CrossOriginRejectedJson(req.Headers["Origin"]));
+                return;
+            }
+
+            string provided = null;
+            if (req.HasEntityBody)
+            {
+                string body;
+                using (var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8))
+                {
+                    var buffer = new char[4096];
+                    int read = await reader.ReadBlockAsync(buffer, 0, buffer.Length).ConfigureAwait(false);
+                    body = new string(buffer, 0, read);
+                }
+                try
+                {
+                    if (JsonUtil.Parse(body) is System.Collections.Generic.Dictionary<string, object> obj
+                        && obj.TryGetValue("token", out var value) && value is string s)
+                    {
+                        provided = s.Trim();
+                    }
+                }
+                catch
+                {
+                    provided = null;
+                }
+            }
+
+            if (!HttpSecurity.TokenMatches(_config.AuthToken.Value, provided))
+            {
+                await Task.Delay(500).ConfigureAwait(false); // slow down guessing
+                WriteJson(resp, 401, "{\"ok\":false,\"error\":\"Wrong token.\"}");
+                return;
+            }
+
+            string id = _sessions.Create();
+            resp.Headers.Add("Set-Cookie", HttpSession.SessionCookie(id, IsSecureRequest(req), _sessions.Lifetime));
+            WriteJson(resp, 200, "{\"ok\":true}");
+        }
+
+        /// <summary>HTTPS directly or through a TLS proxy that says so; the session cookie is then marked Secure.</summary>
+        private static bool IsSecureRequest(HttpListenerRequest req)
+            => req.IsSecureConnection
+            || string.Equals(req.Headers["X-Forwarded-Proto"], "https", StringComparison.OrdinalIgnoreCase);
+
+        private static void WriteHtml(HttpListenerResponse resp, int statusCode, string html)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(html);
+            resp.StatusCode = statusCode;
+            resp.ContentType = "text/html; charset=utf-8";
+            resp.Headers["Cache-Control"] = "no-store";
+            resp.ContentLength64 = data.Length;
+            resp.OutputStream.Write(data, 0, data.Length);
+            resp.Close();
+        }
+
+        private const string LoginPageHtml = @"<!doctype html>
+<html lang=""en""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width,initial-scale=1"">
+<title>EchoMonitor sign in</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b101b;color:#e2e8f0;font-family:system-ui,sans-serif;padding:16px;box-sizing:border-box}
+form{width:100%;max-width:360px;background:#121a2b;border:1px solid #24324d;border-radius:10px;padding:24px}
+h1{font-size:20px;margin:0 0 8px}p{font-size:13px;color:#94a3b8;margin:0 0 16px;line-height:1.4}
+input{width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid #334155;background:#0b101b;color:#e2e8f0;font-size:14px}
+button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-size:14px;cursor:pointer}
+#err{color:#f87171;font-size:13px;min-height:18px;margin-top:10px}
+</style></head><body>
+<form id=""f"" autocomplete=""off"">
+<h1>EchoMonitor</h1>
+<p>Enter the <code>AuthToken</code> from <code>[Security]</code> in <code>BepInEx/config/EchoMonitor.cfg</code>.</p>
+<input id=""t"" type=""password"" aria-label=""Auth token"" placeholder=""Auth token"" required autofocus>
+<button type=""submit"">Sign in</button>
+<div id=""err"" role=""alert""></div>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var err = document.getElementById('err');
+  err.textContent = '';
+  try {
+    var r = await fetch('./api/login', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-EchoMonitor-Request': '1' },
+      body: JSON.stringify({ token: document.getElementById('t').value }) });
+    if (r.ok) { location.replace('./'); return; }
+    err.textContent = r.status === 401 ? 'Wrong token.' : 'Sign in failed (' + r.status + ').';
+  } catch (x) { err.textContent = 'EchoMonitor is not reachable.'; }
+});
+</script>
+</body></html>";
 
         private bool IsAllowedOriginPost(HttpListenerRequest req)
         {

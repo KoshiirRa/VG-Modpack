@@ -42,7 +42,7 @@ Settings are loaded in order (later sources override earlier ones):
 | `DISCORD_ALLOWED_USER_IDS` | *(empty)* | Comma-separated Discord user IDs allowed to click recovery buttons / run `/recover` & `/reset_session` |
 | `SIEGE_MENTION_USER_IDS` | *(empty)* | Optional comma-separated Discord user IDs to `@mention` on Empire Raid / Siege alerts |
 | `ECHOMONITOR_URL` | `http://127.0.0.1:8778` | EchoMonitor HTTP server base URL |
-| `ECHOMONITOR_TOKEN` | *(empty)* | Bearer token if `RequireAuth = true` |
+| `ECHOMONITOR_TOKEN` | *(empty)* | EchoMonitor `AuthToken`, sent as a Bearer header. Needed when `RequireAuth = true` or `AllowRemote = true` |
 | `OFFLINE_ALERT_SECONDS` | `30` | Seconds unreachable before firing a Crash/Offline alert |
 | `DIGEST_INTERVAL_MINUTES` | `60` | Minutes between periodic session digests (`0` disables) |
 | `MIN_LOOT_ALERT_RARITY` | `Exotic` | `Exotic`, `Legendary`, or `Off` |

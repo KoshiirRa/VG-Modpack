@@ -2777,6 +2777,24 @@
 (function () {
   "use strict";
 
+  // Auth: when EchoMonitor requires its token, signing in sets a same-origin session cookie that fetch and EventSource
+  // send automatically. State-changing requests also carry X-EchoMonitor-Request, which other sites cannot add.
+  // A 401 means the session expired or the game restarted: go back to the sign-in page.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const opts = Object.assign({ credentials: "same-origin" }, init || {});
+    const method = String(opts.method || (input && input.method) || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      const headers = new Headers(opts.headers || (input && input.headers) || undefined);
+      headers.set("X-EchoMonitor-Request", "1");
+      opts.headers = headers;
+    }
+    return nativeFetch(input, opts).then(function (res) {
+      if (res.status === 401) window.location.replace("./");
+      return res;
+    });
+  };
+
   const API_STATE = "./api/state";
   const API_HISTORY = "./api/history";
   const API_EVENTS = "./api/events";

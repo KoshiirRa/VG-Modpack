@@ -70,7 +70,8 @@ namespace EchoMonitor
                 "RequireAuth",
                 false,
                 "Require the AuthToken on every request. Always on for a non-loopback listener (AllowRemote = true); turn it on for a loopback listener too " +
-                "when other users or programs on this machine, or a reverse proxy, can reach it.");
+                "when other users or programs on this machine, or a reverse proxy, can reach it. Browsers sign in on the dashboard page with the token " +
+                "(a session cookie, never a token in the URL); the Discord bot sends it as a Bearer header (ECHOMONITOR_TOKEN).");
 
             AuthToken = config.Bind(
                 "Security",
