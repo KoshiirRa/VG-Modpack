@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -27,23 +28,15 @@ namespace EchoMonitor
         private readonly Func<string> _dismissAlertsJson;
         private readonly Func<string, string> _relieveOutpostJson;
 
-        private sealed class SseClient
-        {
-            public Stream Output { get; }
-            public SemaphoreSlim WriteLock { get; } = new SemaphoreSlim(1, 1);
-
-            public SseClient(Stream output)
-            {
-                Output = output;
-            }
-        }
-
         private HttpListener _listener;
         private CancellationTokenSource _cts;
         private Task _acceptLoopTask;
         private byte[] _cachedUiBytes;
         private readonly SessionStore _sessions = new SessionStore();
-        private readonly ConcurrentDictionary<Guid, SseClient> _sseClients = new ConcurrentDictionary<Guid, SseClient>();
+        private readonly ConcurrentDictionary<Guid, SseChannel> _sseClients = new ConcurrentDictionary<Guid, SseChannel>();
+
+        /// <summary>Total time <see cref="Stop"/> spends flushing the shutdown event to every client.</summary>
+        internal static readonly TimeSpan ShutdownFlushBudget = TimeSpan.FromMilliseconds(300);
         private readonly ConcurrentDictionary<string, Func<string, string>> _extensionRoutes =
             new ConcurrentDictionary<string, Func<string, string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -119,6 +112,10 @@ namespace EchoMonitor
             _listener = null;
         }
 
+        /// <summary>
+        /// Queues an event for every connected client and returns at once: each client's own writer sends it, so a slow
+        /// or stalled client can never hold up the caller (often Unity's main thread). A client too far behind is dropped.
+        /// </summary>
         public void BroadcastEvent(string eventName, string jsonData)
         {
             if (_sseClients.IsEmpty || string.IsNullOrWhiteSpace(eventName)) return;
@@ -129,47 +126,27 @@ namespace EchoMonitor
 
             foreach (var kv in _sseClients)
             {
-                var client = kv.Value;
-                if (!client.WriteLock.Wait(250)) continue;
-                try
-                {
-                    client.Output.Write(payload, 0, payload.Length);
-                    client.Output.Flush();
-                }
-                catch { }
-                finally
-                {
-                    try { client.WriteLock.Release(); } catch { }
-                }
+                if (!kv.Value.Enqueue(payload)) _sseClients.TryRemove(kv.Key, out _);
             }
         }
 
+        /// <summary>Queues a shutdown event, gives all clients one shared, bounded window to receive it, then closes them.</summary>
         private void BroadcastShutdown()
         {
             if (_sseClients.IsEmpty) return;
             byte[] payload = Encoding.UTF8.GetBytes("event: shutdown\ndata: {\"reason\":\"clean_exit\"}\n\n");
-            bool sentAny = false;
-            foreach (var kv in _sseClients)
+            var clients = _sseClients.Values.ToList();
+            foreach (var client in clients) client.Enqueue(payload);
+
+            var until = DateTime.UtcNow + ShutdownFlushBudget;
+            foreach (var client in clients)
             {
-                var client = kv.Value;
-                if (!client.WriteLock.Wait(250)) continue;
-                try
-                {
-                    client.Output.Write(payload, 0, payload.Length);
-                    client.Output.Flush();
-                    sentAny = true;
-                }
-                catch { }
-                finally
-                {
-                    try { client.WriteLock.Release(); } catch { }
-                }
+                var left = until - DateTime.UtcNow;
+                if (left <= TimeSpan.Zero) break;
+                client.WaitDrained(left);
             }
+            foreach (var client in clients) client.Close("server stopping");
             _sseClients.Clear();
-            if (sentAny)
-            {
-                try { Thread.Sleep(150); } catch { }
-            }
         }
 
         public void Dispose()
@@ -458,43 +435,27 @@ namespace EchoMonitor
             resp.Headers["X-Accel-Buffering"] = "no";
             resp.SendChunked = true;
 
-            var client = new SseClient(resp.OutputStream);
+            var client = new SseChannel(resp.OutputStream);
+            client.OnClose = () =>
+            {
+                // Ends a write the response stream cannot cancel.
+                try { resp.Abort(); } catch { }
+            };
             var clientId = Guid.NewGuid();
             _sseClients[clientId] = client;
             try
             {
-                while (!ct.IsCancellationRequested)
-                {
-                    string json = _getStateJson();
-                    byte[] payload = Encoding.UTF8.GetBytes($"data: {json}\n\n");
-                    await client.WriteLock.WaitAsync(ct).ConfigureAwait(false);
-                    try
-                    {
-                        await client.Output.WriteAsync(payload, 0, payload.Length, ct).ConfigureAwait(false);
-                        await client.Output.FlushAsync(ct).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        client.WriteLock.Release();
-                    }
-                    await Task.Delay(2000, ct).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Server shutting down
-            }
-            catch (IOException)
-            {
-                // Client disconnected
-            }
-            catch (HttpListenerException)
-            {
-                // Client disconnected
+                await client.RunAsync(
+                    () => Encoding.UTF8.GetBytes($"data: {_getStateJson()}\n\n"),
+                    TimeSpan.FromSeconds(2),
+                    ct).ConfigureAwait(false);
+                if (client.CloseReason != null && client.CloseReason != "server stopping" && client.CloseReason != "the client disconnected")
+                    Plugin.Log?.LogInfo("[EchoMonitor] Dropped a live-update client: " + client.CloseReason + ".");
             }
             finally
             {
                 _sseClients.TryRemove(clientId, out _);
+                client.Close("the client disconnected");
                 try { resp.Close(); } catch { }
             }
         }
