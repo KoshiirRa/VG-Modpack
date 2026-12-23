@@ -57,6 +57,7 @@ public static class DoctrineRespec
     {
         var player = GamePlayer.current;
         if (player == null || state == null) return "No game loaded.";
+        if (state.IsUnsupported) return DoctrineState.UnsupportedReason;
         if (state.SpentPoints <= 0) return "No Doctrine Points spent.";
         if (!IsAtEligibleStation(out _)) return LocationRule;
 

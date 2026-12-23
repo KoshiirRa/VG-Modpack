@@ -1058,8 +1058,8 @@ namespace EchoMonitor
 
         public static MissionLogEntry DeserializeMissionLogEntry(string json)
         {
-            var root = Parse(json) as Dictionary<string, object>;
-            if (root == null) return null;
+            // One damaged line must not stop the rest of the log from loading.
+            if (!TryParse(json, out var parsed) || !(parsed is Dictionary<string, object> root)) return null;
             var entry = new MissionLogEntry
             {
                 Timestamp = GetString(root, "timestamp", string.Empty),
@@ -1115,70 +1115,110 @@ namespace EchoMonitor
 
         #region Minimal JSON Parser
 
+        /// <summary>Objects and arrays may nest this deep; deeper input is rejected before it can exhaust the stack.</summary>
+        public const int MaxParseDepth = 64;
+
+        /// <summary>
+        /// Parses one complete JSON value. Strict (issue #44, M5): malformed literals, missing separators, unterminated
+        /// strings or containers, trailing text and nesting deeper than <see cref="MaxParseDepth"/> throw
+        /// <see cref="FormatException"/> instead of yielding a partial value. Blank input returns null.
+        /// </summary>
         public static object Parse(string json)
         {
             if (string.IsNullOrWhiteSpace(json)) return null;
             int idx = 0;
-            return ParseValue(json, ref idx);
+            object value = ParseValue(json, ref idx, 0);
+            SkipWs(json, ref idx);
+            if (idx != json.Length) throw Bad(idx, "unexpected text after the value");
+            return value;
         }
+
+        /// <summary>Like <see cref="Parse"/>, but returns false instead of throwing on malformed input.</summary>
+        public static bool TryParse(string json, out object value)
+        {
+            try
+            {
+                value = Parse(json);
+                return true;
+            }
+            catch (FormatException)
+            {
+                value = null;
+                return false;
+            }
+        }
+
+        private static FormatException Bad(int at, string what) => new FormatException($"Invalid JSON at position {at}: {what}.");
 
         private static void SkipWs(string s, ref int i)
         {
-            while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
+            while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++;
         }
 
-        private static object ParseValue(string s, ref int i)
+        private static void Expect(string s, ref int i, char c, string what)
         {
             SkipWs(s, ref i);
-            if (i >= s.Length) return null;
-            char c = s[i];
-            if (c == '{') return ParseObject(s, ref i);
-            if (c == '[') return ParseArray(s, ref i);
-            if (c == '"') return ParseString(s, ref i);
-            if (c == 't') { i += 4; return true; }
-            if (c == 'f') { i += 5; return false; }
-            if (c == 'n') { i += 4; return null; }
-            return ParseNumber(s, ref i);
+            if (i >= s.Length || s[i] != c) throw Bad(i, what);
+            i++;
         }
 
-        private static Dictionary<string, object> ParseObject(string s, ref int i)
+        private static object ParseValue(string s, ref int i, int depth)
         {
+            SkipWs(s, ref i);
+            if (i >= s.Length) throw Bad(i, "a value is missing");
+            char c = s[i];
+            if (c == '{') return ParseObject(s, ref i, depth + 1);
+            if (c == '[') return ParseArray(s, ref i, depth + 1);
+            if (c == '"') return ParseString(s, ref i);
+            if (c == 't') { Literal(s, ref i, "true"); return true; }
+            if (c == 'f') { Literal(s, ref i, "false"); return false; }
+            if (c == 'n') { Literal(s, ref i, "null"); return null; }
+            if (c == '-' || (c >= '0' && c <= '9')) return ParseNumber(s, ref i);
+            throw Bad(i, $"unexpected '{c}'");
+        }
+
+        private static void Literal(string s, ref int i, string word)
+        {
+            if (string.CompareOrdinal(s, i, word, 0, word.Length) != 0) throw Bad(i, "expected " + word);
+            i += word.Length;
+        }
+
+        private static Dictionary<string, object> ParseObject(string s, ref int i, int depth)
+        {
+            if (depth > MaxParseDepth) throw Bad(i, $"nested deeper than {MaxParseDepth} levels");
             var dict = new Dictionary<string, object>();
             i++; // '{'
             SkipWs(s, ref i);
             if (i < s.Length && s[i] == '}') { i++; return dict; }
-            while (i < s.Length)
+            while (true)
             {
                 SkipWs(s, ref i);
-                if (i >= s.Length || s[i] != '"') break;
+                if (i >= s.Length || s[i] != '"') throw Bad(i, "expected a property name");
                 string key = ParseString(s, ref i);
-                SkipWs(s, ref i);
-                if (i < s.Length && s[i] == ':') i++;
-                object val = ParseValue(s, ref i);
-                dict[key] = val;
+                Expect(s, ref i, ':', "expected ':'");
+                dict[key] = ParseValue(s, ref i, depth);
                 SkipWs(s, ref i);
                 if (i < s.Length && s[i] == ',') { i++; continue; }
-                if (i < s.Length && s[i] == '}') { i++; break; }
-                break;
+                if (i < s.Length && s[i] == '}') { i++; return dict; }
+                throw Bad(i, "expected ',' or '}'");
             }
-            return dict;
         }
 
-        private static List<object> ParseArray(string s, ref int i)
+        private static List<object> ParseArray(string s, ref int i, int depth)
         {
+            if (depth > MaxParseDepth) throw Bad(i, $"nested deeper than {MaxParseDepth} levels");
             var list = new List<object>();
             i++; // '['
             SkipWs(s, ref i);
             if (i < s.Length && s[i] == ']') { i++; return list; }
-            while (i < s.Length)
+            while (true)
             {
-                list.Add(ParseValue(s, ref i));
+                list.Add(ParseValue(s, ref i, depth));
                 SkipWs(s, ref i);
                 if (i < s.Length && s[i] == ',') { i++; continue; }
-                if (i < s.Length && s[i] == ']') { i++; break; }
-                break;
+                if (i < s.Length && s[i] == ']') { i++; return list; }
+                throw Bad(i, "expected ',' or ']'");
             }
-            return list;
         }
 
         private static string ParseString(string s, ref int i)
@@ -1189,37 +1229,35 @@ namespace EchoMonitor
             {
                 char c = s[i++];
                 if (c == '"') return sb.ToString();
-                if (c == '\\' && i < s.Length)
-                {
-                    char e = s[i++];
-                    switch (e)
-                    {
-                        case '"': sb.Append('"'); break;
-                        case '\\': sb.Append('\\'); break;
-                        case '/': sb.Append('/'); break;
-                        case 'b': sb.Append('\b'); break;
-                        case 'f': sb.Append('\f'); break;
-                        case 'n': sb.Append('\n'); break;
-                        case 'r': sb.Append('\r'); break;
-                        case 't': sb.Append('\t'); break;
-                        case 'u':
-                            if (i + 4 <= s.Length)
-                            {
-                                string hex = s.Substring(i, 4);
-                                if (int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code))
-                                    sb.Append((char)code);
-                                i += 4;
-                            }
-                            break;
-                        default: sb.Append(e); break;
-                    }
-                }
-                else
+                if (c < ' ') throw Bad(i - 1, "control character in a string");
+                if (c != '\\')
                 {
                     sb.Append(c);
+                    continue;
+                }
+                if (i >= s.Length) break;
+                char e = s[i++];
+                switch (e)
+                {
+                    case '"': sb.Append('"'); break;
+                    case '\\': sb.Append('\\'); break;
+                    case '/': sb.Append('/'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'u':
+                        if (i + 4 > s.Length || !int.TryParse(s.Substring(i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code))
+                            throw Bad(i, "invalid \\u escape");
+                        sb.Append((char)code);
+                        i += 4;
+                        break;
+                    default:
+                        throw Bad(i - 1, "invalid escape");
                 }
             }
-            return sb.ToString();
+            throw Bad(i, "unterminated string");
         }
 
         private static object ParseNumber(string s, ref int i)
@@ -1236,11 +1274,11 @@ namespace EchoMonitor
                     break;
             }
             string token = s.Substring(start, i - start);
-            if (!isFloat && long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l))
+            if (!isFloat && long.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long l))
                 return l;
             if (double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
                 return d;
-            return 0L;
+            throw Bad(start, "invalid number");
         }
 
         private static string GetString(Dictionary<string, object> d, string k, string def = "")

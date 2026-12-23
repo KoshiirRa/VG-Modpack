@@ -192,6 +192,9 @@ public sealed class SubspaceFrontierState
     /// <summary>The home station when it is an outpost in the Frontier (the vanilla save drops it so a save loads without this mod).</summary>
     public string SavedHomeStationGuid { get; set; } = string.Empty;
 
+    /// <summary>Waypoints, last mining site, last station and map position removed from the vanilla save because they point into the Frontier.</summary>
+    public JsonValue SavedNavigation { get; set; } = JsonValue.Null;
+
     /// <summary>Only set while loading: the saved Frontier sector JSON, consumed by the rebuild.</summary>
     public JsonValue SectorJson { get; set; } = JsonValue.Null;
 
@@ -229,6 +232,7 @@ public sealed class SubspaceFrontierState
             obj["locPoi"] = SavedLocationPoiGuid ?? string.Empty;
         }
         if (!string.IsNullOrEmpty(SavedHomeStationGuid)) obj["home"] = SavedHomeStationGuid;
+        if (SavedNavigation.IsJsonObject) obj["nav"] = SavedNavigation;
         return obj;
     }
 
@@ -253,6 +257,7 @@ public sealed class SubspaceFrontierState
         }
 
         if (obj["home"].IsString) state.SavedHomeStationGuid = obj["home"].AsString ?? string.Empty;
+        if (obj["nav"].IsJsonObject) state.SavedNavigation = obj["nav"];
 
         if (obj["systems"].IsJsonArray)
         {

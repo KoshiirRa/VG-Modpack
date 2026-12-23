@@ -85,22 +85,27 @@ internal static class WingCommanderState
             return;
         }
 
+        if (WingCommanderSave.IsNewerFormat(raw))
+        {
+            // Kept stashed: the next save writes it back exactly, and EnsureTree adds no empty tree meanwhile.
+            Plugin.Log.LogWarning("Wing Commander: this commander's ranks were saved by a newer Wing Commander. They are kept unchanged and the tree is off until you update.");
+            return;
+        }
+
+        // Build the whole restore first and change the commander only once nothing more can fail. Until then the raw
+        // key stays stashed, and the next save writes it back unchanged (issue #44, H8).
         WingCommanderSaveData saved = WingCommanderSave.FromJson(raw) ?? new WingCommanderSaveData();
         bool unlocked = PersonalFleet.IsUnlocked(player);
         saved.Locked = !unlocked;
 
-        commander.skillTrees.RemoveAll(t => t?.skilltree == WingCommanderTree.Tree);
-
-        // The tree is not in skillTrees yet, so this is what the other trees leave free.
-        int available = commander.GetSkillPoints() - commander.GetInvestedSkillPoints();
+        // Count the other trees only: the Wing Commander tree is left out of what they leave free.
+        int available = commander.GetSkillPoints() - InvestedOutsideTree(commander);
         var ranks = WingCommanderCatalog.ClampToBudget(saved.Ranks, unlocked ? available : 0, out int refunded);
-        if (refunded > 0)
-            Plugin.Log.LogInfo($"Wing Commander: {refunded} saved point(s) did not fit the available Commander skill points and were refunded.");
 
         SkillTreeData tree = SkillTreeData.FromJson(WingCommanderSave.ToVanillaTreeJson(saved, ranks));
-        commander.skillTrees.Add(tree);
+        if (tree == null) throw new InvalidOperationException("the saved Wing Commander tree could not be rebuilt");
 
-        int restored = 0;
+        var staged = new List<KeyValuePair<LoadoutData, List<SkillNodeData>>>();
         foreach (var entry in saved.Loadouts)
         {
             LoadoutData loadout = FindLoadout(commander, entry);
@@ -119,12 +124,25 @@ internal static class WingCommanderState
                 var node = SkillNodeData.FromJson(tree, item);
                 if (node != null) nodes.Add(node);
             }
-            loadout.skills[WingCommanderCatalog.TreeId] = nodes;
-            restored++;
+            staged.Add(new KeyValuePair<LoadoutData, List<SkillNodeData>>(loadout, nodes));
         }
 
+        commander.skillTrees.RemoveAll(t => t?.skilltree == WingCommanderTree.Tree);
+        commander.skillTrees.Add(tree);
+        foreach (var kv in staged)
+            kv.Key.skills[WingCommanderCatalog.TreeId] = kv.Value;
+
         Stash.Remove(commander);
-        Plugin.Debug($"Loaded Wing Commander: {WingCommanderCatalog.TotalPoints(ranks)} point(s), mastery {tree.masteryLevel}, {restored} loadout(s), locked={tree.locked}.");
+        if (refunded > 0)
+            Plugin.Log.LogInfo($"Wing Commander: {refunded} saved point(s) did not fit the available Commander skill points and were refunded.");
+        Plugin.Debug($"Loaded Wing Commander: {WingCommanderCatalog.TotalPoints(ranks)} point(s), mastery {tree.masteryLevel}, {staged.Count} loadout(s), locked={tree.locked}.");
+    }
+
+    private static int InvestedOutsideTree(CaptainData commander)
+    {
+        int invested = commander.GetInvestedSkillPoints();
+        var existing = commander.GetSkillTreeData(WingCommanderTree.Tree);
+        return existing == null ? invested : invested - existing.GetInvestedSkillPoints();
     }
 
     /// <summary>Postfix of <c>CaptainData.ToJson</c>: keeps vanilla JSON free of the tree and stores it under our key.</summary>
@@ -135,14 +153,9 @@ internal static class WingCommanderState
 
         // Always strip by name, so a vanilla game can never meet an unknown tree in skillTrees or loadouts.
         WingCommanderSaveData stripped = WingCommanderSave.Strip(json);
-        if (stripped != null && Active)
-        {
-            json[WingCommanderCatalog.SaveKey] = WingCommanderSave.ToJson(stripped);
-            return;
-        }
-
-        if (captain != null && Stash.TryGetValue(captain, out var box) && !box.Value.IsNull)
-            json[WingCommanderCatalog.SaveKey] = box.Value;
+        JsonValue stashed = captain != null && Stash.TryGetValue(captain, out var box) ? box.Value : JsonValue.Null;
+        JsonValue key = WingCommanderSave.ChooseSavedKey(stripped, Active, stashed);
+        if (!key.IsNull) json[WingCommanderCatalog.SaveKey] = key;
     }
 
     private static LoadoutData FindLoadout(CaptainData commander, WingCommanderLoadoutRanks entry)

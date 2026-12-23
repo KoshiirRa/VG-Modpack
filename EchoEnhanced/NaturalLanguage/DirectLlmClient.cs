@@ -190,7 +190,7 @@ namespace EchoEnhanced.NaturalLanguage
                 { "endpoint", endpoint ?? string.Empty },
                 { "model", model ?? string.Empty },
                 { "hasApiKey", !string.IsNullOrWhiteSpace(apiKey) },
-                { "configPath", _configPath }
+                { "configPath", Redact.FileName(_configPath) }
             };
         }
 

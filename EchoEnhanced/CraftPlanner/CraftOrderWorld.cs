@@ -20,12 +20,12 @@ namespace EchoEnhanced.CraftPlanner.Game
     /// </summary>
     public sealed class CraftOrderWorld : ICraftOrderWorld
     {
-        private readonly HashSet<string> _cancelledKeys;
+        private readonly CraftOrderCancellations _cancelledKeys;
         private Dictionary<string, SpaceStation> _stations;
 
-        public CraftOrderWorld(HashSet<string> cancelledKeys)
+        public CraftOrderWorld(CraftOrderCancellations cancelledKeys)
         {
-            _cancelledKeys = cancelledKeys ?? new HashSet<string>(StringComparer.Ordinal);
+            _cancelledKeys = cancelledKeys ?? new CraftOrderCancellations();
         }
 
         public double Now => Time.time;
@@ -39,19 +39,34 @@ namespace EchoEnhanced.CraftPlanner.Game
 
         public CraftOrderJobStatus Status(CraftOrder order, CraftOrderTask task)
         {
-            if (string.IsNullOrEmpty(task.JobKey)) return CraftOrderJobStatus.Finished;
-            if (_cancelledKeys.Contains(task.JobKey)) return CraftOrderJobStatus.Cancelled;
-            var st = Station(task.SiteId);
-            switch (task.Kind)
+            // Consumed once: the task becomes Cancelled, and a retry that reuses the key is a new job.
+            bool cancelled = !string.IsNullOrEmpty(task.JobKey) && _cancelledKeys.TryConsume(task.JobKey);
+            bool siteFound = true, jobPresent = false;
+            if (!string.IsNullOrEmpty(task.JobKey) && !cancelled)
             {
-                case CraftOrderTaskKind.Craft:
-                case CraftOrderTaskKind.Final:
-                    return st?.forge?.jobs != null && st.forge.jobs.Any(j => j != null && j.supplyKey == task.JobKey) ? CraftOrderJobStatus.Running : CraftOrderJobStatus.Finished;
-                case CraftOrderTaskKind.Refine:
-                    return st?.refinery?.jobs != null && st.refinery.jobs.Any(j => j != null && j.supplyKey == task.JobKey) ? CraftOrderJobStatus.Running : CraftOrderJobStatus.Finished;
-                default:
-                    return FindRoute(task.JobKey) != null ? CraftOrderJobStatus.Running : CraftOrderJobStatus.Finished;
+                switch (task.Kind)
+                {
+                    case CraftOrderTaskKind.Craft:
+                    case CraftOrderTaskKind.Final:
+                    {
+                        var st = Station(task.SiteId);
+                        siteFound = st?.forge != null;
+                        jobPresent = st?.forge?.jobs != null && st.forge.jobs.Any(j => j != null && j.supplyKey == task.JobKey);
+                        break;
+                    }
+                    case CraftOrderTaskKind.Refine:
+                    {
+                        var st = Station(task.SiteId);
+                        siteFound = st?.refinery != null;
+                        jobPresent = st?.refinery?.jobs != null && st.refinery.jobs.Any(j => j != null && j.supplyKey == task.JobKey);
+                        break;
+                    }
+                    default:
+                        jobPresent = FindRoute(task.JobKey) != null;
+                        break;
+                }
             }
+            return CraftOrderJobCheck.Classify(task, cancelled, siteFound, jobPresent);
         }
 
         /// <summary>One line for the UI about a started task: job progress, or the route's dispatch state.</summary>

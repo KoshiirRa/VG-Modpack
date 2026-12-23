@@ -150,8 +150,15 @@ namespace MainMenuMods
             {
                 if (request.Error.Length > 0)
                     status.text += $" · Change failed\n{request.Error}";
+                else if (request.Enable)
+                    status.text += " · Enable on restart";
                 else
-                    status.text += request.Enable ? " · Enable on restart" : " · Disable on restart";
+                {
+                    status.text += " · Disable on restart";
+                    string warning = ModStore.DisableWarning(mod);
+                    if (warning.Length > 0)
+                        status.text += "\n" + warning;
+                }
 
                 action.text = "Cancel change";
             }

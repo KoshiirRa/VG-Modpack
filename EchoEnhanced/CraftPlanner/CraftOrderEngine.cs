@@ -20,31 +20,24 @@ namespace EchoEnhanced.CraftPlanner.Game
         private const int MaxHistory = 5;
         private const float TickSeconds = 2f;
         private const float RefreshSeconds = 20f;
-        private static readonly TimeSpan DraftLifetime = TimeSpan.FromMinutes(10);
 
         private readonly EchoEnhancedConfig _config;
         private readonly CraftPlannerEngine _planner;
-        private readonly HashSet<string> _cancelledKeys = new HashSet<string>(StringComparer.Ordinal);
+        private readonly CraftOrderCancellations _cancelledKeys = new CraftOrderCancellations();
         private readonly CraftOrderWorld _world;
         private readonly List<CraftOrder> _history = new List<CraftOrder>();
         private readonly CraftOrderQueue _queue = new CraftOrderQueue();
-        private readonly Dictionary<string, Draft> _drafts = new Dictionary<string, Draft>(StringComparer.Ordinal);
+        private readonly CraftOrderDrafts _drafts = new CraftOrderDrafts();
         private readonly object _lock = new object();
 
         private GamePlayer _owner;
+        /// <summary>A craft-order block this build cannot read safely, kept to be saved back unchanged (issue #44, M8).</summary>
+        private JsonValue _unsupportedSave = JsonValue.Null;
+        private string _unsupportedReason = string.Empty;
         private float _nextTick;
         private float _nextRefresh;
         private CraftOrderState _lastAlertState;
         private string _lastAlertMessage = string.Empty;
-
-        private sealed class Draft
-        {
-            public string ForgeGuid;
-            public string RecipeId;
-            public int Quantity;
-            public long TotalFees;
-            public DateTime CreatedUtc;
-        }
 
         public CraftOrderEngine(EchoEnhancedConfig config, CraftPlannerEngine planner)
         {
@@ -63,8 +56,15 @@ namespace EchoEnhanced.CraftPlanner.Game
         private CraftOrderSettings Settings => new CraftOrderSettings
         {
             CreditReserve = Math.Max(0, _config.CraftPlannerMinCreditReserve.Value),
-            StallSeconds = Math.Max(1, Math.Min(120, _config.CraftOrdersStallMinutes.Value)) * 60.0
+            StallSeconds = Math.Max(1, Math.Min(120, _config.CraftOrdersStallMinutes.Value)) * 60.0,
+            // Preview only: a saved or running order starts nothing new (and pauses) while orders are off.
+            AllowStarts = OrdersEnabled,
+            StartsBlockedReason = OrdersOffReason + " Paid jobs and shipments keep running; turn orders on and resume to start the rest."
         };
+
+        private string OrdersOffReason => !Patches.CraftOrderPatches.SaveHooked
+            ? "Craft orders are unavailable because ECHO could not hook the save game (see the BepInEx log)."
+            : "Craft orders are turned off ([CraftPlanner] Orders = false).";
 
         // ------------------------------------------------------------------ tick (main thread)
 
@@ -224,9 +224,12 @@ namespace EchoEnhanced.CraftPlanner.Game
             error = string.Empty;
             if (!OrdersEnabled)
             {
-                error = Patches.CraftOrderPatches.SaveHooked
-                    ? "Craft orders are turned off ([CraftPlanner] Orders = false). Plans are preview only."
-                    : "Craft orders are unavailable because ECHO could not hook the save game (see the BepInEx log). Plans are preview only.";
+                error = OrdersOffReason + " Plans are preview only.";
+                return false;
+            }
+            if (!_unsupportedSave.IsNull)
+            {
+                error = $"Craft orders are off for this save: its orders were {_unsupportedReason}. Update ECHO Enhanced to continue them.";
                 return false;
             }
             var gp = GamePlayer.current;
@@ -323,10 +326,18 @@ namespace EchoEnhanced.CraftPlanner.Game
         /// <summary>Resume a paused order, or else a paused queue.</summary>
         public bool Resume(out string message)
         {
+            if (!OrdersEnabled)
+            {
+                message = OrdersOffReason + " Plans are preview only, so nothing can be resumed.";
+                return false;
+            }
             var order = Active;
             if (order != null && order.State == CraftOrderState.Paused)
             {
+                // The cancels of tasks being retried are spent: a retried shipment reuses its route name.
+                var retried = order.Tasks.Where(t => t.State == CraftOrderTaskState.Cancelled).Select(t => t.JobKey).ToList();
                 if (!CraftOrderScheduler.Resume(order, DateTime.UtcNow, out message)) return false;
+                foreach (var key in retried) _cancelledKeys.Remove(key);
                 _lastAlertState = order.State;
                 _lastAlertMessage = order.Message;
                 message = "Order resumed.";
@@ -370,20 +381,14 @@ namespace EchoEnhanced.CraftPlanner.Game
         public string CreateDraft(CraftPlan plan)
         {
             if (plan == null || !plan.Ok || !plan.Feasible || !OrdersEnabled) return string.Empty;
-            lock (_lock)
+            return _drafts.Add(new CraftOrderDraft
             {
-                foreach (var k in _drafts.Where(d => DateTime.UtcNow - d.Value.CreatedUtc > DraftLifetime).Select(d => d.Key).ToList()) _drafts.Remove(k);
-                string id = Guid.NewGuid().ToString("N").Substring(0, 12);
-                _drafts[id] = new Draft
-                {
-                    ForgeGuid = plan.Target.ForgeSiteId,
-                    RecipeId = plan.Target.RecipeId,
-                    Quantity = plan.Target.Quantity,
-                    TotalFees = plan.Totals.TotalFees,
-                    CreatedUtc = DateTime.UtcNow
-                };
-                return id;
-            }
+                ForgeGuid = plan.Target.ForgeSiteId,
+                RecipeId = plan.Target.RecipeId,
+                Quantity = plan.Target.Quantity,
+                TotalFees = plan.Totals.TotalFees,
+                Owner = GamePlayer.current
+            }, DateTime.UtcNow);
         }
 
         // ------------------------------------------------------------------ game hooks
@@ -397,11 +402,21 @@ namespace EchoEnhanced.CraftPlanner.Game
             _cancelledKeys.Add(key);
         }
 
-        /// <summary>From the ForgeJob delivery hook: where the final item went.</summary>
+        /// <summary>
+        /// From the ForgeJob delivery hook: marks the job as having delivered (the positive sign that it finished, issue
+        /// #44, M2) and records where the final item went.
+        /// </summary>
         public void OnForgeDelivery(string supplyKey, string location)
         {
             var order = Active;
-            if (order == null || string.IsNullOrEmpty(location) || !order.FinalTasks.Any(t => t.JobKey == supplyKey)) return;
+            if (order == null || string.IsNullOrEmpty(supplyKey)) return;
+            foreach (var t in order.Tasks)
+            {
+                if (t.State == CraftOrderTaskState.Started && t.JobKey == supplyKey
+                    && (t.Kind == CraftOrderTaskKind.Craft || t.Kind == CraftOrderTaskKind.Final))
+                    t.Delivered = true;
+            }
+            if (string.IsNullOrEmpty(location) || !order.FinalTasks.Any(t => t.JobKey == supplyKey)) return;
             if (string.IsNullOrEmpty(order.DeliveredTo)) order.DeliveredTo = location;
             else if (!order.DeliveredTo.Split(new[] { " and " }, StringSplitOptions.None).Contains(location)) order.DeliveredTo += " and " + location;
         }
@@ -411,9 +426,10 @@ namespace EchoEnhanced.CraftPlanner.Game
         public JsonObject SaveJsonFor(GamePlayer gp)
         {
             if (gp == null || !ReferenceEquals(gp, _owner)) return null;
+            if (_unsupportedSave.IsJsonObject) return _unsupportedSave.AsJsonObject;
             var obj = new JsonObject
             {
-                { "version", 1 },
+                { "version", CraftOrderSaveFormat.Version },
                 { "active", Active != null ? OrderToSave(Active) : JsonValue.Null },
                 { "history", new JsonArray(_history.Select(o => (JsonValue)OrderToSave(o)).ToArray()) }
             };
@@ -439,12 +455,22 @@ namespace EchoEnhanced.CraftPlanner.Game
         public void OnPlayerLoaded(GamePlayer gp, JsonValue saved)
         {
             _owner = gp;
+            _drafts.Clear();
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
             ClearQueue();
             _world.Refresh();
+            _unsupportedSave = JsonValue.Null;
+            _unsupportedReason = string.Empty;
             if (!saved.IsJsonObject) return;
+            if (!CraftOrderSaveFormat.IsSupported(saved, out string unsupported))
+            {
+                _unsupportedSave = saved;
+                _unsupportedReason = unsupported;
+                Plugin.Log?.LogWarning($"[CraftOrder] The saved craft orders were {unsupported}. They are kept unchanged and craft orders stay off for this save.");
+                return;
+            }
             try
             {
                 var o = saved.AsJsonObject;
@@ -506,6 +532,9 @@ namespace EchoEnhanced.CraftPlanner.Game
             if (ReferenceEquals(gp, _owner)) return;
             // A different session without our load hook (e.g. a new game): orders belong to the old save.
             _owner = gp;
+            _drafts.Clear();
+            _unsupportedSave = JsonValue.Null;
+            _unsupportedReason = string.Empty;
             Active = null;
             _history.Clear();
             _cancelledKeys.Clear();
@@ -526,7 +555,7 @@ namespace EchoEnhanced.CraftPlanner.Game
                     { "deps", new JsonArray(t.DependsOn.Select(d => (JsonValue)d).ToArray()) },
                     { "fee", t.QuotedFee }, { "level", t.QuotedLevel }, { "state", t.State.ToString() }, { "key", t.JobKey },
                     { "paid", t.FeePaid }, { "started", Iso(t.StartedUtc) }, { "done", Iso(t.DoneUtc) },
-                    { "part", t.Part }, { "parts", t.Parts }
+                    { "part", t.Part }, { "parts", t.Parts }, { "delivered", t.Delivered }
                 });
             }
             return new JsonObject
@@ -562,7 +591,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                         DependsOn = t["deps"].IsJsonArray ? t["deps"].AsJsonArray.Where(d => d.IsString).Select(d => d.AsString).ToList() : new List<string>(),
                         QuotedFee = Long(t, "fee"), QuotedLevel = Int(t, "level"), State = Enum(t, "state", CraftOrderTaskState.Pending),
                         JobKey = Str(t, "key"), FeePaid = Long(t, "paid"), StartedUtc = Date(t, "started"), DoneUtc = Date(t, "done"),
-                        Part = Int(t, "part"), Parts = Int(t, "parts")
+                        Part = Int(t, "part"), Parts = Int(t, "parts"),
+                        Delivered = t["delivered"].IsBoolean && t["delivered"].AsBoolean
                     });
                 }
             }
@@ -573,7 +603,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                     if (v.IsJsonObject) o.Log.Add(new CraftOrderLogEntry { Utc = Date(v.AsJsonObject, "utc"), Text = Str(v.AsJsonObject, "text") });
                 }
             }
-            // A saved Running order resumes running; the scheduler only starts tasks that are still pending.
+            // A saved Running order resumes running; the scheduler only starts tasks that are still pending, and pauses it
+            // instead when craft orders are turned off.
             return o;
         }
 
@@ -584,7 +615,8 @@ namespace EchoEnhanced.CraftPlanner.Game
             var a = Active;
             return new JsonObject
             {
-                { "ordersEnabled", OrdersEnabled },
+                { "ordersEnabled", OrdersEnabled && _unsupportedSave.IsNull },
+                { "unsupportedSave", _unsupportedReason },
                 { "queued", _queue.Items.Count },
                 { "queuePaused", _queue.IsHeld },
                 { "active", a == null ? JsonValue.Null : new JsonObject
@@ -648,13 +680,8 @@ namespace EchoEnhanced.CraftPlanner.Game
                 string draftId = Str(obj, "draftId");
                 if (!string.IsNullOrEmpty(draftId))
                 {
-                    Draft d;
-                    lock (_lock)
-                    {
-                        if (!_drafts.TryGetValue(draftId, out d) || DateTime.UtcNow - d.CreatedUtc > DraftLifetime)
-                            return Error("That plan preview has expired (10 minutes). Plan again, then start it.");
-                        _drafts.Remove(draftId);
-                    }
+                    if (!_drafts.TryTake(draftId, GamePlayer.current, DateTime.UtcNow, out var d, out string draftError))
+                        return Error(draftError);
                     forgeGuid = d.ForgeGuid;
                     recipeId = d.RecipeId;
                     qty = d.Quantity;

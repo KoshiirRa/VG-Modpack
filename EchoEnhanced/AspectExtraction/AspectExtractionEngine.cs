@@ -410,7 +410,7 @@ namespace EchoEnhanced.AspectExtraction
                 { "targetCount", withTargets },
                 { "sessionExtracted", _sessionExtracted },
                 { "sessionCreditsSpent", (double)_sessionCreditsSpent },
-                { "storePath", _storePath },
+                { "storePath", Redact.FileName(_storePath) },
                 { "recentEvents", events }
             };
         }

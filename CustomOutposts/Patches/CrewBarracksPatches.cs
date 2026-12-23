@@ -37,9 +37,10 @@ internal static class CrewBarracksPatches
 
     [HarmonyPatch(typeof(GamePlayer), "LoadCrewSection")]
     [HarmonyPrefix]
-    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer __instance)
+    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer player)
     {
-        CrewBarracksService.EnsurePlayerSession(__instance);
+        // LoadCrewSection is static: the incoming save's player is the 'player' argument (no __instance).
+        CrewBarracksService.EnsurePlayerSession(player);
     }
 
     // 3. Simulation tick hook for Crew Barracks outposts
@@ -48,6 +49,9 @@ internal static class CrewBarracksPatches
     private static void PlayerStation_UpdateJobs_Postfix(PlayerStation __instance, float delta)
     {
         if (__instance == null || delta <= 0f || !CrewBarracksService.IsBarracks(__instance))
+            return;
+        // OutpostLeasing skips vanilla UpdateJobs for a suspended lease, but postfixes still run.
+        if (Core.LeasingExclusion.IsLeaseSuspended(__instance))
             return;
 
         CrewBarracksService.EnsurePlayerSession(GamePlayer.current);

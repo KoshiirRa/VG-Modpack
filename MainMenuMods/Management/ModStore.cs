@@ -50,6 +50,21 @@ namespace MainMenuMods
     internal sealed class ModStore
     {
         public const string ManagerGuid = "com.koshiirra.vanguardgalaxy.mainmenumods";
+        public const string CustomOutpostsGuid = "CustomOutposts";
+
+        /// <summary>
+        /// What to do before a disable takes effect. Mods that keep data in saves can lose it if the game
+        /// re-saves without them, so every disable asks for a backup; CustomOutposts also holds Recycler items
+        /// that only the mod can hand back.
+        /// </summary>
+        public static string DisableWarning(InstalledMod mod)
+        {
+            if (mod == null || mod.IsManager) return "";
+            string warning = "Back up your saves before loading one without this mod.";
+            if (mod.Plugins.Any(plugin => plugin.Guid == CustomOutpostsGuid))
+                warning += " Empty every Recycler queue first (Return All Held Items, or Recycler.Safety PrepareForUninstall), then save.";
+            return warning;
+        }
         public const string DisabledSuffix = ".vgmod-disabled";
         public const string ReadyKey = "VG-Modpack.MainMenuMods.Preloader.v1";
         private const string RequestSuffix = ".request";

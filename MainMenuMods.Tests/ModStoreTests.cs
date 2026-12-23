@@ -22,6 +22,20 @@ namespace MainMenuMods.Tests
         }
 
         [Fact]
+        public void DisableWarning_AsksForABackup_AndForCustomOutpostsToEmptyRecyclerQueues()
+        {
+            var plain = new InstalledMod("Other.dll", new[] { new PluginMetadata("other", "Other", "1.0") }, true, false);
+            var outposts = new InstalledMod("CustomOutposts.dll", new[] { new PluginMetadata(ModStore.CustomOutpostsGuid, "CustomOutposts", "0.1.0") }, true, false);
+            var manager = new InstalledMod("MainMenuMods.dll", new[] { new PluginMetadata(ModStore.ManagerGuid, "Mods", "1.0") }, true, false);
+
+            Assert.Contains("Back up", ModStore.DisableWarning(plain));
+            Assert.DoesNotContain("Recycler", ModStore.DisableWarning(plain));
+            Assert.Contains("Back up", ModStore.DisableWarning(outposts));
+            Assert.Contains("Recycler", ModStore.DisableWarning(outposts));
+            Assert.Equal("", ModStore.DisableWarning(manager));
+        }
+
+        [Fact]
         public void ScansPluginDeclarationsAndGroupsPluginsThatShareADll()
         {
             PutDll("third-party/Bundled.dll", "one", "two");

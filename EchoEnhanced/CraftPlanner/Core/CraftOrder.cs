@@ -75,6 +75,10 @@ namespace EchoEnhanced.CraftPlanner
         public double DepsDoneAt { get; set; } = -1;
         /// <summary>Set by Resume: this task's next start accepts the live fee and level instead of pausing again.</summary>
         public bool AcceptLive { get; set; }
+        /// <summary>Forge jobs: a delivery from this job was seen (the positive sign that it finished). Persisted.</summary>
+        public bool Delivered { get; set; }
+        /// <summary>Set by Resume after a Missing pause: the player checked the forge and counts the job as done.</summary>
+        public bool AcceptMissing { get; set; }
 
         /// <summary>When a plan step was split into several Forge jobs: this task's job number (1-based) and the job count.</summary>
         public int Part { get; set; }

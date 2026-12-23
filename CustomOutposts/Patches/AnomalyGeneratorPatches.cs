@@ -36,9 +36,10 @@ internal static class AnomalyGeneratorPatches
 
     [HarmonyPatch(typeof(GamePlayer), "LoadCrewSection")]
     [HarmonyPrefix]
-    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer __instance)
+    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer player)
     {
-        AnomalyGeneratorService.EnsurePlayerSession(__instance);
+        // LoadCrewSection is static: the incoming save's player is the 'player' argument (no __instance).
+        AnomalyGeneratorService.EnsurePlayerSession(player);
     }
 
     // 2. Per-station tick: notice closings so cooldowns start

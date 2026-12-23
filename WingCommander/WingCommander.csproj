@@ -13,7 +13,6 @@
       https://nuget.bepinex.dev/v3/index.json
     </RestoreAdditionalProjectSources>
     <RootNamespace>WingCommander</RootNamespace>
-    <GameManagedDir Condition="'$(GameManagedDir)' == ''">c:\Program Files (x86)\Steam\steamapps\common\Vanguard Galaxy\VanguardGalaxy_Data\Managed</GameManagedDir>
   </PropertyGroup>
 
   <ItemGroup>

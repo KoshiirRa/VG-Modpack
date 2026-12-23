@@ -15,16 +15,25 @@ namespace FleetSkills.Tests;
 /// </summary>
 public sealed class PatchTargetTests
 {
-    public static TheoryData<Type> PatchClasses => new()
+    public static TheoryData<Type> PatchClasses()
     {
-        typeof(DoctrineSavePatches),
-        typeof(DoctrineBastionPatches),
-        typeof(DoctrineArmadaPatches),
-        typeof(DoctrineAdmiraltyPatches),
-        typeof(DoctrineBattleStrengthPatches),
-        typeof(DoctrineHopsPatches),
-        typeof(DoctrineUiPatches),
-    };
+        var data = new TheoryData<Type>();
+        foreach (var type in DoctrinePatchInstaller.SavePatchClasses.Concat(DoctrinePatchInstaller.FeaturePatchClasses))
+            data.Add(type);
+        return data;
+    }
+
+    [Fact]
+    public void Installer_ListsEveryPatchClass()
+    {
+        // Only the patch namespace: reading attributes of UI types would load Unity modules the tests do not ship.
+        var declared = typeof(DoctrinePatchInstaller).Assembly.GetTypes()
+            .Where(t => t.Namespace == "FleetSkills.Patches" && t.IsClass && !t.IsNested && t.GetCustomAttributes<HarmonyPatch>().Any())
+            .OrderBy(t => t.Name).ToList();
+        var installed = DoctrinePatchInstaller.SavePatchClasses.Concat(DoctrinePatchInstaller.FeaturePatchClasses)
+            .OrderBy(t => t.Name).ToList();
+        Assert.Equal(declared, installed);
+    }
 
     [Theory]
     [MemberData(nameof(PatchClasses))]
@@ -54,6 +63,11 @@ public sealed class PatchTargetTests
                 Assert.True(expected == actual || expected.IsAssignableFrom(actual) || actual.IsAssignableFrom(expected),
                     $"{patchClass.Name}.{patch.Name}: '{p.Name}' is {actual.Name}, target has {expected.Name}");
             }
+
+            // HarmonyX passes null for __instance on a static target (issue #44, B1 and H8).
+            var instance = patch.GetParameters().FirstOrDefault(p => p.Name == "__instance");
+            if (instance != null)
+                Assert.False(target.IsStatic, $"{patchClass.Name}.{patch.Name}: __instance on a static target");
 
             var resultParam = patch.GetParameters().FirstOrDefault(p => p.Name == "__result");
             if (resultParam != null && target is MethodInfo mi)

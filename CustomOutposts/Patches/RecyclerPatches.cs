@@ -1,6 +1,8 @@
+using System;
 using Behaviour.Item;
 using CustomOutposts.Recycler;
 using HarmonyLib;
+using LightJson;
 using Source.Galaxy.POI;
 using Source.Galaxy.Trade;
 using Source.Player;
@@ -31,9 +33,42 @@ internal static class RecyclerPatches
 
     [HarmonyPatch(typeof(GamePlayer), "LoadCrewSection")]
     [HarmonyPrefix]
-    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer __instance)
+    private static void GamePlayer_LoadCrewSection_Prefix(GamePlayer player)
     {
-        RecyclerService.EnsurePlayerSession(__instance);
+        // LoadCrewSection is static: the incoming save's player is the 'player' argument (no __instance).
+        RecyclerService.EnsurePlayerSession(player);
+    }
+
+    // 1b. Held items whose Recycler was removed before they could be returned live in the player save until
+    // they are handed back (issue #44, B2). Restore after the Armory loads, then retry the return.
+    [HarmonyPatch(typeof(GamePlayer), "LoadRemainingSection")]
+    [HarmonyPostfix]
+    private static void GamePlayer_LoadRemainingSection_Postfix(GamePlayer player, JsonValue val)
+    {
+        try
+        {
+            RecyclerService.LoadRecoveryForSession(player, val[RecyclerService.RecoveryJsonKey]);
+            RecyclerService.RetryRecovery();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogError($"[Recycler] Restoring held items from removed Recyclers failed: {ex}");
+        }
+    }
+
+    [HarmonyPatch(typeof(GamePlayer), nameof(GamePlayer.ToJson))]
+    [HarmonyPostfix]
+    private static void GamePlayer_ToJson_Postfix(GamePlayer __instance, ref JsonValue __result)
+    {
+        if (__instance == null || !__result.IsJsonObject) return;
+        try
+        {
+            RecyclerService.WriteRecovery(__instance, __result.AsJsonObject);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogError($"[Recycler] Could not save held items from removed Recyclers: {ex}");
+        }
     }
 
     // 2. Simulation tick

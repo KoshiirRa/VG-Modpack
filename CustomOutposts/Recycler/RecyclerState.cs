@@ -81,6 +81,78 @@ public sealed class RecyclerJob
     }
 }
 
+/// <summary>
+/// Hands held items back without ever dropping one whose return failed. Pure so it can be tested
+/// outside the game: the caller supplies the actual return.
+/// </summary>
+public static class RecyclerDrain
+{
+    /// <summary>
+    /// Returns every held item in <paramref name="jobs"/>. Ship jobs hold nothing (the ship stays in the
+    /// hangar) and are simply dropped. A job whose return fails stays in <paramref name="jobs"/>, or moves
+    /// to <paramref name="recovery"/> when one is given (the queue is going away), so its saved item is kept.
+    /// </summary>
+    public static (int returned, int kept) Drain(List<RecyclerJob> jobs, Func<RecyclerJob, bool> tryReturn, List<RecyclerJob> recovery = null)
+    {
+        if (jobs == null || tryReturn == null) return (0, 0);
+        int returned = 0, kept = 0;
+        foreach (var job in jobs.ToArray())
+        {
+            if (job == null)
+            {
+                jobs.Remove(job);
+                continue;
+            }
+            bool ok;
+            try
+            {
+                ok = job.IsShip || tryReturn(job);
+            }
+            catch
+            {
+                ok = false;
+            }
+            if (ok)
+            {
+                jobs.Remove(job);
+                if (!job.IsShip) returned++;
+                continue;
+            }
+            kept++;
+            if (recovery != null)
+            {
+                jobs.Remove(job);
+                recovery.Add(job);
+            }
+        }
+        return (returned, kept);
+    }
+
+    public static JsonArray ToJson(IEnumerable<RecyclerJob> jobs)
+    {
+        var arr = new JsonArray();
+        if (jobs == null) return arr;
+        foreach (var job in jobs)
+        {
+            if (job != null && !job.IsShip) arr.Add(job.ToJson());
+        }
+        return arr;
+    }
+
+    public static List<RecyclerJob> FromJson(JsonValue value)
+    {
+        var list = new List<RecyclerJob>();
+        if (!value.IsJsonArray) return list;
+        foreach (var entry in value.AsJsonArray)
+        {
+            if (!entry.IsJsonObject) continue;
+            var job = RecyclerJob.FromJson(entry.AsJsonObject);
+            if (job != null && !job.IsShip) list.Add(job);
+        }
+        return list;
+    }
+}
+
 /// <summary>Per-station Recycler state, persisted under <see cref="JsonKey"/> in the station's save JSON.</summary>
 public sealed class RecyclerState
 {

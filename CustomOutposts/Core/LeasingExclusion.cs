@@ -57,6 +57,79 @@ public static class LeasingExclusion
         }
     }
 
+    public const string SuspendedMethodName = "IsLeaseSuspended";
+
+    private static bool _suspendedLookedUp;
+    private static Func<PlayerStation, bool> _suspendedCheck;
+
+    /// <summary>
+    /// True while OutpostLeasing (if installed) has suspended this outpost's lease (low credits, hostile takeover, standing
+    /// lost). OutpostLeasing skips vanilla <c>UpdateJobs</c> for such an outpost, but other mods' postfixes still run, so
+    /// every custom production, recruitment and supply-routing path must check this too (issue #44, H7).
+    /// </summary>
+    public static bool IsLeaseSuspended(PlayerStation station)
+    {
+        if (station == null) return false;
+        if (!_suspendedLookedUp)
+        {
+            // OutpostLeasing is a soft dependency, so BepInEx has loaded it before the first tick when it is installed.
+            _suspendedCheck = BindSuspendedCheck(FindApiType);
+            _suspendedLookedUp = true;
+        }
+        if (_suspendedCheck == null) return false;
+        try
+        {
+            return _suspendedCheck(station);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Re-resolve the OutpostLeasing API on the next call (tests, or a late-loaded plugin).</summary>
+    public static void ResetLeaseLookup(Func<PlayerStation, bool> check = null)
+    {
+        _suspendedCheck = check;
+        _suspendedLookedUp = check != null;
+    }
+
+    /// <summary>
+    /// Binds <c>OutpostLeasingApi.IsLeaseSuspended(PlayerStation, out string)</c> from the type
+    /// <paramref name="resolveApiType"/> returns, or null when it is absent or no longer matches.
+    /// </summary>
+    public static Func<PlayerStation, bool> BindSuspendedCheck(Func<Type> resolveApiType)
+    {
+        Type api;
+        try
+        {
+            api = resolveApiType?.Invoke();
+        }
+        catch
+        {
+            return null;
+        }
+        MethodInfo method = api?.GetMethod(
+            SuspendedMethodName,
+            BindingFlags.Public | BindingFlags.Static,
+            null,
+            new[] { typeof(PlayerStation), typeof(string).MakeByRefType() },
+            null);
+        if (method == null || method.ReturnType != typeof(bool)) return null;
+        SuspendedFn fn;
+        try
+        {
+            fn = (SuspendedFn)Delegate.CreateDelegate(typeof(SuspendedFn), method);
+        }
+        catch
+        {
+            return null;
+        }
+        return station => fn(station, out _);
+    }
+
+    private delegate bool SuspendedFn(PlayerStation station, out string reason);
+
     /// <summary>Finds <see cref="ApiTypeName"/> in the assemblies already loaded into the game.</summary>
     public static Type FindApiType()
     {

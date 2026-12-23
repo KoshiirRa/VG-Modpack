@@ -12,8 +12,8 @@
       https://api.nuget.org/v3/index.json;
       https://nuget.bepinex.dev/v3/index.json
     </RestoreAdditionalProjectSources>
-    <GameManagedDir Condition="'$(GameManagedDir)' == ''">c:\Program Files (x86)\Steam\steamapps\common\Vanguard Galaxy\VanguardGalaxy_Data\Managed</GameManagedDir>
-    <EchoMonitorDll Condition="'$(EchoMonitorDll)' == ''">..\EchoMonitor\bin\Release\netstandard2.1\EchoMonitor.dll</EchoMonitorDll>
+    <!-- EchoEnhanced needs EchoMonitor. By default it is built from ../EchoMonitor in the same configuration. To build
+         against a released EchoMonitor.dll instead, pass -p:EchoMonitorDll=path/to/EchoMonitor.dll explicitly. -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -47,6 +47,13 @@
       <HintPath>$(GameManagedDir)\UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+
+  <!-- Never copied into the output: EchoMonitor.dll is installed as its own plugin. -->
+  <ItemGroup Condition="'$(EchoMonitorDll)' == ''">
+    <ProjectReference Include="..\EchoMonitor\EchoMonitor.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EchoMonitorDll)' != ''">
     <Reference Include="EchoMonitor">
       <HintPath>$(EchoMonitorDll)</HintPath>
       <Private>false</Private>

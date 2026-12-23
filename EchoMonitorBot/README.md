@@ -17,7 +17,7 @@ Zero-dependency C# / .NET 8 Discord companion bot for **EchoMonitor** (Vanguard 
 1. Create a Discord Bot in the [Discord Developer Portal](https://discord.com/developers/applications) (copy the Bot Token and invite it with `bot` + `applications.commands` scopes and `Send Messages` / `Embed Links` permissions).
 2. Copy `EchoMonitorBot.exe` into your `BepInEx/plugins/EchoMonitor/` folder (right next to `EchoMonitor.dll`).
 3. Copy `echomonitor_bot.example.json` to `echomonitor_bot.json` in the same folder and fill in `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID`, and `DISCORD_ALLOWED_USER_IDS`.
-4. In `BepInEx/config/com.echomonitor.cfg`, enable auto-launch:
+4. In `BepInEx/config/EchoMonitor.cfg`, enable auto-launch:
 
 ```ini
 [DiscordBot]
@@ -29,11 +29,13 @@ When `BotExePath` is blank, EchoMonitor automatically launches `EchoMonitorBot.e
 
 ## Configuration
 
-Settings are loaded in order (later sources override earlier ones):
-1. `$XDG_CONFIG_HOME/echomonitor-bot/` (or `~/.config/echomonitor-bot/`) on Linux/macOS (`echomonitor_bot.json`, then `.env`)
-2. `echomonitor_bot.json` (next to the binary, then current working directory)
-3. `.env` file (next to the binary, then current working directory)
+Settings are loaded in order (later sources override earlier ones). In each folder, `echomonitor_bot.json` is read first, then `.env`:
+1. `$XDG_CONFIG_HOME/echomonitor-bot/` (or `~/.config/echomonitor-bot/`), on Linux/macOS only
+2. The folder that holds the binary
+3. The current working directory
 4. Process environment variables
+
+Keys are upper case with underscores, as in `echomonitor_bot.example.json`. Lists of user IDs are one comma-separated string.
 
 | Key | Default | Description |
 | :--- | :--- | :--- |
@@ -42,7 +44,7 @@ Settings are loaded in order (later sources override earlier ones):
 | `DISCORD_ALLOWED_USER_IDS` | *(empty)* | Comma-separated Discord user IDs allowed to click recovery buttons / run `/recover` & `/reset_session` |
 | `SIEGE_MENTION_USER_IDS` | *(empty)* | Optional comma-separated Discord user IDs to `@mention` on Empire Raid / Siege alerts |
 | `ECHOMONITOR_URL` | `http://127.0.0.1:8778` | EchoMonitor HTTP server base URL |
-| `ECHOMONITOR_TOKEN` | *(empty)* | Bearer token if `RequireAuth = true` |
+| `ECHOMONITOR_TOKEN` | *(empty)* | EchoMonitor `AuthToken`, sent as a Bearer header. Needed when `RequireAuth = true` or `AllowRemote = true` |
 | `OFFLINE_ALERT_SECONDS` | `30` | Seconds unreachable before firing a Crash/Offline alert |
 | `DIGEST_INTERVAL_MINUTES` | `60` | Minutes between periodic session digests (`0` disables) |
 | `MIN_LOOT_ALERT_RARITY` | `Exotic` | `Exotic`, `Legendary`, or `Off` |
@@ -61,7 +63,7 @@ dotnet publish -c Release -r linux-x64 --self-contained true -p:PublishSingleFil
 
 When running Vanguard Galaxy under Steam Proton, Proton shares the host network namespace, so a native Linux `EchoMonitorBot` connects directly to `http://127.0.0.1:8778`:
 
-1. Set `AutoLaunchBot = false` in `BepInEx/config/com.vanguardgalaxy.echomonitor.cfg`.
+1. Set `AutoLaunchBot = false` in `BepInEx/config/EchoMonitor.cfg`.
 2. Place the `linux-x64` `EchoMonitorBot` binary at `~/.local/bin/EchoMonitorBot` (`chmod +x ~/.local/bin/EchoMonitorBot`).
 3. Put your `echomonitor_bot.json` in `~/.config/echomonitor-bot/echomonitor_bot.json`.
 4. Optionally install the `systemd --user` unit from `echomonitor-bot.service.example`:

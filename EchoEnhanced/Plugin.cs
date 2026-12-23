@@ -107,9 +107,10 @@ namespace EchoEnhanced
 
         private void RegisterEchoMonitorRoutes()
         {
-            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/status", _ =>
-            {
-                return new JsonObject
+            // Every engine status reads live game objects (stations, skills, unlocks), so the whole object is built on
+            // Unity's thread and only serialized here on the HTTP worker (issue #44, M3).
+            EchoMonitor.Plugin.RegisterExtensionRoute("GET", "/api/enhanced/status", _ => StatusSnapshot.Serialize(
+                () => new JsonObject
                 {
                     { "installed", true },
                     { "version", MyPluginInfo.PLUGIN_VERSION },
@@ -118,15 +119,22 @@ namespace EchoEnhanced
                     { "autoBuy", _autoBuy.GetStatusObject() },
                     { "aspectExtraction", _aspects.GetStatusObject() },
                     { "crossSystem", _crossSystemFinder.GetStatusObject() },
-                    { "exploration", EchoMonitor.Plugin.RunOnMainThread(() => _autoExplorer.GetStatusObject(), 5000) },
+                    { "exploration", _autoExplorer.GetStatusObject() },
                     { "droneLoadouts", _droneLoadouts.GetStatusObject() },
                     { "globalDepots", _globalDepots.GetStatusObject() },
                     { "aiSearch", _nlRules.GetStatusObject() },
                     { "shoppingTour", _shoppingTours.GetStatusObject() },
                     { "craftPlanner", _craftPlanner.GetStatusObject() },
                     { "craftOrder", _craftOrders.StatusObject() }
-                }.ToString();
-            });
+                },
+                build => EchoMonitor.Plugin.RunOnMainThread(build, 5000),
+                ex => new JsonObject
+                {
+                    { "installed", true },
+                    { "version", MyPluginInfo.PLUGIN_VERSION },
+                    { "busy", true },
+                    { "error", "The game did not answer in time (loading or changing saves?). Try again." }
+                }));
 
             EchoMonitor.Plugin.RegisterExtensionRoute("POST", "/api/enhanced/crosssystem/config",
                 body => _crossSystemFinder.UpdateConfigJson(body));
@@ -495,7 +503,8 @@ namespace EchoEnhanced
                 _aspects?.Tick(UnityEngine.Time.unscaledDeltaTime);
                 _globalDepots?.Tick();
                 _shoppingTours?.Tick();
-                if (_config.CraftPlannerEnabled.Value) _craftOrders?.Tick();
+                // Always ticked: with the planner or orders off it starts nothing, keeps tracking paid work and pauses the order.
+                _craftOrders?.Tick();
                 EchoEnhanced.CraftPlanner.Game.CraftPerf.Report();
 
                 if (_autoExplorer != null)

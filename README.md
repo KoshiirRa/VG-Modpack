@@ -20,7 +20,8 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
   - Detects **Destroyed / Hostile Station** dock loops, **Emergency Warp Loops** (repeated emergency warps on the same mission/POI), and active **Empire Station Raids / Sieges**.
   - Main-thread-safe recovery actions: **Warp to Safe Station** (adjacent system), **Abandon Active Mission** (protects story quests), **Warp to Defend** (Empire raids), **Reset ECHO**, and **Pause/Resume ECHO**.
 - **Reverse-Proxy Ready**:
-  - Strictly relative `./api/...` paths, SSE `Cache-Control: no-cache` & `X-Accel-Buffering: no`, and independent `RequireAuth` toggle for clean hosting behind **Pangolin**, **Tailscale**, or Nginx/Caddy.
+  - Strictly relative `./api/...` paths, SSE `Cache-Control: no-cache` & `X-Accel-Buffering: no`, and a `RequireAuth` toggle for hosting behind **Pangolin**, **Tailscale**, or Nginx/Caddy.
+  - The dashboard listens on `127.0.0.1` only unless you set `AllowRemote = true`. Any non-loopback listener always requires the `[Security] AuthToken`. EchoMonitor serves plain HTTP: to reach it from another network, keep it on loopback and put a TLS reverse proxy in front of it (see [Remote access](#remote-access-lan-or-reverse-proxy)).
   - `[Security] AllowedOrigins` lists the public URL(s) you open the dashboard from (e.g. `https://echo.example.com`) so its buttons and settings work through the proxy.
 
 ### `EchoEnhanced/` — BepInEx 5 Automation Companion (`netstandard2.1`)
@@ -34,7 +35,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - **Cross-System Autopilot & Artificial Global Depots**: Breadth-first cross-system POI fallback for Mining, Salvage, and Combat; automated galaxy-wide resource consolidation via self-cleaning one-off `CargoRoute`s with in-flight cargo accounting and EchoMonitor Web UI controls.
 
 ### `CustomOutposts/` — Custom Player Outpost Expansion (`netstandard2.1`)
-- **Extensible Vanilla-Safe Framework**: Registers custom player outposts with non-colliding `PlayerStationType` IDs and `ConstructionYard` JSON save fallback so uninstalling never breaks existing saves.
+- **Extensible Vanilla-Safe Framework**: Registers custom player outposts with non-colliding `PlayerStationType` IDs and `ConstructionYard` JSON save fallback so uninstalling never breaks existing saves. Items waiting in a Recycler queue are the exception: they live only in the mod's save data, so empty every queue before you remove the mod (see [Disabling or removing a mod](#disabling-or-removing-a-mod)).
 - **Depot Outpost (`depot`, T1–T5)**: Acts as an active `SupplyNetwork` Depot (`500k–3M m³` storage) with nearest-first routing, spillover, T4/T5 neighbor-sector reach (`+1`/`+2` hops), and transitive supply-network bridging across overlapping relays.
 - **Officer Academy Outpost (`academy`, T1–T5)**: Expands Officer Roster (`+25..+150`) & Ship Captain (`+1..+6`) caps, adds passive bench training slots (`2..12`) with credit-reserve tuition guard, periodic Officer Headhunting (T2+ Profession Focus + Scout Now), empire-wide Ship Captain promotion discounts (`10%..50%`), timed Officer & Ship Captain tree retraining (`Regular`/`Drones`), T4/T5 reserve Captain Implant upgrades, native 4-subtab Station Window UI, and read-only **EchoMonitor** Empire & Refining visibility.
 
@@ -71,6 +72,7 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 - Select **Mods** in the compact layout, then use the mouse or the game's keyboard/controller navigation. Select **Close** or use UI Cancel to return to the menu.
 - Place `MainMenuMods.dll` in `BepInEx/plugins/` and `MainMenuMods.Preloader.dll` in `BepInEx/patchers/` to enable changes. The menu and launch report work with the plugin DLL alone. The preloader applies queued changes before BepInEx discovers plugins.
 - The manager toggles every plugin contained in a DLL together. Disabling a DLL adds the `.vgmod-disabled` suffix in its original folder. BepInEx handles dependencies on the next launch, so a dependent mod can be skipped if its required DLL is disabled.
+- Disabling asks for a save backup first; for CustomOutposts it also asks you to empty Recycler queues (see [Disabling or removing a mod](#disabling-or-removing-a-mod)).
 - To restore a disabled DLL manually, cancel any queued change for it in the manager, close the game, and remove the `.vgmod-disabled` suffix. To discard all queued changes while the game is closed, clear `BepInEx/config/MainMenuMods/pending-v1/`.
 
 ### `EchoMonitorBot/` — Standalone C# / .NET 8 Companion Discord Bot
@@ -83,9 +85,16 @@ Monitor your overnight ECHO autopilot sessions from desktop or mobile, get alert
 
 1. Install **BepInEx 5 (x64)** into your Vanguard Galaxy game folder.
 2. Download the desired DLLs from [Releases](../../releases) (or build from source) and copy `EchoMonitor.dll`, `EchoEnhanced.dll`, `CustomOutposts.dll`, `OutpostLeasing.dll`, `CustomEquipment.dll`, `EmpireDoctrine.dll`, `WingCommander.dll`, and/or `MainMenuMods.dll` into `BepInEx/plugins/`.
+   - `EchoEnhanced.dll` needs `EchoMonitor.dll`: install them as a pair from the same release. BepInEx skips EchoEnhanced when EchoMonitor is missing. The other DLLs are independent choices.
 3. For Mod Manager controls, copy `MainMenuMods.Preloader.dll` into `BepInEx/patchers/`. Launch Vanguard Galaxy and look for the side panel or **Mods** button on the main menu.
 4. If you installed EchoMonitor, the first launch generates `BepInEx/config/EchoMonitor.cfg`. Open `http://127.0.0.1:8778/` in your browser.
 5. *(Optional)* See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) to set up the Discord companion bot.
+
+### Disabling or removing a mod
+
+1. **Back up your saves first** (copy the `Saves` folder somewhere else). A save written without a mod can drop that mod's data for good.
+2. **CustomOutposts:** items queued in a Recycler are taken out of your Armory or storage and exist only in the mod's save data. The game cannot give them back without the mod. Before disabling it, either press **Return All Held Items** on each Recycler's **Queue** tab, or set `PrepareForUninstall = true` under `[Recycler.Safety]` in `BepInEx/config/CustomOutposts.cfg` and load your save so every Recycler hands its items back. Save once the queues are empty, then disable the mod.
+3. Disable the DLL in the Mod Manager (or move it out of `BepInEx/plugins/`) and restart the game.
 
 ## Discord Bot Setup & Configuration
 
@@ -110,22 +119,24 @@ You can optionally run `EchoMonitorBot.exe` alongside `EchoMonitor.dll` to recei
 
 ### 3. Copy Your Channel ID & User ID
 1. In Discord, open **User Settings → Advanced** and enable **Developer Mode**.
-2. Right-click your target alerts channel → **Copy Channel ID** (`discordChannelId`).
-3. Right-click your own Discord username → **Copy User ID** (`allowedUserIds`) so only you (and any other listed user IDs) can click recovery buttons or run control commands.
+2. Right-click your target alerts channel → **Copy Channel ID** (`DISCORD_CHANNEL_ID`).
+3. Right-click your own Discord username → **Copy User ID** (`DISCORD_ALLOWED_USER_IDS`) so only you (and any other listed user IDs) can click recovery buttons or run control commands.
 
 ### 4. Create `echomonitor_bot.json`
-Copy `EchoMonitorBot.exe` into `BepInEx/plugins/EchoMonitor/` (next to `EchoMonitor.dll`), then create `echomonitor_bot.json` in the same folder:
+Copy `EchoMonitorBot.exe` into `BepInEx/plugins/EchoMonitor/` (next to `EchoMonitor.dll`), then copy `EchoMonitorBot/echomonitor_bot.example.json` to `echomonitor_bot.json` in the same folder and fill it in. Keys are upper case with underscores, and several user IDs go in one comma-separated string:
 
 ```json
 {
-  "discordBotToken": "YOUR_DISCORD_BOT_TOKEN",
-  "discordChannelId": "123456789012345678",
-  "allowedUserIds": ["987654321098765432"],
-  "echoMonitorUrl": "http://127.0.0.1:8778",
-  "echoMonitorToken": "",
-  "offlineAlertSeconds": 30,
-  "digestIntervalMinutes": 60,
-  "minLootAlertRarity": "Exotic"
+  "DISCORD_BOT_TOKEN": "YOUR_DISCORD_BOT_TOKEN",
+  "DISCORD_CHANNEL_ID": "123456789012345678",
+  "DISCORD_ALLOWED_USER_IDS": "987654321098765432",
+  "SIEGE_MENTION_USER_IDS": "",
+  "ECHOMONITOR_URL": "http://127.0.0.1:8778",
+  "ECHOMONITOR_TOKEN": "",
+  "OFFLINE_ALERT_SECONDS": 30,
+  "DIGEST_INTERVAL_MINUTES": 60,
+  "MIN_LOOT_ALERT_RARITY": "Exotic",
+  "EXIT_ON_CLEAN_SHUTDOWN": true
 }
 ```
 
@@ -136,11 +147,13 @@ Copy `EchoMonitorBot.exe` into `BepInEx/plugins/EchoMonitor/` (next to `EchoMoni
   AutoLaunchBot = true
   ```
   When Vanguard Galaxy starts, `EchoMonitor.dll` will automatically launch `EchoMonitorBot.exe` in the background (if not already running).
-- **Manual / Remote**: You can also run `EchoMonitorBot.exe` manually (or on another machine/server pointed at your `echoMonitorUrl`).
+- **Manual / Remote**: You can also run `EchoMonitorBot.exe` manually (or on another machine/server pointed at your `ECHOMONITOR_URL`).
 
 See [`EchoMonitorBot/README.md`](EchoMonitorBot/README.md) for all environment variable overrides, slash commands, and configuration options.
 
 ## Building from Source
+
+Every project reads the game's managed DLLs from `GameManagedDir`: pass `-p:GameManagedDir=...` as below, or set the `VG_MANAGED_DIR` environment variable once. Without either, the default Steam folder on Windows is used (`Directory.Build.props`).
 
 ```bash
 # Build the BepInEx 5 mods
@@ -160,6 +173,8 @@ dotnet test CustomOutposts.Tests/CustomOutposts.Tests.csproj -c Release -p:GameM
 dotnet test EchoEnhanced.Tests/EchoEnhanced.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test FleetSkills.Tests/FleetSkills.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
 dotnet test WingCommander.Tests/WingCommander.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test EchoMonitor.Tests/EchoMonitor.Tests.csproj -c Release -p:GameManagedDir="/path/to/VanguardGalaxy_Data/Managed"
+dotnet test EchoMonitorBot.Tests/EchoMonitorBot.Tests.csproj -c Release
 
 # Publish the standalone Discord bot (Windows or Linux)
 cd ../EchoMonitorBot
@@ -204,9 +219,19 @@ Proton shares the host network namespace, so a native Linux `EchoMonitorBot` con
    ```
 4. Keep `AutoLaunchBot = false` (default) in `BepInEx/config/EchoMonitor.cfg` so Proton does not try to spawn a Windows `.exe` inside Wine.
 
+### Remote access (LAN or reverse proxy)
+
+EchoMonitor can press buttons in your game (warp, abandon mission, sell, buy), so it only listens on `127.0.0.1` by default.
+
+- **Reverse proxy on the same PC (recommended):** keep `AllowRemote = false` and point a TLS reverse proxy (Caddy, Nginx, Pangolin, Tailscale Serve) at `http://127.0.0.1:8778`. Turn on authentication in the proxy, or set `RequireAuth = true` so EchoMonitor asks for its token as well. Add the public URL to `AllowedOrigins`.
+- **Signing in:** when EchoMonitor requires its token, the dashboard shows a sign-in page. Paste the `AuthToken`; the browser keeps a session cookie (HttpOnly, SameSite=Strict, Secure behind HTTPS) until the game restarts or 7 days pass. Tokens in the URL (`?token=`) are not accepted. The Discord bot sends the token as a Bearer header (`ECHOMONITOR_TOKEN`).
+- **LAN access:** set `AllowRemote = true` (and optionally `BindAddress` to your LAN address). EchoMonitor then always requires the `AuthToken` from `[Security]` in `BepInEx/config/EchoMonitor.cfg`, even if `RequireAuth = false`. Traffic is plain HTTP, so only do this on a network you trust.
+- Do not forward port `8778` to the internet directly. Use a TLS proxy with its own authentication in front of a loopback-only EchoMonitor.
+- Discord alert settings and the AI Search (LLM) settings hold Discord IDs, the bot launch options and your LLM endpoint and key, so they can only be viewed or changed on the game PC itself. A remote or proxied dashboard gets "These settings can only be viewed or changed on the game PC." To change them remotely, set `AllowRemoteSettings = true` under `[Security]`; it only takes effect when requests need the `AuthToken` (`RequireAuth = true`, or `AllowRemote = true`), so a remote client must sign in first.
+
 ### Linux / Proton Quirks & Troubleshooting
 - **Game exits immediately on launch (no `BepInEx/LogOutput.log` created):** Check `~/.local/share/Steam/logs/console-linux.txt`. A typo or missing closing quote in Steam Launch Options causes `/bin/sh` to fail before Proton even starts. Also verify `chmod +x winhttp.dll`.
-- **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` defaults to binding `127.0.0.1` only. Set `AllowRemote = true` in `BepInEx/config/EchoMonitor.cfg` and restart the game so it binds to `+:8778` (all interfaces).
+- **Reverse proxy / LAN access returns connection refused:** Even after opening port `8778` in your firewall (`ufw allow 8778`), `EchoMonitor` binds `127.0.0.1` only, and `BindAddress` is ignored while `AllowRemote = false`. See [Remote access](#remote-access-lan-or-reverse-proxy).
 - **Buttons or settings fail with "Cross-origin request rejected" behind a reverse proxy:** EchoMonitor only accepts browser POSTs from its own address unless you list the proxy URL. Set `AllowedOrigins = https://echo.example.com` (your public URL, comma-separated if several) under `[Security]` in `BepInEx/config/EchoMonitor.cfg` and restart the game. The error message shows the exact origin to add.
 
 ## Extending VG-Modpack (Modder Guides)

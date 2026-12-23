@@ -8,10 +8,35 @@ namespace EchoEnhanced.CraftPlanner
     {
         /// <summary>The job or route still exists.</summary>
         Running,
-        /// <summary>The job or route is gone and was not cancelled by the player: its output has been delivered.</summary>
+        /// <summary>The job or route is gone, was not cancelled, and (for Forge jobs) was seen delivering its output.</summary>
         Finished,
         /// <summary>The player cancelled it (seen through the game's own cancel path).</summary>
-        Cancelled
+        Cancelled,
+        /// <summary>The job cannot be checked: no job key was recorded, or its station is not in the loaded game.</summary>
+        Unavailable,
+        /// <summary>A Forge job is gone, but no delivery from it was seen. It may have been lost or cancelled unseen.</summary>
+        Missing
+    }
+
+    /// <summary>
+    /// Turns what the game shows about a started task into a status (issue #44, M2). A Forge job that disappeared only
+    /// counts as finished once its delivery was seen, and a job that cannot be checked is never assumed finished.
+    /// </summary>
+    public static class CraftOrderJobCheck
+    {
+        /// <param name="cancelled">The game's cancel path reported this job key.</param>
+        /// <param name="siteFound">The station the job runs at is in the loaded game (always true for shipments).</param>
+        /// <param name="jobPresent">The job or route still exists.</param>
+        public static CraftOrderJobStatus Classify(CraftOrderTask task, bool cancelled, bool siteFound, bool jobPresent)
+        {
+            if (task == null || string.IsNullOrEmpty(task.JobKey)) return CraftOrderJobStatus.Unavailable;
+            if (cancelled) return CraftOrderJobStatus.Cancelled;
+            if (jobPresent) return CraftOrderJobStatus.Running;
+            if (!siteFound) return CraftOrderJobStatus.Unavailable;
+            bool forgeJob = task.Kind == CraftOrderTaskKind.Craft || task.Kind == CraftOrderTaskKind.Final;
+            if (forgeJob && !task.Delivered && !task.AcceptMissing) return CraftOrderJobStatus.Missing;
+            return CraftOrderJobStatus.Finished;
+        }
     }
 
     /// <summary>Live facts about one pending task, read on the game thread just before a possible start.</summary>
@@ -67,6 +92,12 @@ namespace EchoEnhanced.CraftPlanner
         public long CreditReserve { get; set; }
         /// <summary>A task whose dependencies are all done but whose inputs stay missing this long pauses the order.</summary>
         public double StallSeconds { get; set; } = 180;
+        /// <summary>
+        /// False when nothing new may start (e.g. [CraftPlanner] Orders = false). Started work is still tracked; a running
+        /// order with unstarted tasks is paused with <see cref="StartsBlockedReason"/> and stays paused until resumed.
+        /// </summary>
+        public bool AllowStarts { get; set; } = true;
+        public string StartsBlockedReason { get; set; } = "Craft orders are turned off. Paid jobs and shipments keep running; turn orders on and resume to start the rest.";
     }
 
     /// <summary>
@@ -97,6 +128,12 @@ namespace EchoEnhanced.CraftPlanner
                 changed = true;
             }
             if (order.State != CraftOrderState.Running) return changed;
+            if (!settings.AllowStarts)
+            {
+                if (order.Tasks.Any(t => t.State == CraftOrderTaskState.Pending))
+                    return Pause(order, world, settings.StartsBlockedReason) || changed;
+                return changed;
+            }
 
             long credits = world.Credits;
             foreach (var task in StartOrder(order))
@@ -208,6 +245,8 @@ namespace EchoEnhanced.CraftPlanner
                 t.DepsDoneAt = -1;
             }
             var cause = order.Task(order.PausedTaskId);
+            // The player checked a Forge job that vanished without a seen delivery and chose to count it as done.
+            if (cause != null && cause.State == CraftOrderTaskState.Started) cause.AcceptMissing = true;
             if (cause != null && cause.State == CraftOrderTaskState.Pending)
             {
                 // The other jobs of a split step would hit the same fee or level change, so they accept it too.
@@ -217,7 +256,10 @@ namespace EchoEnhanced.CraftPlanner
             order.PausedTaskId = string.Empty;
             order.State = CraftOrderState.Running;
             order.Message = string.Empty;
-            order.AddLog("Resumed by the player" + (cause != null ? $" (accepting the current fee and level for '{cause.Label}')." : "."), utc);
+            string accepted = cause == null ? "." : cause.State == CraftOrderTaskState.Started
+                ? $" (counting '{cause.Label}' as done)."
+                : $" (accepting the current fee and level for '{cause.Label}').";
+            order.AddLog("Resumed by the player" + accepted, utc);
             return true;
         }
 
@@ -342,6 +384,15 @@ namespace EchoEnhanced.CraftPlanner
                     {
                         Pause(order, world, $"You cancelled '{task.Label}'. The game refunded what it does for a cancel; resume to start it again, or stop the order.");
                     }
+                }
+                else if (status == CraftOrderJobStatus.Unavailable)
+                {
+                    string why = string.IsNullOrEmpty(task.JobKey) ? "its job was never recorded" : $"{task.SiteName} is not in the loaded game";
+                    changed |= Pause(order, world, task, $"Can't check '{task.Label}': {why}. Check it in game, then stop the order if the job is gone.");
+                }
+                else if (status == CraftOrderJobStatus.Missing)
+                {
+                    changed |= Pause(order, world, task, $"'{task.Label}' is no longer at {task.SiteName}, but no finished item from it was seen. Check the forge: resume to count it as done, or stop the order.");
                 }
             }
             return changed;

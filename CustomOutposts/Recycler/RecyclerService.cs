@@ -10,6 +10,7 @@ using Behaviour.Item.Builder;
 using Behaviour.Mining;
 using Behaviour.UI.Spacestation.Hangar;
 using CustomOutposts.Depot;
+using LightJson;
 using Source.Galaxy;
 using Source.Galaxy.POI;
 using Source.Item;
@@ -34,6 +35,17 @@ public static class RecyclerService
     private static readonly Dictionary<string, RecyclerState> StatesByStationGuid = new(StringComparer.Ordinal);
     private static object _lastKnownSession;
     private static List<RefinedMaterial> _materialsByLevel;
+
+    /// <summary>Player-save key for held items whose return failed when their Recycler went away.</summary>
+    public const string RecoveryJsonKey = "customOutpostsRecyclerRecovery";
+
+    /// <summary>
+    /// Held items that could not be handed back when their Recycler was removed. Saved with the player and
+    /// retried on load and on every Recycler tick, so a failed return never deletes the only copy.
+    /// </summary>
+    private static readonly List<RecyclerJob> Recovery = new();
+
+    public static int RecoveryCount => Recovery.Count;
 
     public readonly struct ItemCandidate
     {
@@ -76,7 +88,7 @@ public static class RecyclerService
         => DepotOutpostService.IsRaided(station);
 
     public static bool IsActiveRecycler(PlayerStation station)
-        => IsRecycler(station) && station.faction == Faction.player && !IsRaided(station);
+        => IsRecycler(station) && station.faction == Faction.player && !IsRaided(station) && !Core.LeasingExclusion.IsLeaseSuspended(station);
 
     public static int CountInSector(SectorMapData sector)
     {
@@ -102,6 +114,7 @@ public static class RecyclerService
         if (session != null && !ReferenceEquals(session, _lastKnownSession))
         {
             StatesByStationGuid.Clear();
+            Recovery.Clear();
             _lastKnownSession = session;
         }
     }
@@ -109,7 +122,37 @@ public static class RecyclerService
     public static void ClearAllStates()
     {
         StatesByStationGuid.Clear();
+        Recovery.Clear();
         _lastKnownSession = null;
+    }
+
+    /// <summary>Restores the recovery list saved with the player being loaded.</summary>
+    public static void LoadRecoveryForSession(object session, JsonValue saved)
+    {
+        EnsureSessionToken(session);
+        Recovery.Clear();
+        Recovery.AddRange(RecyclerDrain.FromJson(saved));
+        if (Recovery.Count > 0)
+            Plugin.Log?.LogWarning($"[Recycler] {Recovery.Count} held item(s) from removed Recyclers are waiting to be returned.");
+    }
+
+    public static void WriteRecovery(object session, JsonObject playerJson)
+    {
+        if (playerJson == null) return;
+        // Recovery belongs to the bound session; never write it into another player's JSON.
+        if (session != null && _lastKnownSession != null && !ReferenceEquals(session, _lastKnownSession)) return;
+        if (Recovery.Count > 0) playerJson[RecoveryJsonKey] = RecyclerDrain.ToJson(Recovery);
+        else playerJson.Remove(RecoveryJsonKey);
+    }
+
+    /// <summary>Tries again to hand back held items from removed Recyclers (to the Armory or home storage).</summary>
+    public static int RetryRecovery()
+    {
+        if (Recovery.Count == 0 || GamePlayer.current == null) return 0;
+        var (returned, _) = RecyclerDrain.Drain(Recovery, job => ReturnHeldItem(null, job, forceArmory: true));
+        if (returned > 0)
+            Plugin.Log?.LogInfo($"[Recycler] Returned {returned} held item(s) from removed Recyclers.");
+        return returned;
     }
 
     public static RecyclerState GetOrCreateState(PlayerStation station)
@@ -152,14 +195,38 @@ public static class RecyclerService
         if (station == null || string.IsNullOrEmpty(station.guid)) return;
         if (StatesByStationGuid.TryGetValue(station.guid, out var state))
         {
-            foreach (var job in state.Jobs.ToList())
-            {
-                ReturnHeldItem(station, job, forceArmory: true);
-            }
+            var (_, kept) = RecyclerDrain.Drain(state.Jobs, job => ReturnHeldItem(station, job, forceArmory: true), Recovery);
+            if (kept > 0)
+                Plugin.Log?.LogWarning($"[Recycler] '{station.name}' was removed; {kept} held item(s) could not be returned yet and are kept in the save for recovery.");
             state.Jobs.Clear();
         }
         StatesByStationGuid.Remove(station.guid);
     }
+
+    /// <summary>
+    /// Hands every held item in this Recycler's queue back to where it came from and drops ship jobs.
+    /// Jobs whose item cannot be returned stay queued. Use before removing the outpost or the mod.
+    /// </summary>
+    public static bool ReturnAllHeld(PlayerStation station, out string message)
+    {
+        message = string.Empty;
+        if (station == null || !IsRecycler(station)) return false;
+        var state = GetOrCreateState(station);
+        if (state.Jobs.Count == 0)
+        {
+            message = "Nothing is queued.";
+            return true;
+        }
+        var (returned, kept) = RecyclerDrain.Drain(state.Jobs, job => ReturnHeldItem(station, job, forceArmory: false));
+        state.PausedStorageFull = false;
+        message = kept == 0
+            ? $"Returned {returned} held item(s); the queue is empty."
+            : $"Returned {returned} held item(s); {kept} could not be returned and stay queued.";
+        return kept == 0;
+    }
+
+    /// <summary>True while the PrepareForUninstall switch is on: queues drain and nothing new is taken.</summary>
+    public static bool IsPreparingForUninstall => Plugin.RecyclerConfig?.PrepareForUninstall?.Value ?? false;
 
     private static RecyclerState NewDefaultState()
     {
@@ -384,6 +451,11 @@ public static class RecyclerService
             message = "Invalid recycle request.";
             return false;
         }
+        if (IsPreparingForUninstall)
+        {
+            message = "Recycler is preparing for uninstall (Recycler.Safety PrepareForUninstall is on).";
+            return false;
+        }
         if (!IsActiveRecycler(station))
         {
             message = "Recycler is paused (raided).";
@@ -460,6 +532,11 @@ public static class RecyclerService
         if (gp == null || cfg == null || station == null || ship == null)
         {
             message = "Invalid Shipbreaker request.";
+            return false;
+        }
+        if (IsPreparingForUninstall)
+        {
+            message = "Recycler is preparing for uninstall (Recycler.Safety PrepareForUninstall is on).";
             return false;
         }
         if (!IsActiveRecycler(station))
@@ -578,6 +655,17 @@ public static class RecyclerService
         if (cfg == null || gp == null) return;
 
         var state = GetOrCreateState(station);
+        RetryRecovery();
+        if (cfg.PrepareForUninstall.Value)
+        {
+            // Hand everything back (even while raided) and take nothing new until the switch is off.
+            if (state.Jobs.Count > 0)
+            {
+                ReturnAllHeld(station, out string note);
+                state.LastNote = "Preparing for uninstall: " + note;
+            }
+            return;
+        }
         if (!IsActiveRecycler(station)) return;
 
         int slots = cfg.GetJobSlots(station.tier);

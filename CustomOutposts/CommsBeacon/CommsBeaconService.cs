@@ -46,8 +46,6 @@ public static class CommsBeaconService
     private static object _coverageScope;
     private static long _coverageAtMs;
 
-    private static bool _leaseLookedUp;
-    private static MethodInfo _isLeaseSuspended;
 
     private static readonly Action<long> PayOutTradeCredits = CreatePayOut();
 
@@ -68,34 +66,7 @@ public static class CommsBeaconService
     }
 
     /// <summary>True while OutpostLeasing (if installed) has suspended this outpost's lease.</summary>
-    public static bool IsLeaseSuspended(PlayerStation station)
-    {
-        if (station == null) return false;
-        if (!_leaseLookedUp)
-        {
-            _leaseLookedUp = true;
-            try
-            {
-                _isLeaseSuspended = LeasingExclusion.FindApiType()?.GetMethod(
-                    "IsLeaseSuspended", BindingFlags.Public | BindingFlags.Static, null,
-                    new[] { typeof(PlayerStation), typeof(string).MakeByRefType() }, null);
-            }
-            catch
-            {
-                _isLeaseSuspended = null;
-            }
-        }
-        if (_isLeaseSuspended == null) return false;
-        try
-        {
-            var args = new object[] { station, null };
-            return _isLeaseSuspended.Invoke(null, args) is bool b && b;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    public static bool IsLeaseSuspended(PlayerStation station) => LeasingExclusion.IsLeaseSuspended(station);
 
     /// <summary>A beacon broadcasts while you own it, it is not raided and its lease (if leased) is not suspended. It keeps broadcasting while upgrading.</summary>
     public static bool IsActive(PlayerStation station)

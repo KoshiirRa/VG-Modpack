@@ -20,6 +20,19 @@ public sealed class DoctrineState
     /// <summary>Ranks for IDs this build does not know (kept so a newer save round-trips untouched).</summary>
     private readonly Dictionary<string, int> _unknownRanks = new(StringComparer.Ordinal);
 
+    /// <summary>Top-level fields this build does not use, written back unchanged.</summary>
+    private readonly Dictionary<string, JsonValue> _extraFields = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The saved block, untouched, when a newer Empire Doctrine wrote it (issue #44, M8). The ranks are then neither
+    /// applied nor changeable, and the block is saved back exactly as it was read until a build that understands it loads.
+    /// </summary>
+    public JsonValue UnsupportedSave { get; private set; } = JsonValue.Null;
+
+    public bool IsUnsupported => !UnsupportedSave.IsNull;
+
+    public const string UnsupportedReason = "These Doctrine ranks were saved by a newer Empire Doctrine. Update the mod to use or change them.";
+
     /// <summary>Bumped on every change so callers can cache derived values.</summary>
     public int Version { get; private set; }
 
@@ -53,6 +66,11 @@ public sealed class DoctrineState
     /// <summary>Checks whether one more rank of <paramref name="nodeId"/> can be bought. <paramref name="reason"/> explains a refusal.</summary>
     public bool CanBuy(string nodeId, int empireLevel, out string reason)
     {
+        if (IsUnsupported)
+        {
+            reason = UnsupportedReason;
+            return false;
+        }
         if (!DoctrineCatalog.TryGet(nodeId, out var node))
         {
             reason = "Unknown doctrine.";
@@ -92,14 +110,16 @@ public sealed class DoctrineState
     /// <summary>Clears every rank (respec). Returns the number of points refunded.</summary>
     public int ResetAll()
     {
+        if (IsUnsupported) return 0;
         int refunded = SpentPoints;
         _ranks.Clear();
         Version++;
         return refunded;
     }
 
-    public JsonObject ToJson()
+    public JsonValue ToJson()
     {
+        if (IsUnsupported) return UnsupportedSave;
         var ranks = new JsonObject();
         foreach (var kv in _unknownRanks)
         {
@@ -109,11 +129,11 @@ public sealed class DoctrineState
         {
             if (kv.Value > 0) ranks[kv.Key] = kv.Value;
         }
-        return new JsonObject
-        {
-            { "version", JsonVersion },
-            { "ranks", ranks }
-        };
+        var obj = new JsonObject();
+        foreach (var kv in _extraFields) obj[kv.Key] = kv.Value;
+        obj["version"] = JsonVersion;
+        obj["ranks"] = ranks;
+        return obj;
     }
 
     /// <summary>
@@ -132,6 +152,16 @@ public sealed class DoctrineState
         var state = new DoctrineState();
         if (!doctrineJson.IsJsonObject)
             return state;
+
+        if (doctrineJson["version"].IsNumber && doctrineJson["version"].AsNumber > JsonVersion)
+        {
+            state.UnsupportedSave = doctrineJson;
+            return state;
+        }
+        foreach (var kv in doctrineJson.AsJsonObject)
+        {
+            if (kv.Key != "version" && kv.Key != "ranks") state._extraFields[kv.Key] = kv.Value;
+        }
 
         JsonValue ranks = doctrineJson["ranks"];
         if (!ranks.IsJsonObject)

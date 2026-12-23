@@ -190,7 +190,7 @@ namespace EchoEnhanced.AutoBuy
                 { "enabledRuleCount", enabledCount },
                 { "sessionBoughtCount", boughtCount },
                 { "sessionCreditsSpent", (double)creditsSpent },
-                { "rulesPath", _rulesPath },
+                { "rulesPath", Redact.FileName(_rulesPath) },
                 { "recentEvents", eventsArr }
             };
         }

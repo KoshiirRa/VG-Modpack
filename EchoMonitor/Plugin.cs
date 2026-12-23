@@ -16,6 +16,10 @@ namespace EchoMonitor
         public static Plugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }
 
+        /// <summary>
+        /// Adds an API route. The handler runs on an HTTP worker thread, not Unity's: anything that reads game objects
+        /// must go through <see cref="RunOnMainThread{T}"/>, and only the finished result should be serialized here.
+        /// </summary>
         public static void RegisterExtensionRoute(string method, string path, Func<string, string> handler)
         {
             Instance?._server?.RegisterRoute(method, path, handler);
@@ -69,7 +73,8 @@ namespace EchoMonitor
                 return;
             }
 
-            _dispatcher = new MainThreadDispatcher();
+            // Requests are bound to the save that was loaded when they were queued (issue #44, H4).
+            _dispatcher = new MainThreadDispatcher(() => Source.Player.GamePlayer.current);
             _collector = new TelemetryCollector();
             _sessionManager = new SessionManager(Paths.ConfigPath);
             _stuckDetector = new StuckDetector();

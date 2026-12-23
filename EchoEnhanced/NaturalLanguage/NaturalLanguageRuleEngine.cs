@@ -88,7 +88,7 @@ namespace EchoEnhanced.NaturalLanguage
             {
                 { "configured", llmOk },
                 { "model", llmModel },
-                { "configPath", _directLlm.ConfigPath },
+                { "configPath", Redact.FileName(_directLlm.ConfigPath) },
                 { "pendingDrafts", pendingCount }
             };
         }

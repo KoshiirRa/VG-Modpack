@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -27,22 +28,15 @@ namespace EchoMonitor
         private readonly Func<string> _dismissAlertsJson;
         private readonly Func<string, string> _relieveOutpostJson;
 
-        private sealed class SseClient
-        {
-            public Stream Output { get; }
-            public SemaphoreSlim WriteLock { get; } = new SemaphoreSlim(1, 1);
-
-            public SseClient(Stream output)
-            {
-                Output = output;
-            }
-        }
-
         private HttpListener _listener;
         private CancellationTokenSource _cts;
         private Task _acceptLoopTask;
         private byte[] _cachedUiBytes;
-        private readonly ConcurrentDictionary<Guid, SseClient> _sseClients = new ConcurrentDictionary<Guid, SseClient>();
+        private readonly SessionStore _sessions = new SessionStore();
+        private readonly ConcurrentDictionary<Guid, SseChannel> _sseClients = new ConcurrentDictionary<Guid, SseChannel>();
+
+        /// <summary>Total time <see cref="Stop"/> spends flushing the shutdown event to every client.</summary>
+        internal static readonly TimeSpan ShutdownFlushBudget = TimeSpan.FromMilliseconds(300);
         private readonly ConcurrentDictionary<string, Func<string, string>> _extensionRoutes =
             new ConcurrentDictionary<string, Func<string, string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -90,16 +84,24 @@ namespace EchoMonitor
 
         public string Prefix { get; private set; }
 
+        /// <summary>True when requests must carry the AuthToken (RequireAuth, or any non-loopback listener).</summary>
+        public bool AuthRequired { get; private set; }
+
         public void Start()
         {
             LoadEmbeddedUi();
-            Prefix = _config.GetListenerPrefix();
+            var binding = _config.ResolveBinding();
+            if (!string.IsNullOrEmpty(binding.Warning)) Plugin.Log?.LogWarning("[EchoMonitor] " + binding.Warning);
+            Prefix = binding.Prefix;
+            AuthRequired = binding.AuthRequired;
+            if (_config.AllowRemoteSettings.Value && !AuthRequired)
+                Plugin.Log?.LogWarning("[EchoMonitor] AllowRemoteSettings is ignored because requests do not need the AuthToken; set RequireAuth = true to use it.");
             _cts = new CancellationTokenSource();
             _listener = new HttpListener();
             _listener.Prefixes.Add(Prefix);
             _listener.Start();
 
-            Plugin.Log?.LogInfo($"EchoMonitor HTTP server listening on {Prefix} (RequireAuth={_config.RequireAuth.Value})");
+            Plugin.Log?.LogInfo($"EchoMonitor HTTP server listening on {Prefix} (auth {(AuthRequired ? "required" : "off")})");
             _acceptLoopTask = Task.Run(() => AcceptLoopAsync(_cts.Token));
         }
 
@@ -112,6 +114,10 @@ namespace EchoMonitor
             _listener = null;
         }
 
+        /// <summary>
+        /// Queues an event for every connected client and returns at once: each client's own writer sends it, so a slow
+        /// or stalled client can never hold up the caller (often Unity's main thread). A client too far behind is dropped.
+        /// </summary>
         public void BroadcastEvent(string eventName, string jsonData)
         {
             if (_sseClients.IsEmpty || string.IsNullOrWhiteSpace(eventName)) return;
@@ -122,47 +128,27 @@ namespace EchoMonitor
 
             foreach (var kv in _sseClients)
             {
-                var client = kv.Value;
-                if (!client.WriteLock.Wait(250)) continue;
-                try
-                {
-                    client.Output.Write(payload, 0, payload.Length);
-                    client.Output.Flush();
-                }
-                catch { }
-                finally
-                {
-                    try { client.WriteLock.Release(); } catch { }
-                }
+                if (!kv.Value.Enqueue(payload)) _sseClients.TryRemove(kv.Key, out _);
             }
         }
 
+        /// <summary>Queues a shutdown event, gives all clients one shared, bounded window to receive it, then closes them.</summary>
         private void BroadcastShutdown()
         {
             if (_sseClients.IsEmpty) return;
             byte[] payload = Encoding.UTF8.GetBytes("event: shutdown\ndata: {\"reason\":\"clean_exit\"}\n\n");
-            bool sentAny = false;
-            foreach (var kv in _sseClients)
+            var clients = _sseClients.Values.ToList();
+            foreach (var client in clients) client.Enqueue(payload);
+
+            var until = DateTime.UtcNow + ShutdownFlushBudget;
+            foreach (var client in clients)
             {
-                var client = kv.Value;
-                if (!client.WriteLock.Wait(250)) continue;
-                try
-                {
-                    client.Output.Write(payload, 0, payload.Length);
-                    client.Output.Flush();
-                    sentAny = true;
-                }
-                catch { }
-                finally
-                {
-                    try { client.WriteLock.Release(); } catch { }
-                }
+                var left = until - DateTime.UtcNow;
+                if (left <= TimeSpan.Zero) break;
+                client.WaitDrained(left);
             }
+            foreach (var client in clients) client.Close("server stopping");
             _sseClients.Clear();
-            if (sentAny)
-            {
-                try { Thread.Sleep(150); } catch { }
-            }
         }
 
         public void Dispose()
@@ -245,10 +231,50 @@ namespace EchoMonitor
                     return;
                 }
 
-                if (_config.RequireAuth.Value && !IsAuthorized(req))
+                // With AllowRemoteSettings on, a remote request falls through to the token check below.
+                if (HttpSecurity.IsLocalOnlyPath(path)
+                    && !HttpSecurity.SettingsAccessAllowed(
+                        HttpSecurity.IsLocalClient(req.RemoteEndPoint?.Address, req.Headers["X-Forwarded-For"], req.Headers["Forwarded"]),
+                        _config.AllowRemoteSettings.Value, AuthRequired))
                 {
-                    WriteJson(resp, 401, "{\"error\":\"Unauthorized\"}");
+                    WriteJson(resp, 403, "{\"ok\":false,\"error\":\"These settings can only be viewed or changed on the game PC.\"}");
                     return;
+                }
+
+                if (AuthRequired)
+                {
+                    bool isPage = req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase)
+                        && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase));
+                    if (req.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) && path.Equals("/api/login", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await HandleLoginAsync(req, resp).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var auth = Authenticate(req);
+                    if (auth == AuthKind.None)
+                    {
+                        if (isPage) WriteHtml(resp, 200, LoginPageHtml);
+                        else WriteJson(resp, 401, "{\"error\":\"Unauthorized\"}");
+                        return;
+                    }
+
+                    // A browser session may change state only from EchoMonitor's own page script: other sites cannot add
+                    // this header without a CORS preflight, which is never approved.
+                    if (auth == AuthKind.Session && HttpSession.IsStateChanging(req.HttpMethod)
+                        && !string.Equals(req.Headers[HttpSession.RequestHeader], "1", StringComparison.Ordinal))
+                    {
+                        WriteJson(resp, 403, "{\"error\":\"Missing request header; reload the dashboard.\"}");
+                        return;
+                    }
+
+                    if (req.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) && path.Equals("/api/logout", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _sessions.Revoke(HttpSession.ReadCookie(req.Headers["Cookie"], HttpSession.SessionCookieName));
+                        resp.Headers.Add("Set-Cookie", HttpSession.ExpiredSessionCookie(IsSecureRequest(req)));
+                        WriteJson(resp, 200, "{\"ok\":true}");
+                        return;
+                    }
                 }
 
                 if (req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
@@ -352,12 +378,7 @@ namespace EchoMonitor
                     }
                     if (path.Equals("/api/alerts/config", StringComparison.OrdinalIgnoreCase))
                     {
-                        string body = string.Empty;
-                        if (req.HasEntityBody)
-                        {
-                            using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                            body = reader.ReadToEnd();
-                        }
+                        string body = await ReadJsonBodyAsync(req).ConfigureAwait(false);
                         WriteJson(resp, 200, _config.UpdateDiscordAlertsJson(body));
                         return;
                     }
@@ -366,17 +387,10 @@ namespace EchoMonitor
                         string stationGuid = req.QueryString["stationGuid"] ?? string.Empty;
                         if (string.IsNullOrEmpty(stationGuid) && req.HasEntityBody)
                         {
-                            try
-                            {
-                                using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
-                                if (JsonUtil.Parse(body) is System.Collections.Generic.Dictionary<string, object> obj &&
-                                    obj.TryGetValue("stationGuid", out var val) && val != null)
-                                {
-                                    stationGuid = val.ToString();
-                                }
-                            }
-                            catch { }
+                            string body = await ReadJsonBodyAsync(req).ConfigureAwait(false);
+                            if (!JsonUtil.TryParse(body, out var parsed) || !(parsed is System.Collections.Generic.Dictionary<string, object> obj))
+                                throw new HttpRequestRejectedException(400, "Expected a JSON object such as {\"stationGuid\":\"...\"}.");
+                            if (obj.TryGetValue("stationGuid", out var val) && val is string guid) stationGuid = guid;
                         }
                         WriteJson(resp, 200, _relieveOutpostJson(stationGuid));
                         return;
@@ -389,8 +403,7 @@ namespace EchoMonitor
                     string payload = string.Empty;
                     if (req.HasEntityBody)
                     {
-                        using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                        payload = await reader.ReadToEndAsync().ConfigureAwait(false);
+                        payload = await ReadJsonBodyAsync(req).ConfigureAwait(false);
                     }
                     else if (!string.IsNullOrEmpty(req.Url?.Query))
                     {
@@ -402,14 +415,40 @@ namespace EchoMonitor
 
                 WriteJson(resp, 404, "{\"error\":\"Not Found\"}");
             }
-            catch (Exception ex)
+            catch (HttpRequestRejectedException rejected)
             {
                 try
                 {
-                    WriteJson(resp, 500, "{\"error\":" + QuoteError(ex.Message) + "}");
+                    WriteJson(resp, rejected.Status, "{\"ok\":false,\"error\":" + QuoteError(rejected.Message) + "}");
                 }
                 catch { }
             }
+            catch (Exception ex)
+            {
+                // The details stay in the local log; the client only gets a reference to find them (issue #44, M11).
+                string id = Guid.NewGuid().ToString("N").Substring(0, 8);
+                Plugin.Log?.LogError($"[EchoMonitor] Request {req.HttpMethod} {req.Url?.AbsolutePath} failed (error {id}): {ex}");
+                try
+                {
+                    WriteJson(resp, 500, "{\"ok\":false,\"error\":" + QuoteError(InternalErrorMessage(id)) + "}");
+                }
+                catch { }
+            }
+        }
+
+        internal static string InternalErrorMessage(string id)
+            => $"Internal error {id}. See the BepInEx log on the game PC.";
+
+        /// <summary>
+        /// Reads a request body within <see cref="HttpBody.MaxBytes"/> and <see cref="HttpBody.ReadTimeout"/>, and refuses
+        /// JSON nested deeper than <see cref="HttpBody.MaxJsonDepth"/> before any parser (ours or an extension's) sees it.
+        /// </summary>
+        private static async Task<string> ReadJsonBodyAsync(HttpListenerRequest req)
+        {
+            if (!req.HasEntityBody) return string.Empty;
+            string body = await HttpBody.ReadAsync(req.InputStream, req.ContentLength64, req.ContentEncoding, HttpBody.MaxBytes, HttpBody.ReadTimeout).ConfigureAwait(false);
+            HttpBody.CheckJsonDepth(body);
+            return body;
         }
 
         private async Task HandleSseAsync(HttpListenerResponse resp, CancellationToken ct)
@@ -421,66 +460,133 @@ namespace EchoMonitor
             resp.Headers["X-Accel-Buffering"] = "no";
             resp.SendChunked = true;
 
-            var client = new SseClient(resp.OutputStream);
+            var client = new SseChannel(resp.OutputStream);
+            client.OnClose = () =>
+            {
+                // Ends a write the response stream cannot cancel.
+                try { resp.Abort(); } catch { }
+            };
             var clientId = Guid.NewGuid();
             _sseClients[clientId] = client;
             try
             {
-                while (!ct.IsCancellationRequested)
-                {
-                    string json = _getStateJson();
-                    byte[] payload = Encoding.UTF8.GetBytes($"data: {json}\n\n");
-                    await client.WriteLock.WaitAsync(ct).ConfigureAwait(false);
-                    try
-                    {
-                        await client.Output.WriteAsync(payload, 0, payload.Length, ct).ConfigureAwait(false);
-                        await client.Output.FlushAsync(ct).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        client.WriteLock.Release();
-                    }
-                    await Task.Delay(2000, ct).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // Server shutting down
-            }
-            catch (IOException)
-            {
-                // Client disconnected
-            }
-            catch (HttpListenerException)
-            {
-                // Client disconnected
+                await client.RunAsync(
+                    () => Encoding.UTF8.GetBytes($"data: {_getStateJson()}\n\n"),
+                    TimeSpan.FromSeconds(2),
+                    ct).ConfigureAwait(false);
+                if (client.CloseReason != null && client.CloseReason != "server stopping" && client.CloseReason != "the client disconnected")
+                    Plugin.Log?.LogInfo("[EchoMonitor] Dropped a live-update client: " + client.CloseReason + ".");
             }
             finally
             {
                 _sseClients.TryRemove(clientId, out _);
+                client.Close("the client disconnected");
                 try { resp.Close(); } catch { }
             }
         }
 
-        private bool IsAuthorized(HttpListenerRequest req)
+        private enum AuthKind
+        {
+            None,
+            Bearer,
+            Session,
+        }
+
+        /// <summary>
+        /// Bearer token (the Discord bot, scripts) or a session cookie from <c>/api/login</c> (the dashboard).
+        /// Tokens in the URL are not accepted. Fails closed: with no configured token nothing is authorized.
+        /// </summary>
+        private AuthKind Authenticate(HttpListenerRequest req)
         {
             string expected = _config.AuthToken.Value;
-            if (string.IsNullOrEmpty(expected)) return true;
+            if (string.IsNullOrEmpty(expected)) return AuthKind.None;
+            if (HttpSecurity.TokenMatches(expected, HttpSecurity.BearerToken(req.Headers["Authorization"])))
+                return AuthKind.Bearer;
+            if (_sessions.IsValid(HttpSession.ReadCookie(req.Headers["Cookie"], HttpSession.SessionCookieName)))
+                return AuthKind.Session;
+            return AuthKind.None;
+        }
 
-            string authHeader = req.Headers["Authorization"];
-            if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        private async Task HandleLoginAsync(HttpListenerRequest req, HttpListenerResponse resp)
+        {
+            if (!IsAllowedOriginPost(req))
             {
-                string provided = authHeader.Substring(7).Trim();
-                if (string.Equals(provided, expected, StringComparison.Ordinal))
-                    return true;
+                WriteJson(resp, 403, CrossOriginRejectedJson(req.Headers["Origin"]));
+                return;
             }
 
-            string queryToken = req.QueryString["token"];
-            if (!string.IsNullOrEmpty(queryToken) && string.Equals(queryToken, expected, StringComparison.Ordinal))
-                return true;
+            string provided = null;
+            if (req.HasEntityBody)
+            {
+                string body = await HttpBody.ReadAsync(req.InputStream, req.ContentLength64, req.ContentEncoding, 4096, HttpBody.ReadTimeout).ConfigureAwait(false);
+                if (JsonUtil.TryParse(body, out var parsed) && parsed is System.Collections.Generic.Dictionary<string, object> obj
+                    && obj.TryGetValue("token", out var value) && value is string s)
+                {
+                    provided = s.Trim();
+                }
+            }
 
-            return false;
+            if (!HttpSecurity.TokenMatches(_config.AuthToken.Value, provided))
+            {
+                await Task.Delay(500).ConfigureAwait(false); // slow down guessing
+                WriteJson(resp, 401, "{\"ok\":false,\"error\":\"Wrong token.\"}");
+                return;
+            }
+
+            string id = _sessions.Create();
+            resp.Headers.Add("Set-Cookie", HttpSession.SessionCookie(id, IsSecureRequest(req), _sessions.Lifetime));
+            WriteJson(resp, 200, "{\"ok\":true}");
         }
+
+        /// <summary>HTTPS directly or through a TLS proxy that says so; the session cookie is then marked Secure.</summary>
+        private static bool IsSecureRequest(HttpListenerRequest req)
+            => req.IsSecureConnection
+            || string.Equals(req.Headers["X-Forwarded-Proto"], "https", StringComparison.OrdinalIgnoreCase);
+
+        private static void WriteHtml(HttpListenerResponse resp, int statusCode, string html)
+        {
+            byte[] data = Encoding.UTF8.GetBytes(html);
+            resp.StatusCode = statusCode;
+            resp.ContentType = "text/html; charset=utf-8";
+            resp.Headers["Cache-Control"] = "no-store";
+            resp.ContentLength64 = data.Length;
+            resp.OutputStream.Write(data, 0, data.Length);
+            resp.Close();
+        }
+
+        private const string LoginPageHtml = @"<!doctype html>
+<html lang=""en""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width,initial-scale=1"">
+<title>EchoMonitor sign in</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b101b;color:#e2e8f0;font-family:system-ui,sans-serif;padding:16px;box-sizing:border-box}
+form{width:100%;max-width:360px;background:#121a2b;border:1px solid #24324d;border-radius:10px;padding:24px}
+h1{font-size:20px;margin:0 0 8px}p{font-size:13px;color:#94a3b8;margin:0 0 16px;line-height:1.4}
+input{width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid #334155;background:#0b101b;color:#e2e8f0;font-size:14px}
+button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-size:14px;cursor:pointer}
+#err{color:#f87171;font-size:13px;min-height:18px;margin-top:10px}
+</style></head><body>
+<form id=""f"" autocomplete=""off"">
+<h1>EchoMonitor</h1>
+<p>Enter the <code>AuthToken</code> from <code>[Security]</code> in <code>BepInEx/config/EchoMonitor.cfg</code>.</p>
+<input id=""t"" type=""password"" aria-label=""Auth token"" placeholder=""Auth token"" required autofocus>
+<button type=""submit"">Sign in</button>
+<div id=""err"" role=""alert""></div>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var err = document.getElementById('err');
+  err.textContent = '';
+  try {
+    var r = await fetch('./api/login', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-EchoMonitor-Request': '1' },
+      body: JSON.stringify({ token: document.getElementById('t').value }) });
+    if (r.ok) { location.replace('./'); return; }
+    err.textContent = r.status === 401 ? 'Wrong token.' : 'Sign in failed (' + r.status + ').';
+  } catch (x) { err.textContent = 'EchoMonitor is not reachable.'; }
+});
+</script>
+</body></html>";
 
         private bool IsAllowedOriginPost(HttpListenerRequest req)
         {
