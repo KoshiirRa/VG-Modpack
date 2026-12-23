@@ -227,6 +227,17 @@ Limits: items in a ship's hold, the Armory or data items at other outposts are n
 - `POST /api/enhanced/craftorders/queue/pause` and `POST /api/enhanced/craftorders/queue/remove` with `{"id": "..."}`.
 - Status is also included in `/api/enhanced/status` as `craftOrder` (with `queued` and `queuePaused`).
 
+### Home Overflow (Full Home Station Diversion)
+
+Keeps ECHO working when the station it unloads at, usually a Home Station outpost, runs out of material storage.
+
+- **Crash fix (always on):** vanilla `IdleManager.SellItemFromMaterials` assumes every station has a shop. When storage is full and the autopilot's autoSell is on, it throws a `NullReferenceException` at player outposts on every activity tick. The patch reports "nothing sold" at shop-less stations so vanilla falls through cleanly.
+- **Divert when docked at a full station:** when the next material in fleet cargo can't fit, ECHO flies to the nearest friendly full-service (non-outpost) station with room (fewest jumps, then distance, via vanilla `TravelManager.FindClosestStation`) and unloads there. If no station has room, ECHO waits as vanilla does.
+- **Skip the trip home:** on a cargo-full trip, if the Home Station can't take the whole load, ECHO goes straight to the overflow station. While the Home Station can't absorb a full fleet load, the idle "return to home base" trip is skipped too (`SkipReturnHomeWhenFull`).
+- Stations with a shop where autoSell is on keep vanilla behaviour, which sells the cheapest material to make room.
+
+Config (`[HomeOverflow]` in `EchoEnhanced.cfg`): `Enabled` (default `true`), `SkipReturnHomeWhenFull` (default `true`), `VerboseLog` (default `false`).
+
 ## Building
 
 ```bash

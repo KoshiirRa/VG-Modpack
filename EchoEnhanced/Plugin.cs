@@ -88,6 +88,7 @@ namespace EchoEnhanced
             CraftPlannerPatches.Config = _config;
             CraftPlannerPatches.Overlay = _craftOverlay;
             CraftOrderPatches.Engine = _craftOrders;
+            HomeOverflowPatches.Config = _config;
 
             _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             InventoryPatches.Apply(_harmony);
@@ -99,6 +100,7 @@ namespace EchoEnhanced
             GlobalDepotsPatches.Apply(_harmony);
             CraftPlannerPatches.Apply(_harmony);
             CraftOrderPatches.Apply(_harmony);
+            HomeOverflowPatches.Apply(_harmony);
 
             RegisterEchoMonitorRoutes();
 
