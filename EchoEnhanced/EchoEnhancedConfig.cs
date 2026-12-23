@@ -98,6 +98,10 @@ namespace EchoEnhanced
         public ConfigEntry<bool> GlobalDepotsDiscordAlert { get; }
         public ConfigEntry<bool> GlobalDepotsVerboseLog { get; }
 
+        public ConfigEntry<bool> HomeOverflowEnabled { get; }
+        public ConfigEntry<bool> HomeOverflowSkipReturnHomeWhenFull { get; }
+        public ConfigEntry<bool> HomeOverflowVerboseLog { get; }
+
         public ConfigEntry<bool> CraftPlannerEnabled { get; }
         public ConfigEntry<bool> CraftPlannerForgeButton { get; }
         public ConfigEntry<KeyboardShortcut> CraftPlannerOverlayHotkey { get; }
@@ -548,6 +552,13 @@ namespace EchoEnhanced
                 "Free slots are shared with the plan's other steps that could run at the same time.");
             CraftPlannerSplitMinJobMinutes = config.Bind("CraftPlanner", "SplitMinJobMinutes", 10,
                 "Shortest job a split may create, in minutes (1-240, default 10). A step is split only when each job would still run at least this long.");
+
+            HomeOverflowEnabled = config.Bind("HomeOverflow", "Enabled", true,
+                "When the station ECHO unloads at (usually the Home Station outpost) has no material storage left, unload at the nearest friendly full-service (non-outpost) station with room instead of parking. The fix for the vanilla autosell crash at outposts is always active.");
+            HomeOverflowSkipReturnHomeWhenFull = config.Bind("HomeOverflow", "SkipReturnHomeWhenFull", true,
+                "While the Home Station cannot take a full fleet cargo load, skip vanilla's idle 'return to home base' trip and look for work from the current station instead.");
+            HomeOverflowVerboseLog = config.Bind("HomeOverflow", "VerboseLog", false,
+                "Log every HomeOverflow decision instead of throttling repeats to once per minute.");
         }
     }
 }
